@@ -316,6 +316,9 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 				return nil, ErrInvalidPrincipalPolicyMember
 			}
 		}
+		if err := validateEnrollmentCover(ctx, tx, enrollment); err != nil {
+			return nil, err
+		}
 		var policyMemberID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO policy_member (
 			member_id, relationship_type, principal_policy_member_id, is_principal,

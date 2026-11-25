@@ -52,6 +52,9 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 			return nil, ErrInvalidPrincipalPolicyMember
 		}
 	}
+	if err := validateEnrollmentCover(ctx, tx, item); err != nil {
+		return nil, err
+	}
 
 	created := &model.PolicyMember{}
 	err = tx.QueryRow(ctx, `INSERT INTO policy_member (
@@ -175,6 +178,9 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		if !valid {
 			return nil, ErrInvalidPrincipalPolicyMember
 		}
+	}
+	if err := validateEnrollmentCover(ctx, r.db, item); err != nil {
+		return nil, err
 	}
 	created := &model.PolicyMember{}
 	err := r.db.QueryRow(ctx, `UPDATE policy_member SET relationship_type = $2,

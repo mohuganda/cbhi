@@ -182,7 +182,7 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, repository.ErrPolicyMemberAlreadyExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-	case errors.Is(err, repository.ErrInvalidPrincipalPolicyMember):
+	case errors.Is(err, repository.ErrInvalidPrincipalPolicyMember), repository.IsCoverPeriodError(err):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, repository.ErrPolicyMemberNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
