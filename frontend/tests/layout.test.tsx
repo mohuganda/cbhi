@@ -8,6 +8,7 @@ import './reports/dashboard.test';
 import './reports/premiumPayments.test';
 import './permissions.test';
 import './validation.test';
+import './client.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

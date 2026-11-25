@@ -29,7 +29,9 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	verify := middleware.Authenticate(tokens)
 	authenticate := func(next http.Handler) http.Handler { return verify(limitUser(next)) }
-	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(next)) }
+	// Idempotency runs after authentication because keys are scoped to the user.
+	idempotent := middleware.Idempotency(repository.NewIdempotencyRepository(db), middleware.IdempotencyOptions{})
+	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(idempotent(next))) }
 
 	// Every route needs an entry in routeAccess; privileges are loaded per request so revocation applies at once.
 	var privileges middleware.PrivilegeLoader

@@ -14,6 +14,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/config"
 	"github.com/moh-uganda/cbhi/backend/internal/database"
 	"github.com/moh-uganda/cbhi/backend/internal/migration"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/server"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 	"github.com/moh-uganda/cbhi/backend/migrations"
@@ -39,6 +40,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
+
+	go removeExpiredIdempotencyKeys(ctx, repository.NewIdempotencyRepository(db))
 
 	tokens := service.NewTokenManager(cfg.JWTSecret, cfg.AccessTokenTTL)
 	api := server.New(cfg.HTTPAddr, db, tokens, cfg.Nationalities, cfg.RateLimits)
@@ -71,4 +74,25 @@ func runMigrate(ctx context.Context, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// removeExpiredIdempotencyKeys deletes idempotency records past their retention
+// period. Expired records are already ignored, so this only reclaims space.
+func removeExpiredIdempotencyKeys(ctx context.Context, keys *repository.IdempotencyRepository) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		if removed, err := keys.DeleteExpired(ctx, time.Now()); err != nil {
+			if ctx.Err() == nil {
+				slog.Error("remove expired idempotency keys", "error", err)
+			}
+		} else if removed > 0 {
+			slog.Info("removed expired idempotency keys", "count", removed)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
