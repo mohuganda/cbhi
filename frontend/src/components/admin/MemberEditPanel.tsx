@@ -21,10 +21,19 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
   const [affiliation, setAffiliation] = useState("household");
   const [groupNumber, setGroupNumber] = useState("");
   const [loadingDetails, setLoadingDetails] = useState(true);
+  const [loadingGroups, setLoadingGroups] = useState(true);
+  const [groupsError, setGroupsError] = useState("");
 
+  // Groups load separately so that a failure only affects the Group field and
+  // the member's other details can still be edited.
+  function loadGroups() {
+    setLoadingGroups(true); setGroupsError("");
+    listGroups().then((items) => setGroups(items.filter((group) => group.is_current && group.status.toLowerCase() === "active"))).catch((cause: Error) => setGroupsError(cause.message)).finally(() => setLoadingGroups(false));
+  }
+  useEffect(loadGroups, []);
   useEffect(() => {
-    Promise.all([listLocations(), listGroups(), getMemberRegistrationDetails(member.id)]).then(([locationItems, groupItems, details]) => {
-      setLocations(locationItems); setGroups(groupItems.filter((group) => group.is_current && group.status.toLowerCase() === "active"));
+    Promise.all([listLocations(), getMemberRegistrationDetails(member.id)]).then(([locationItems, details]) => {
+      setLocations(locationItems);
       if (details.address) {
         setAddress({ country: "Uganda", sub_region: details.address.sub_region ?? "", district: details.address.district ?? "", county: details.address.county ?? "", subcounty: details.address.subcounty ?? "", parish: details.address.parish ?? "", village: details.address.village ?? "" });
         setAddressType(details.address.address_type_code || "RESIDENTIAL");
@@ -85,7 +94,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     <TextInput id="edit-member-email" name="email" type="email" labelText="Email address" defaultValue={member.email ?? ""} />
     </section><section id="edit-location-details"><h3>Affiliation and location</h3>
     <RadioButtonGroup legendText="Member affiliation" name="edit_member_affiliation" orientation="horizontal" valueSelected={affiliation} onChange={(value) => setAffiliation(String(value))}><RadioButton id="edit-affiliation-group" labelText="Group" value="group" /><RadioButton id="edit-affiliation-household" labelText="Household" value="household" /></RadioButtonGroup>
-    {affiliation === "group" && <Select id="edit-member-group" labelText="Group" value={groupNumber} onChange={(event) => setGroupNumber(event.target.value)} required><SelectItem value="" text="Select group" />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
+    {affiliation === "group" && <div><Select id="edit-member-group" labelText="Group" value={groupNumber} onChange={(event) => setGroupNumber(event.target.value)} disabled={loadingGroups} invalid={Boolean(groupsError)} invalidText={`Groups could not be loaded: ${groupsError}`} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groupsError ? "Groups unavailable" : "Select group"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>{groupsError && <Button type="button" kind="ghost" size="sm" onClick={loadGroups}>Retry loading groups</Button>}</div>}
     <Select id="edit-member-address-type" labelText="Address type" value={addressType} onChange={(event) => setAddressType(event.target.value)} required><SelectItem value="RESIDENTIAL" text="Residential" /><SelectItem value="WORK" text="Work" /><SelectItem value="POSTAL" text="Postal" /></Select>
     {levels.slice(1).map((level, index) => { const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); const options = optionsFor(level); return <Select key={level} id={`edit-member-${level}`} labelText={label} value={address[level]} disabled={loadingDetails || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={`Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}
     </section><section id="edit-account-details"><h3>Account details</h3>

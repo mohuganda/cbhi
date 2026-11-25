@@ -22,6 +22,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [relationshipTypes, setRelationshipTypes] = useState<RelationshipTypeRecord[]>([]);
   const [principals, setPrincipals] = useState<PrincipalPolicyMember[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
+  const [groupsError, setGroupsError] = useState("");
   const [loadingLocations, setLoadingLocations] = useState(true);
   const [address, setAddress] = useState(emptyAddress);
   const [submitting, setSubmitting] = useState(false);
@@ -37,8 +38,14 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [enrollNow, setEnrollNow] = useState(Boolean(dependentOf));
   const controlPrefix = dependentOf ? `dependant-${dependentOf.id}` : "member-registration";
 
+  // Groups are only needed for group affiliation, so a failure to load them is
+  // shown on the Group field instead of blocking household registration.
+  function loadGroups() {
+    setLoadingGroups(true); setGroupsError("");
+    listGroups().then((items) => setGroups(items.filter((group) => group.is_current && group.status.toLowerCase() === "active"))).catch((cause: Error) => setGroupsError(cause.message)).finally(() => setLoadingGroups(false));
+  }
   useEffect(() => {
-    listGroups().then((items) => setGroups(items.filter((group) => group.is_current && group.status.toLowerCase() === "active"))).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingGroups(false));
+    loadGroups();
     listLocations().then(setLocations).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingLocations(false));
     listEnrollmentPolicies().then((items) => setPackages(items.filter((item) => item.status.toLowerCase() === "active"))).catch((cause: Error) => setError(cause.message));
     listRelationshipTypes().then(setRelationshipTypes).catch((cause: Error) => setError(cause.message));
@@ -104,7 +111,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       <RadioButton id={`${controlPrefix}-affiliation-group`} labelText="Group" value="group" />
       <RadioButton id={`${controlPrefix}-affiliation-household`} labelText="Individual" value="household" />
     </RadioButtonGroup>
-    {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" disabled={loadingGroups} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
+    {affiliation === "group" && <div className="member-group-selection"><Select id={`${controlPrefix}-group`} name="group_number" labelText="Group" disabled={loadingGroups} invalid={Boolean(groupsError)} invalidText={`Groups could not be loaded: ${groupsError}`} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groupsError ? "Groups unavailable" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>{groupsError && <Button type="button" kind="ghost" size="sm" onClick={loadGroups}>Retry loading groups</Button>}</div>}
     <TextInput id="member-nationality" name="nationality" labelText="Nationality" defaultValue="Ugandan" required />
     <TextInput id="member-nin" name="national_id_number" labelText="National ID number" invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} onChange={() => setFieldErrors((current) => ({ ...current, national_id_number: "" }))} />
     <TextInput id="member-first-name" name="first_name" labelText="First name" required />

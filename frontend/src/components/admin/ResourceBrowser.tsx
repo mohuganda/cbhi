@@ -181,7 +181,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {selectedRow && <PolicyMemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditingEnrollment(false)} onUpdated={() => { setEditingEnrollment(false); setNotice("Member enrollment updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal  open={resource === "Members" && addingDependant && Boolean(selectedRow)} onClose={() => setAddingDependant(false)} size="lg">
-      {selectedRow && <MemberCreatePanel dependentOf={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAddingDependant(false)} onCreated={() => { setAddingDependant(false); setNotice("Dependant registered and linked successfully."); load(); }} />}
+      {resource === "Members" && addingDependant && selectedRow && <MemberCreatePanel key={selectedRow.id} dependentOf={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAddingDependant(false)} onCreated={() => { setAddingDependant(false); setNotice("Dependant registered and linked successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Members" && assigningGroup && Boolean(selectedRow)} onClose={() => setAssigningGroup(false)} size="md">
       {selectedRow && <GroupMemberAssignPanel member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
