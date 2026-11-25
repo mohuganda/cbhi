@@ -18,7 +18,9 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	reports := reportHandler.New(db)
 	mux := http.NewServeMux()
 	authenticate := middleware.Authenticate(tokens)
-	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(next)) }
+	// Idempotency runs after authentication because keys are scoped to the user.
+	idempotent := middleware.Idempotency(repository.NewIdempotencyRepository(db), middleware.IdempotencyOptions{})
+	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(idempotent(next))) }
 	handleProtected := func(pattern string, next http.HandlerFunc) {
 		mux.Handle(pattern, protected(next))
 	}
@@ -26,7 +28,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	// Configuration resources require the scheme administrator role in addition
 	// to authentication. Handlers retain their organisation access checks.
 	handleSchemeAdmin := func(pattern string, next http.HandlerFunc) {
-		mux.Handle(pattern, authenticate(middleware.RequireRoles(model.RoleSchemeAdministrator)(h.RequireCurrentUser(next))))
+		mux.Handle(pattern, authenticate(middleware.RequireRoles(model.RoleSchemeAdministrator)(h.RequireCurrentUser(idempotent(next)))))
 	}
 
 	memberAccess := repository.NewMemberRepository(db)

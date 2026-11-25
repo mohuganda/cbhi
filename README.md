@@ -227,3 +227,31 @@ Use **Add costs** above the Saved financial records table to open the financial
 entry popup. Each row provides **Edit** and **Delete** actions. Saving refreshes
 the row and closes the popup; deleting requires confirmation and is restricted
 to the authenticated user's accessible organisations.
+
+## Idempotent requests
+
+Apply `backend/migrations/20261125_idempotency_keys.sql` once before running this
+version. Authenticated `POST`, `PUT`, `PATCH` and `DELETE` requests may send an
+`Idempotency-Key` header (1 to 255 visible ASCII characters). The first request
+with a key runs normally and its response is stored for 24 hours. A retry with the
+same key and the same request returns the stored response with
+`Idempotent-Replayed: true` instead of running again, so a member, enrollment or
+payment is never recorded twice because a request was resent.
+
+- Keys are scoped to the signed-in user. Requests without the header behave as before.
+- Requests match by method, path, query string and body. JSON bodies match by
+  content, so key order and whitespace do not matter.
+- Reusing a key for a different request returns `422`.
+- A retry sent while the first request is still running returns `409` with
+  `Retry-After`. If the first request has not finished after one minute, it is
+  presumed to have crashed and the retry runs instead.
+- `5xx`, `401`, `403`, `408`, `425` and `429` responses, and handler panics,
+  are not stored, so the request can be retried. Other responses, including
+  validation errors, are replayed.
+- If the key store is unavailable, the request is refused with `503` rather than
+  run unprotected. Bodies over 1 MiB sent with a key are refused with `413`.
+- Expired keys are removed hourly.
+
+The web app sends a new key with every authenticated change and resends it with
+the same key after a network failure, `502`, `503`, `504`, or a `409` that carries
+`Retry-After`, up to three attempts.
