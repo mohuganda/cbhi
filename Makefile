@@ -29,7 +29,7 @@ PROD_COMPOSE = $(DOCKER) compose --env-file "$(PROD_ENV)" -f compose.production.
 .PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import test backend-test frontend-test release-test deploy-test deploy-smoke vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download deploy deploy-status deploy-watch
 
 help: ## Show available commands and configurable variables
-	@awk 'BEGIN {FS = ":.*## "; print "CBHI commands:"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "; print "CBHF commands:"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf '\nVariables: DEV_ENV DEV_DATABASE PROD_ENV REPO REF BUMP VERSION RUN_ID SERVICE BACKUP_FILE SQL_FILE\nSee docs/OPERATIONS.md for the complete workflow.\n'
 
 doctor: ## Check local development tools

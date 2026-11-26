@@ -64,7 +64,7 @@ SELECT (to_regclass('"user"') IS NOT NULL AND to_regclass('member') IS NOT NULL 
 SQL
   )
   if [ "$schema_ready" != 1 ]; then
-    echo 'PostgreSQL is running, but the CBHI schema is missing. Import the reviewed schema before retrying deployment.' >&2
+    echo 'PostgreSQL is running, but the CBHF schema is missing. Import the reviewed schema before retrying deployment.' >&2
     exit 1
   fi
   mkdir -p "$deploy_path/backups"

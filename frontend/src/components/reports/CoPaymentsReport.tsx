@@ -30,7 +30,7 @@ export function CoPaymentsReport({ units, start, end, scope, revision, reportRef
     const escape = (value: string) => `"${value.replace(/^[=+@\-]/, "'$&").replaceAll('"', '""')}"`;
     const csv = [headers.map(([, label]) => label), ...formatted].map(row => row.map(escape).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
-    const link = document.createElement("a"); link.href = url; link.download = `cbhi-co-payments-${end}.csv`; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement("a"); link.href = url; link.download = `cbhf-co-payments-${end}.csv`; link.click(); URL.revokeObjectURL(url);
   } }));
   return <section aria-label="Co-Payments report">
     {loading ? <div role="status" aria-label="Loading co-payments report"><DataTableSkeleton columnCount={headers.length} rowCount={10} showHeader={false} showToolbar={false} /></div> : error ? <InlineNotification kind="error" title="Could not load co-payments report" subtitle={error} hideCloseButton /> : <>

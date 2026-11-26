@@ -134,6 +134,15 @@ func (r *MemberRepository) FindByID(ctx context.Context, id int64) (*model.Membe
 }
 
 func (r *MemberRepository) Update(ctx context.Context, member *model.Member) (*model.Member, error) {
+	if member.NationalIDNumber != nil && *member.NationalIDNumber != "" {
+		var duplicate bool
+		if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM member WHERE UPPER(national_id_number) = UPPER($1) AND id <> $2)`, *member.NationalIDNumber, member.ID).Scan(&duplicate); err != nil {
+			return nil, fmt.Errorf("check member National ID: %w", err)
+		}
+		if duplicate {
+			return nil, ErrDuplicateNationalID
+		}
+	}
 	updated, err := scanMember(r.db.QueryRow(ctx, `UPDATE member SET
 		number = NULLIF($2, ''), national_id_number = $3, first_name = $4, last_name = $5,
 		gender = $6, date_of_birth = $7, deceased = $8, date_of_death = $9,
@@ -151,6 +160,9 @@ func (r *MemberRepository) Update(ctx context.Context, member *model.Member) (*m
 		member.Nationality))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMemberNotFound
+	}
+	if isUniqueViolation(err, "national") {
+		return nil, ErrDuplicateNationalID
 	}
 	if err != nil {
 		return nil, fmt.Errorf("update member: %w", err)
@@ -228,8 +240,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		m.PhotoURL, m.BiometricID, m.Status, m.IsCurrent, m.LocationID,
 		m.CreatedBy, m.UpdatedBy, m.Nationality,
 	))
-	var pgError *pgconn.PgError
-	if errors.As(err, &pgError) && pgError.Code == "23505" && strings.Contains(strings.ToLower(pgError.ConstraintName), "national") {
+	if isUniqueViolation(err, "national") {
 		return nil, ErrDuplicateNationalID
 	}
 	if err != nil {
@@ -389,4 +400,12 @@ func scanMemberWithRegistration(row rowScanner) (*model.Member, error) {
 		return nil, err
 	}
 	return &member, nil
+}
+
+// isUniqueViolation reports whether err is a unique-constraint violation on a
+// constraint whose name contains the given fragment.
+func isUniqueViolation(err error, constraintFragment string) bool {
+	var pgError *pgconn.PgError
+	return errors.As(err, &pgError) && pgError.Code == "23505" &&
+		strings.Contains(strings.ToLower(pgError.ConstraintName), constraintFragment)
 }

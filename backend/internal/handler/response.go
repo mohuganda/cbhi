@@ -2,8 +2,11 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -12,4 +15,22 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	if err := json.NewEncoder(w).Encode(value); err != nil {
 		slog.Error("encode response", "error", err)
 	}
+}
+
+// writeFieldError writes {"error": message, "fields": {field: message}} so
+// forms can show the message under the matching input. The "error" key keeps
+// the existing response shape for clients that only read it.
+func writeFieldError(w http.ResponseWriter, status int, field, message string) {
+	writeJSON(w, status, map[string]any{"error": message, "fields": map[string]string{field: message}})
+}
+
+// writeValidationError writes a 400 response, adding "fields" when err names
+// the failing request field.
+func writeValidationError(w http.ResponseWriter, err error) {
+	var fieldErr *service.FieldError
+	if errors.As(err, &fieldErr) {
+		writeFieldError(w, http.StatusBadRequest, fieldErr.Field, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 }

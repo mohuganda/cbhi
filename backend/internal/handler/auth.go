@@ -52,6 +52,32 @@ func (h *Handler) CurrentUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, principal)
 }
 
+func (h *Handler) RefreshToken(w http.ResponseWriter, r *http.Request) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	refresher, available := h.auth.(interface {
+		Refresh(context.Context, model.Principal) (*model.LoginResult, error)
+	})
+	if !available {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "session renewal is unavailable"})
+		return
+	}
+	result, err := refresher.Refresh(r.Context(), principal)
+	if errors.Is(err, service.ErrAuthenticationFailed) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "account is no longer active"})
+		return
+	}
+	if err != nil {
+		slog.Error("refresh token", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not renew session"})
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	principal, ok := middleware.PrincipalFromContext(r.Context())
 	if !ok {

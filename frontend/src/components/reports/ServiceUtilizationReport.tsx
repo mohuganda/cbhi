@@ -60,7 +60,7 @@ export function ServiceUtilizationReport({ units, start, end, scope, revision, r
     const escape = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-]/, "'$&").replaceAll('"', '""')}"`;
     const records = [ [...columns.map(([, label]) => label), "Region", "District"], ...filtered.map(row => [...columns.map(([key]) => displayValue(row, key)), geography(row, 2), geography(row, 3)]) ];
     const url = URL.createObjectURL(new Blob(["\uFEFF" + records.map(record => record.map(escape).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8;" }));
-    const link = document.createElement("a"); link.href = url; link.download = "cbhi-service-utilization.csv"; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement("a"); link.href = url; link.download = "cbhf-service-utilization.csv"; link.click(); URL.revokeObjectURL(url);
   };
   useImperativeHandle(reportRef, () => ({ exportCSV }));
   return <section className="membership-report" aria-label="Service utilization report">

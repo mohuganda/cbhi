@@ -5,6 +5,9 @@ import { getMemberRegistrationDetails, listGroups, updateMember } from "../../ap
 import { listLocations } from "../../api/locations";
 import type { GroupRecord, MemberRecord } from "../../api/resources";
 import type { Location } from "../../types/api";
+import { apiErrorFields } from "../../api/client";
+import { NationalitySelect, nationalityOption } from "./NationalitySelect";
+import { apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, nationalIDLabel, nationalIDSexWarning, normalizeNationalID, validateNationalID, type FieldErrors } from "../../validation";
 
 const optional = (data: FormData, key: string) => String(data.get(key) ?? "").trim() || null;
 const levels = ["country", "sub_region", "district", "county", "subcounty", "parish", "village"] as const;
@@ -21,6 +24,17 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
   const [affiliation, setAffiliation] = useState("household");
   const [groupNumber, setGroupNumber] = useState("");
   const [loadingDetails, setLoadingDetails] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [nationality, setNationality] = useState(nationalityOption(member.nationality));
+  const [nationalID, setNationalID] = useState(member.national_id_number ?? "");
+  const [gender, setGender] = useState(member.gender ?? "");
+  const storedNationalID = member.national_id_number ?? "";
+  const nationalIDChanged = normalizeNationalID(nationalID) !== normalizeNationalID(storedNationalID);
+  const clearFieldError = (name: string) => setFieldErrors((current) => ({ ...current, [name]: "" }));
+  const contactInputProps = (name: "primary_phone_number" | "alternate_phone_number" | "email", kind: "phone" | "email") => {
+    const warning = legacyFormatWarning(kind, member[name]);
+    return { invalid: Boolean(fieldErrors[name]), invalidText: fieldErrors[name], warn: !fieldErrors[name] && Boolean(warning), warnText: warning, onChange: () => clearFieldError(name), onBlur: contactBlurHandler(name, kind, setFieldErrors, member[name] ?? "") };
+  };
 
   useEffect(() => {
     Promise.all([listLocations(), listGroups(), getMemberRegistrationDetails(member.id)]).then(([locationItems, groupItems, details]) => {
@@ -37,19 +51,28 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
   function updateAddress(level: Level, value: string) { const position = levels.indexOf(level); setAddress((current) => ({ ...current, ...Object.fromEntries(levels.slice(position + 1).map((child) => [child, ""])), [level]: value })); }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setSaving(true);
+    event.preventDefault(); setError("");
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? "").trim();
+    // Only values the user changed are validated, so legacy data never blocks a save.
+    const contact = checkContactFields(data, [{ name: "primary_phone_number", kind: "phone" }, { name: "alternate_phone_number", kind: "phone" }, { name: "email", kind: "email" }], { primary_phone_number: member.primary_phone_number ?? "", alternate_phone_number: member.alternate_phone_number ?? "", email: member.email ?? "" });
+    const validationErrors: FieldErrors = { ...contact.errors };
+    const nin = normalizeNationalID(nationalID);
+    const ninError = nationalIDChanged ? validateNationalID(nin, nationality) : undefined;
+    if (ninError) validationErrors.national_id_number = ninError;
+    setFieldErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) return;
+    setSaving(true);
     try {
       await updateMember(member.id, {
         number: member.number ?? "",
-        national_id_number: optional(data, "national_id_number"),
+        national_id_number: nin || null,
         first_name: value("first_name"), last_name: value("last_name"),
-        gender: optional(data, "gender"), nationality: optional(data, "nationality"), date_of_birth: value("date_of_birth"),
+        gender: optional(data, "gender"), nationality, date_of_birth: value("date_of_birth"),
         deceased, date_of_death: deceased ? optional(data, "date_of_death") : null,
-        primary_phone_number: optional(data, "primary_phone_number"),
-        alternate_phone_number: optional(data, "alternate_phone_number"),
-        email: optional(data, "email"), occupation: optional(data, "occupation"),
+        primary_phone_number: contact.values.primary_phone_number,
+        alternate_phone_number: contact.values.alternate_phone_number,
+        email: contact.values.email, occupation: optional(data, "occupation"),
         level_of_education: optional(data, "level_of_education"),
         photo_url: member.photo_url ?? null, biometric_id: member.biometric_id ?? null,
         status: value("status"), is_current: member.is_current ?? true, updated_by: updatedBy,
@@ -57,17 +80,17 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
         group_assignment: { group_number: affiliation === "group" ? groupNumber : "" },
       });
       onUpdated();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Member update failed."); }
+    } catch (cause) { setFieldErrors((current) => ({ ...current, ...apiFieldErrors(apiErrorFields(cause)) })); setError(cause instanceof Error ? cause.message : "Member update failed."); }
     finally { setSaving(false); }
   }
 
   return <div className="group-create-panel member-create-panel member-edit-panel"><header><div><p className="eyebrow">Member management</p><h2>Edit member</h2></div><Button kind="ghost" hasIconOnly iconDescription="Close form" renderIcon={Close} onClick={onClose} /></header><p>Update all details captured during member registration.</p>{error && <InlineNotification kind="error" lowContrast title="Could not update member" subtitle={error} onClose={() => setError("")} />}<nav className="member-edit-nav" aria-label="Edit member sections"><a href="#edit-personal-information">Personal</a><a href="#edit-contact-information">Contact</a><a href="#edit-location-details">Location</a><a href="#edit-account-details">Account</a></nav><form onSubmit={submit}>
     <section id="edit-personal-information"><h3>Personal information</h3>
-    <TextInput id="edit-member-nin" name="national_id_number" labelText="National ID number" defaultValue={member.national_id_number ?? ""} />
+    <TextInput id="edit-member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} warn={!fieldErrors.national_id_number && Boolean((!nationalIDChanged && legacyFormatWarning("nin", storedNationalID, nationality)) || nationalIDSexWarning(nationalID, gender))} warnText={(!nationalIDChanged && legacyFormatWarning("nin", storedNationalID, nationality)) || nationalIDSexWarning(nationalID, gender)} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); clearFieldError("national_id_number"); }} onBlur={() => { const message = nationalIDChanged ? validateNationalID(nationalID, nationality) : undefined; if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="edit-member-first-name" name="first_name" labelText="First name" defaultValue={member.first_name} required />
     <TextInput id="edit-member-last-name" name="last_name" labelText="Last name" defaultValue={member.last_name} required />
-    <Select id="edit-member-gender" name="gender" labelText="Sex" defaultValue={member.gender ?? ""}><SelectItem value="" text="Select sex" /><SelectItem value="female" text="Female" /><SelectItem value="male" text="Male" /></Select>
-    <TextInput id="edit-member-nationality" name="nationality" labelText="Nationality" defaultValue={member.nationality ?? "Ugandan"} required />
+    <Select id="edit-member-gender" name="gender" labelText="Sex" value={gender} onChange={(event) => setGender(event.target.value)}><SelectItem value="" text="Select sex" /><SelectItem value="female" text="Female" /><SelectItem value="male" text="Male" /></Select>
+    <NationalitySelect id="edit-member-nationality" value={nationality} onChange={(next) => { setNationality(next); clearFieldError("national_id_number"); }} />
     <TextInput id="edit-member-dob" name="date_of_birth" type="date" labelText="Date of birth" defaultValue={member.date_of_birth?.slice(0, 10)} required />
     <TextInput id="edit-member-occupation" name="occupation" labelText="Occupation" defaultValue={member.occupation ?? ""} />
     <Select id="edit-member-education" name="level_of_education" labelText="Level of education" defaultValue={member.level_of_education ?? ""}>
@@ -80,9 +103,9 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
       <SelectItem value="Postgraduate" text="Postgraduate" />
     </Select>
     </section><section id="edit-contact-information"><h3>Contact information</h3>
-    <TextInput id="edit-member-phone" name="primary_phone_number" type="tel" labelText="Primary phone number" defaultValue={member.primary_phone_number ?? ""} />
-    <TextInput id="edit-member-alt-phone" name="alternate_phone_number" type="tel" labelText="Alternate phone number" defaultValue={member.alternate_phone_number ?? ""} />
-    <TextInput id="edit-member-email" name="email" type="email" labelText="Email address" defaultValue={member.email ?? ""} />
+    <TextInput id="edit-member-phone" name="primary_phone_number" type="tel" labelText="Primary phone number" defaultValue={member.primary_phone_number ?? ""} {...contactInputProps("primary_phone_number", "phone")} />
+    <TextInput id="edit-member-alt-phone" name="alternate_phone_number" type="tel" labelText="Alternate phone number" defaultValue={member.alternate_phone_number ?? ""} {...contactInputProps("alternate_phone_number", "phone")} />
+    <TextInput id="edit-member-email" name="email" type="email" labelText="Email address" maxLength={254} defaultValue={member.email ?? ""} {...contactInputProps("email", "email")} />
     </section><section id="edit-location-details"><h3>Affiliation and location</h3>
     <RadioButtonGroup legendText="Member affiliation" name="edit_member_affiliation" orientation="horizontal" valueSelected={affiliation} onChange={(value) => setAffiliation(String(value))}><RadioButton id="edit-affiliation-group" labelText="Group" value="group" /><RadioButton id="edit-affiliation-household" labelText="Household" value="household" /></RadioButtonGroup>
     {affiliation === "group" && <Select id="edit-member-group" labelText="Group" value={groupNumber} onChange={(event) => setGroupNumber(event.target.value)} required><SelectItem value="" text="Select group" />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}

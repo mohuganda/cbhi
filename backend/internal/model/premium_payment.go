@@ -9,12 +9,14 @@ import (
 )
 
 var ErrInvalidEnrollmentPayment = errors.New("payment requires a receipt number, payment date, non-negative amount (up to two decimal places), payment method and payer")
+var ErrInvalidEnrollmentPaymentStatus = errors.New("payment status must match the total payable and payment amount")
 var ErrInvalidCoveredDependants = errors.New("dependants_covered must be a non-negative integer")
 var paymentAmountPattern = regexp.MustCompile(`^\d{1,12}(\.\d{1,2})?$`)
 
-// EnrollmentPayment records money received; audit and status are set by the server.
+// EnrollmentPayment records the invoice status and any money received at enrollment.
 type EnrollmentPayment struct {
 	TotalAmountPayable json.Number `json:"total_amount_payable"`
+	PaymentStatus      string      `json:"payment_status"`
 	DependantsCovered  int         `json:"dependants_covered"`
 	ReceiptNumber      string      `json:"receipt_number"`
 	PaymentReference   string      `json:"payment_reference"`
@@ -36,7 +38,29 @@ func (p *EnrollmentPayment) Validate() error {
 	if p.DependantsCovered < 0 || p.DependantsCovered > 2147483647 {
 		return ErrInvalidCoveredDependants
 	}
-	if !paymentAmountPattern.MatchString(p.TotalAmountPayable.String()) || err != nil || p.ReceiptNumber == "" || len(p.ReceiptNumber) > 255 || len(p.PaymentReference) > 255 || p.PaymentMethod == "" || len(p.PaymentMethod) > 100 || p.PaidBy == "" || len(p.PaidBy) > 255 || !paymentAmountPattern.MatchString(p.PaymentAmount.String()) {
+	if !paymentAmountPattern.MatchString(p.TotalAmountPayable.String()) {
+		return ErrInvalidEnrollmentPayment
+	}
+	switch p.PaymentStatus {
+	case "WAIVED", "UNPAID":
+		if p.PaymentAmount == "" {
+			p.PaymentAmount = "0"
+		}
+		amount, _ := p.PaymentAmount.Float64()
+		if !paymentAmountPattern.MatchString(p.PaymentAmount.String()) || amount != 0 {
+			return ErrInvalidEnrollmentPaymentStatus
+		}
+		return nil
+	case "PAID":
+		amount, _ := p.PaymentAmount.Float64()
+		if amount == 0 {
+			return ErrInvalidEnrollmentPaymentStatus
+		}
+	case "", "PARTIALLY_PAID":
+	default:
+		return ErrInvalidEnrollmentPaymentStatus
+	}
+	if err != nil || p.ReceiptNumber == "" || len(p.ReceiptNumber) > 255 || len(p.PaymentReference) > 255 || p.PaymentMethod == "" || len(p.PaymentMethod) > 100 || p.PaidBy == "" || len(p.PaidBy) > 255 || !paymentAmountPattern.MatchString(p.PaymentAmount.String()) {
 		return ErrInvalidEnrollmentPayment
 	}
 	return nil

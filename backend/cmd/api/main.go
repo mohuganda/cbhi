@@ -34,7 +34,7 @@ func main() {
 	defer db.Close()
 
 	tokens := service.NewTokenManager(cfg.JWTSecret, cfg.AccessTokenTTL)
-	api := server.New(cfg.HTTPAddr, db, tokens)
+	api := server.New(cfg.HTTPAddr, db, tokens, cfg.Nationalities)
 	go func() {
 		slog.Info("API listening", "address", api.Addr)
 		if err := api.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

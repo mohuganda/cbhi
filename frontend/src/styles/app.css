@@ -281,7 +281,7 @@ h2 { margin: 0; color: #1d4035; font: 700 16px "Manrope"; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 19px 22px; }
 .address-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .field { min-width: 0; display: flex; flex-direction: column; gap: 7px; color: #435e54; font-size: 11px; font-weight: 600; }
-.field > span { letter-spacing: .015em; }.field em { color: #d15b4c; font-style: normal; margin-left: 3px; }.field.wide { grid-column: span 2; }
+.field > span { letter-spacing: .015em; }.field .field-error { color: #d15b4c; font-weight: 500; }.field.has-error input { border-color: #d15b4c; }.field em { color: #d15b4c; font-style: normal; margin-left: 3px; }.field.wide { grid-column: span 2; }
 input, select { width: 100%; height: 42px; padding: 0 12px; color: #213e34; background: #fff; border: 1px solid #cfdcd6; border-radius: 7px; outline: none; font-size: 13px; transition: border .15s, box-shadow .15s; }
 input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color: #4c9078; box-shadow: 0 0 0 3px rgb(55 133 106 / 10%); } input:disabled, select:disabled { background: #f1f4f2; }
 .toggle-field { align-self: end; min-height: 42px; display: flex; align-items: center; gap: 10px; color: #365349; font-size: 12px; cursor: pointer; }

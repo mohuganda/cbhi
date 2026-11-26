@@ -218,7 +218,11 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		IsPrimary:      isPrimary,
 	})
 	if errors.Is(err, service.ErrInvalidUser) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeValidationError(w, err)
+		return
+	}
+	if errors.Is(err, repository.ErrDuplicateEmail) {
+		writeFieldError(w, http.StatusConflict, "email", repository.ErrDuplicateEmail.Error())
 		return
 	}
 	if errors.Is(err, repository.ErrOrganisationUnitNotFound) {
@@ -285,7 +289,11 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, service.ErrInvalidUser) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeValidationError(w, err)
+		return
+	}
+	if errors.Is(err, repository.ErrDuplicateEmail) {
+		writeFieldError(w, http.StatusConflict, "email", repository.ErrDuplicateEmail.Error())
 		return
 	}
 	if errors.Is(err, repository.ErrUserNotFound) {

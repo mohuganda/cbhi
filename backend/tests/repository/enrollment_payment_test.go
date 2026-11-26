@@ -37,7 +37,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
  CREATE TEMP TABLE policy_premium(LIKE public.policy_premium INCLUDING ALL);
  CREATE TEMP TABLE premium_invoice(LIKE public.premium_invoice INCLUDING ALL);
  CREATE TEMP TABLE premium_payment(LIKE public.premium_payment INCLUDING ALL);
- INSERT INTO member VALUES(1,NULL,NULL,NULL),(2,NULL,NULL,NULL),(3,NULL,NULL,NULL),(4,NULL,NULL,NULL),(5,NULL,NULL,NULL),(6,NULL,NULL,NULL);
+ INSERT INTO member VALUES(1,NULL,NULL,NULL),(2,NULL,NULL,NULL),(3,NULL,NULL,NULL),(4,NULL,NULL,NULL),(5,NULL,NULL,NULL),(6,NULL,NULL,NULL),(7,NULL,NULL,NULL);
  INSERT INTO scheme VALUES(1,'PAY'); INSERT INTO policy VALUES(1,1);
  INSERT INTO relationship_type VALUES(1,'CHILD','Child');
  INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,status,created_by)
@@ -151,6 +151,28 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	p.DependantsCovered = -1
 	if _, err := enroll(4, p); !errors.Is(err, model.ErrInvalidCoveredDependants) {
 		t.Fatalf("negative dependants: %v", err)
+	}
+	for _, tc := range []struct {
+		member  int64
+		status  string
+		balance string
+	}{{4, "WAIVED", "0.00"}, {7, "UNPAID", "100000.00"}} {
+		p := &model.EnrollmentPayment{PaymentStatus: tc.status, TotalAmountPayable: "100000"}
+		result, err := enroll(tc.member, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var total string
+		var payments int
+		err = tx.QueryRow(ctx, `SELECT i.total_amount_payable::text,i.balance::text,i.status,
+ (SELECT count(*) FROM premium_payment p WHERE p.premium_invoice_id=i.id)
+ FROM premium_invoice i WHERE i.principal_policy_member_id=$1`, result.ID).Scan(&total, &balance, &status, &payments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != "100000.00" || balance != tc.balance || status != tc.status || payments != 0 {
+			t.Fatalf("%s enrollment: total=%s balance=%s status=%s payments=%d", tc.status, total, balance, status, payments)
+		}
 	}
 
 }

@@ -34,7 +34,7 @@ The application does not initialize the database or run migrations automatically
 The application Compose file does not manage the database. For a separate optional
 development database, run `make db-up`, then `make dev DEV_DATABASE=local`; it uses
 the `compose.database.yaml` overlay and a
-persistent development-only volume. It still requires the maintainer-supplied CBHI
+persistent development-only volume. It still requires the maintainer-supplied CBHF
 schema before the application can use its tables.
 
 ## Data flow
@@ -125,7 +125,7 @@ first, following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing final
 release with `make deploy VERSION=vX.Y.Z`. The local-host instructions below are
 for manual Compose deployments; use the pipeline once a server is pipeline-managed.
 
-1. Start the bundled PostgreSQL service and import the existing CBHI schema,
+1. Start the bundled PostgreSQL service and import the existing CBHF schema,
    following [PRODUCTION_DATABASE.md](docs/PRODUCTION_DATABASE.md). **This repository does not include the initial schema or the
    migrations referenced by earlier releases.** Obtain and verify those SQL files
    from the database maintainer before deploying. In particular, service unit prices
@@ -185,7 +185,7 @@ Apply `backend/migrations/20261020_group_membership_counts.sql` once before usin
 the membership fields. Existing groups have unspecified counts until edited.
 Total membership can be captured alone; male and female counts may both be blank.
 When supplied, they must add up to total membership. These counts describe all
-group members, including people not individually registered in CBHI.
+group members, including people not individually registered in CBHF.
 
 ## Administrative costs
 

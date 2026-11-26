@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { Button, InlineNotification, MultiSelect, Select, SelectItem, TextInput } from "@carbon/react";
 import { ArrowRight, Email, Identification, Security, User } from "@carbon/icons-react";
 import { OrganisationHierarchyPicker } from "./OrganisationHierarchyPicker";
+import { apiErrorFields } from "../../api/client";
+import { apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, type FieldErrors } from "../../validation";
 import { listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, replaceUserRoles, updateUser, type APIRole } from "../../api/users";
 
 export type EditableUser = { organisationUnitID?: number; uuid: string; username: string; firstName: string; middleName: string; lastName: string; email: string; phoneNumber: string; gender: string; rawStatus: string; isActive: boolean; roles: string[] };
@@ -19,6 +21,8 @@ export function UserEditPanel({ user, updatedBy, onClose, onUpdated }: { user: E
   const [selectedUnit, setSelectedUnit] = useState<number | null>(user.organisationUnitID || null);
   const [unitsError, setUnitsError] = useState("");
   const [loadingUnits, setLoadingUnits] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const fieldProps = (name: string, kind: "phone" | "email", stored?: string | null) => ({ invalid: Boolean(fieldErrors[name]), invalidText: fieldErrors[name], onChange: () => setFieldErrors((current) => ({ ...current, [name]: "" })), onBlur: contactBlurHandler(name, kind, setFieldErrors, stored) });
   function loadUnits() {
     setLoadingUnits(true); setUnitsError("");
     listAccessibleOrganisationUnits().then(setUnits).catch((cause: Error) => setUnitsError(cause.message)).finally(() => setLoadingUnits(false));
@@ -29,14 +33,19 @@ export function UserEditPanel({ user, updatedBy, onClose, onUpdated }: { user: E
   useEffect(() => { listRoles().then(setRoles).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingRoles(false)); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (saving) return; setError(""); if (!selectedUnit || !units.some((unit) => unit.id === selectedUnit)) { setError("Select an available organisation."); return; } setSaving(true);
+    event.preventDefault(); if (saving) return; setError(""); if (!selectedUnit || !units.some((unit) => unit.id === selectedUnit)) { setError("Select an available organisation."); return; }
     const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim(); const optional = (key: string) => value(key) || null;
+    // Unchanged values are not re-validated, so legacy data never blocks a save.
+    const contact = checkContactFields(data, [{ name: "email", kind: "email", required: true }, { name: "phone_number", kind: "phone" }], { email: user.email, phone_number: user.phoneNumber });
+    setFieldErrors(contact.errors);
+    if (Object.keys(contact.errors).length > 0) return;
+    setSaving(true);
     try {
       const status = value("status");
-      await updateUser(user.uuid, { username: value("username"), first_name: optional("first_name"), middle_name: optional("middle_name"), last_name: optional("last_name"), email: value("email"), phone_number: optional("phone_number"), gender: optional("gender"), status, is_active: status === "active", updated_by: updatedBy, organisation_unit_id: selectedUnit });
+      await updateUser(user.uuid, { username: value("username"), first_name: optional("first_name"), middle_name: optional("middle_name"), last_name: optional("last_name"), email: contact.values.email ?? "", phone_number: contact.values.phone_number, gender: optional("gender"), status, is_active: status === "active", updated_by: updatedBy, organisation_unit_id: selectedUnit });
       await replaceUserRoles(user.uuid, selectedRoles, updatedBy);
       onUpdated();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "User update failed."); }
+    } catch (cause) { setFieldErrors((current) => ({ ...current, ...apiFieldErrors(apiErrorFields(cause)) })); setError(cause instanceof Error ? cause.message : "User update failed."); }
     finally { setSaving(false); }
   }
 
@@ -48,7 +57,7 @@ export function UserEditPanel({ user, updatedBy, onClose, onUpdated }: { user: E
       <div className="member-form-sections">
         <FormSection id="edit-user-account" title={<> Account information </>} icon={<Security size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-username" name="username" labelText="Username" defaultValue={user.username} required /><OrganisationHierarchyPicker units={units} selectedID={selectedUnit} onSelect={setSelectedUnit} loading={loadingUnits} error={unitsError} onRetry={loadUnits} /><MultiSelect<APIRole> className="user-role-dropdown" id="edit-user-roles" titleText="Roles" label={loadingRoles ? "Loading roles…" : "Select roles"} items={roles} itemToString={(role) => role?.role_name ?? ""} selectedItems={roles.filter((role) => selectedRoles.includes(role.role_name))} onChange={({ selectedItems }) => setSelectedRoles((selectedItems ?? []).map((role) => role.role_name))} disabled={loadingRoles} size="sm" /></div></FormSection>
         <FormSection id="edit-user-personal" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-first-name" name="first_name" labelText="First name" defaultValue={user.firstName} /><TextInput size="sm" id="edit-user-middle-name" name="middle_name" labelText="Middle name" defaultValue={user.middleName} /><TextInput size="sm" id="edit-user-last-name" name="last_name" labelText="Last name" defaultValue={user.lastName} /><Select size="sm" id="edit-user-gender" name="gender" labelText="Sex" defaultValue={user.gender}><SelectItem value="" text="Select sex" /><SelectItem value="male" text="Male" /><SelectItem value="female" text="Female" /></Select></div></FormSection>
-        <FormSection id="edit-user-contact" title={<> Contact information </>} icon={<Email size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-email" name="email" type="email" labelText="Email address" defaultValue={user.email} required /><TextInput size="sm" id="edit-user-phone" name="phone_number" type="tel" labelText="Phone number" defaultValue={user.phoneNumber} /></div></FormSection>
+        <FormSection id="edit-user-contact" title={<> Contact information </>} icon={<Email size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-email" name="email" type="email" labelText="Email address" maxLength={254} defaultValue={user.email} required {...fieldProps("email", "email", user.email ?? "")} warn={!fieldErrors.email && Boolean(legacyFormatWarning("email", user.email))} warnText={legacyFormatWarning("email", user.email)} /><TextInput size="sm" id="edit-user-phone" name="phone_number" type="tel" labelText="Phone number" defaultValue={user.phoneNumber} {...fieldProps("phone_number", "phone", user.phoneNumber ?? "")} warn={!fieldErrors.phone_number && Boolean(legacyFormatWarning("phone", user.phoneNumber))} warnText={legacyFormatWarning("phone", user.phoneNumber)} /></div></FormSection>
         <FormSection id="edit-user-status" title={<> Account status </>} icon={<Identification size={19} />}><div className="member-section-grid"><Select size="sm" id="edit-user-status-value" name="status" labelText="Status" defaultValue={user.rawStatus || (user.isActive ? "active" : "inactive")}><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div></FormSection>
       </div>
       <FormActions><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingRoles || loadingUnits || !!unitsError || !selectedUnit || selectedRoles.length === 0}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>

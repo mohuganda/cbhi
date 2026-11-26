@@ -127,11 +127,11 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &updatedBy,
 	})
 	if errors.Is(err, service.ErrInvalidMemberRegistration) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeValidationError(w, err)
 		return
 	}
 	if errors.Is(err, repository.ErrDuplicateNationalID) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "a member with this National ID already exists"})
+		writeFieldError(w, http.StatusConflict, "national_id_number", repository.ErrDuplicateNationalID.Error())
 		return
 	}
 	if errors.Is(err, repository.ErrMemberNotFound) {
@@ -306,7 +306,11 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, service.ErrInvalidMemberRegistration) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeValidationError(w, err)
+		return
+	}
+	if errors.Is(err, repository.ErrDuplicateNationalID) {
+		writeFieldError(w, http.StatusConflict, "national_id_number", repository.ErrDuplicateNationalID.Error())
 		return
 	}
 	if message, ok := memberLookupError(err); ok {
@@ -357,8 +361,6 @@ func memberLookupError(err error) (string, bool) {
 		return "relationship type not found", true
 	case errors.Is(err, repository.ErrInvalidPrincipalPolicyMember):
 		return "selected principal is not an active principal member of this package", true
-	case errors.Is(err, repository.ErrDuplicateNationalID):
-		return "a member with this National ID already exists", true
 	default:
 		return "", false
 	}

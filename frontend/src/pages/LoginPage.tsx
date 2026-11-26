@@ -66,11 +66,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
         <div className="login-card">
           <div className="mobile-brand">
             <img className="login-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" />
-            <strong>CBHI</strong>
+            <strong>CBHF</strong>
           </div>
           <p className="login-eyebrow">Welcome back</p>
           <h2>Sign in to your account</h2>
-          <p className="login-subtitle">Enter your details to continue to the CBHI portal.</p>
+          <p className="login-subtitle">Enter your details to continue to the CBHF portal.</p>
 
           {error && (
             <InlineNotification

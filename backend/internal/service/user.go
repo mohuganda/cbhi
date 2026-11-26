@@ -119,7 +119,7 @@ func validateUser(user *model.User) error {
 	case user.Username == "":
 		return invalidUser("username is required")
 	case user.Email == "":
-		return invalidUser("email is required")
+		return fieldError(ErrInvalidUser, "email", "email is required")
 	case user.Status == "":
 		return invalidUser("status is required")
 	case user.CreatedBy == "":
@@ -128,7 +128,7 @@ func validateUser(user *model.User) error {
 
 	address, err := mail.ParseAddress(user.Email)
 	if err != nil || address.Address != user.Email {
-		return invalidUser("email is invalid")
+		return fieldError(ErrInvalidUser, "email", "email is invalid")
 	}
 	return nil
 }

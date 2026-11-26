@@ -5,7 +5,7 @@ import { hierarchyMatcher } from "./dashboardData";
 
 export const premiumColumns = [
   ["household_id", "Household ID"],["member_number", "Member ID"], ["age", "Age"], ["sex", "Sex"],
-  ["payment_status", "Payment status"], ["premium_paid", "Premium paid per client (UGX)"],
+  ["payment_status", "Payment status"], ["premium_paid", "Premium paid per client (UGX)"], ["balance", "Balance per client (UGX)"],
   ["scheme", "Scheme"], ["group_name", "Group"], ["facility_name", "Health facility"],
   ["facility_type", "Level of Care"], /*["facility_category", "Health facility category"]*/
   ["bureau", "Bureau"], ["category", "Category"], ["district", "District"], ["region", "Region"], ["date", "Date of Payment"],
@@ -13,7 +13,7 @@ export const premiumColumns = [
 ] as const;
 export type PremiumColumn = typeof premiumColumns[number][0];
 export type PremiumDisplayRow = PremiumPaymentRow & { district: string; region: string; category: string };
-export const groupingOptions = premiumColumns.filter(([key]) => !["premium_paid", "cover_start", "cover_end"].includes(key)).map(([id, label]) => ({ id, label }));
+export const groupingOptions = premiumColumns.filter(([key]) => !["premium_paid", "balance", "cover_start", "cover_end"].includes(key)).map(([id, label]) => ({ id, label }));
 
 export function preparePremiumRows(rows: PremiumPaymentRow[], units: OrganisationUnit[], scope: string, status: string): PremiumDisplayRow[] {
   const match = hierarchyMatcher(units);
@@ -40,7 +40,7 @@ export function aggregatePremiumRows(rows: PremiumDisplayRow[], dimensions: Prem
 export function premiumValue(key: string, value: unknown): string {
   if (value == null || value === "") return "";
   if (["date", "cover_start", "cover_end"].includes(key)) return String(value).slice(0, 10).split("-").reverse().join("-");
-  if (key === "premium_paid") return Number(value).toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (key === "premium_paid" || key === "balance") return Number(value).toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (key === "cover_period") return ({ MONTHLY: "Monthly", QUARTERLY: "Quarterly", SEMI_ANNUALLY: "Semi-annual", ANNUALLY: "Annual" } as Record<string, string>)[String(value).toUpperCase()] ?? String(value);
   if (key === "payment_method") return ({ CASH: "Cash", MOBILE_MONEY: "Mobile Money", BANK_TRANSFER: "Bank transfer", CARD: "Card", CHEQUE: "Cheque" } as Record<string, string>)[String(value).toUpperCase()] ?? String(value);
   return String(value);

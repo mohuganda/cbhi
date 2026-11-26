@@ -61,6 +61,38 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 	}, nil
 }
 
+// Refresh issues a new access token for an already authenticated principal.
+// The account and its active roles are reloaded so that deactivated users
+// cannot keep renewing a session and role changes take effect on renewal.
+func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*model.LoginResult, error) {
+	user, err := s.users.FindUserByIdentifier(ctx, principal.Username)
+	if errors.Is(err, repository.ErrInvalidCredentials) {
+		return nil, ErrAuthenticationFailed
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find account: %w", err)
+	}
+	if user.ID != principal.UserID || !user.IsActive || !strings.EqualFold(user.Status, "active") {
+		return nil, ErrAuthenticationFailed
+	}
+	roles, err := s.users.ListActiveRoleNames(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load user roles: %w", err)
+	}
+	refreshed := model.Principal{
+		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
+		Username: user.Username, Roles: roles,
+	}
+	token, err := s.tokens.Issue(refreshed)
+	if err != nil {
+		return nil, err
+	}
+	return &model.LoginResult{
+		AccessToken: token, TokenType: "Bearer",
+		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: refreshed,
+	}, nil
+}
+
 func formatUUID(value [16]byte) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", value[0:4], value[4:6], value[6:8], value[8:10], value[10:16])
 }

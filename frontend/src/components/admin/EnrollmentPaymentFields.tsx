@@ -10,25 +10,30 @@ function localNow() {
 
 export function enrollmentPayment(data: FormData) {
   const value = (key: string) => String(data.get(`payment_${key}`) ?? "").trim();
-  const amount = value("amount");
+  const status = value("status");
+  if (!["PAID", "PARTIALLY_PAID", "WAIVED", "UNPAID"].includes(status)) throw new Error("Select a payment status.");
   const total = value("total");
+  const amount = status === "PAID" ? total : status === "PARTIALLY_PAID" ? value("amount") : "0";
   if (!/^\d{1,12}(\.\d{1,2})?$/.test(total)) throw new Error("Enter a valid total payable with at most two decimal places.");
   if (Number(amount) > Number(total)) throw new Error("Payment amount cannot exceed total payable.");
   const dependants = Number(value("dependants"));
   if (!Number.isInteger(dependants) || dependants < 0) throw new Error("Enter a non-negative whole number of dependants.");
   if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount)) throw new Error("Enter a valid payment amount with at most two decimal places.");
-  return { total_amount_payable: total, dependants_covered: dependants, receipt_number: value("receipt"), payment_reference: value("reference"), payment_date: value("date"), payment_amount: amount, payment_method: value("method"), paid_by: value("payer") };
+  if ((status === "PAID" || status === "UNPAID") && Number(total) === 0) throw new Error("Enter a total payable greater than zero for this status.");
+  if (status === "PARTIALLY_PAID" && (Number(amount) <= 0 || Number(amount) >= Number(total))) throw new Error("Enter a partial payment greater than zero and less than the total payable.");
+  return { payment_status: status, total_amount_payable: total, dependants_covered: dependants, receipt_number: value("receipt"), payment_reference: value("reference"), payment_date: value("date"), payment_amount: amount, payment_method: value("method"), paid_by: value("payer") };
 }
 
 export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: string; payer?: string }) {
   const [dependants, setDependants] = useState("0");
   const [total, setTotal] = useState("");
+  const [status, setStatus] = useState("");
   const [amount, setAmount] = useState("");
   const [premium, setPremium] = useState<number | undefined>();
   const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
-    setAmount(""); setPremium(undefined); setDependants("0"); setTotal(""); setError("");
+    setStatus(""); setAmount(""); setPremium(undefined); setDependants("0"); setTotal(""); setError("");
     if (policyID) getEnrollmentPremium(Number(policyID)).then((item) => {
       if (cancelled) return;
       const price = item.premiums[0]?.premium_amount;
@@ -37,6 +42,7 @@ export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: st
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); });
     return () => { cancelled = true; };
   }, [policyID]);
+  const recordsPayment = status === "PAID" || status === "PARTIALLY_PAID";
   const dependantCount = Number(dependants);
   const dependantError = dependants !== "" && (!Number.isInteger(dependantCount) || dependantCount < 0)
     ? "Enter a non-negative whole number of dependants."
@@ -46,15 +52,23 @@ export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: st
     <div className="member-section-grid enrollment-payment-grid">
       <TextInput size="sm" id="payment-dependants" name="payment_dependants" labelText="Number of dependants to cover" type="number" min="0" max={2147483647} step="1" invalid={Boolean(dependantError)} invalidText={dependantError} value={dependants} onChange={(event) => setDependants(event.target.value)} helperText="Enter 0 for individual coverage." required />
       <TextInput size="sm" id="payment-total-premium" name="payment_total" labelText="Total payable (UGX)" type="number" min="0" max="999999999999.99" step="0.01" value={total} onChange={(event) => setTotal(event.target.value)} helperText="Enter the agreed total premium payable." required />
-      <Select size="sm" id="payment-method" name="payment_method" labelText="Payment method" defaultValue="" required>
-        <SelectItem value="" text="Select payment method" /><SelectItem value="CASH" text="Cash" /><SelectItem value="MOBILE_MONEY" text="Mobile money" /><SelectItem value="BANK_TRANSFER" text="Bank transfer" /><SelectItem value="CARD" text="Card" /><SelectItem value="CHEQUE" text="Cheque" />
+      <Select size="sm" id="payment-status" name="payment_status" labelText="Payment status" value={status} onChange={(event) => setStatus(event.target.value)} required>
+        <SelectItem value="" text="Select payment status" />
+        <SelectItem value="PAID" text="Full payment" />
+        <SelectItem value="PARTIALLY_PAID" text="Partial payment" />
+        <SelectItem value="WAIVED" text="Waived" />
+        <SelectItem value="UNPAID" text="Unpaid" />
       </Select>
-      <TextInput size="sm" id="payment-receipt" name="payment_receipt" labelText="Receipt number" maxLength={255} required />
-      <TextInput size="sm" id="payment-reference" name="payment_reference" labelText="Payment reference (optional)" maxLength={255} />
-      <TextInput size="sm" id="payment-date" name="payment_date" labelText="Payment date" type="datetime-local" defaultValue={localNow()} required />
-      <TextInput size="sm" id="payment-amount" name="payment_amount" labelText="Payment amount (UGX)" type="number" min="0" max={total === "" ? undefined : Number(total)} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} helperText={premium === undefined ? "Select a package to load its premium." : `Base premium: UGX ${premium.toLocaleString()}. Partial payment is allowed.`} required />
-
-      <TextInput size="sm" id="payment-payer" name="payment_payer" labelText="Paid by" defaultValue={payer} maxLength={255} required />
+      {recordsPayment && <>
+        <Select size="sm" id="payment-method" name="payment_method" labelText="Payment method" defaultValue="" required>
+          <SelectItem value="" text="Select payment method" /><SelectItem value="CASH" text="Cash" /><SelectItem value="MOBILE_MONEY" text="Mobile money" /><SelectItem value="BANK_TRANSFER" text="Bank transfer" /><SelectItem value="CARD" text="Card" /><SelectItem value="CHEQUE" text="Cheque" />
+        </Select>
+        <TextInput size="sm" id="payment-receipt" name="payment_receipt" labelText="Receipt number" maxLength={255} required />
+        <TextInput size="sm" id="payment-reference" name="payment_reference" labelText="Payment reference (optional)" maxLength={255} />
+        <TextInput size="sm" id="payment-date" name="payment_date" labelText="Payment date" type="datetime-local" defaultValue={localNow()} required />
+        <TextInput size="sm" id="payment-amount" name="payment_amount" labelText="Payment amount (UGX)" type="number" min="0" max={total === "" ? undefined : Number(total)} step="0.01" value={status === "PAID" ? total : amount} readOnly={status === "PAID"} onChange={(event) => setAmount(event.target.value)} helperText={premium === undefined ? "Select a package to load its premium." : `Base premium: UGX ${premium.toLocaleString()}.`} required />
+        <TextInput size="sm" id="payment-payer" name="payment_payer" labelText="Paid by" defaultValue={payer} maxLength={255} required />
+      </>}
     </div>
   </div>;
 }

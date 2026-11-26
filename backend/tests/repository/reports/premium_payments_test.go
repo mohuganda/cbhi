@@ -60,12 +60,13 @@ func TestPremiumPaymentsAllocationAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows []struct {
-		InvoiceID int64   `json:"invoice_id"`
-		MemberID  int64   `json:"member_id"`
-		Amount    float64 `json:"premium_paid"`
-		Size      int     `json:"household_size"`
-		Status    string  `json:"payment_status"`
-		Type      string  `json:"facility_type"`
+		InvoiceID int64    `json:"invoice_id"`
+		MemberID  int64    `json:"member_id"`
+		Amount    float64  `json:"premium_paid"`
+		Balance   *float64 `json:"balance"`
+		Size      int      `json:"household_size"`
+		Status    string   `json:"payment_status"`
+		Type      string   `json:"facility_type"`
 	}
 	if err = json.Unmarshal(raw, &rows); err != nil {
 		t.Fatal(err)
@@ -81,6 +82,13 @@ func TestPremiumPaymentsAllocationAndScope(t *testing.T) {
 		}
 		if row.Size != 2 || row.Status != statuses[row.InvoiceID] || row.Type != "III" {
 			t.Fatalf("unexpected row: %+v", row)
+		}
+		if row.Status == "Partial" {
+			if row.Balance == nil || *row.Balance != 30 {
+				t.Fatalf("partial invoice should have a balance of 30 per client: %+v", row)
+			}
+		} else if row.Balance != nil {
+			t.Fatalf("unexpected balance for status %s: %v", row.Status, *row.Balance)
 		}
 		total += row.Amount
 	}

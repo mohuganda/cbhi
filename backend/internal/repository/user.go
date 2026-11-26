@@ -14,6 +14,7 @@ var (
 	ErrOrganisationUnitNotFound = errors.New("active organisation unit not found")
 	ErrUserNotFound             = errors.New("user not found")
 	ErrRoleNotFound             = errors.New("role not found")
+	ErrDuplicateEmail           = errors.New("a user with this email already exists")
 )
 
 const userColumns = `
@@ -109,6 +110,9 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 }
 
 func (r *UserRepository) Create(ctx context.Context, user *model.User) (*model.User, error) {
+	if err := r.checkDuplicateEmail(ctx, r.db, user.Email, pgtype.UUID{}); err != nil {
+		return nil, err
+	}
 	query := `
 		INSERT INTO "user" (
 			username, password_hash, first_name, middle_name, last_name,
@@ -135,6 +139,9 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) (*model.U
 		user.CreatedBy,
 		user.UpdatedBy,
 	))
+	if isUniqueViolation(err, "email") {
+		return nil, ErrDuplicateEmail
+	}
 	if err != nil {
 		return nil, fmt.Errorf("create user: %w", err)
 	}
@@ -214,6 +221,9 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 			return nil, err
 		}
 	}
+	if err := r.checkDuplicateEmail(ctx, db, user.Email, user.UUID); err != nil {
+		return nil, err
+	}
 	query := `
 		UPDATE "user"
 		SET username = $2,
@@ -249,6 +259,9 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 	))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUserNotFound
+	}
+	if isUniqueViolation(err, "email") {
+		return nil, ErrDuplicateEmail
 	}
 	if err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
@@ -325,6 +338,25 @@ func (r *UserRepository) ChangePassword(ctx context.Context, userID int64, previ
 	}
 	if result.RowsAffected() != 1 {
 		return ErrInvalidCredentials
+	}
+	return nil
+}
+
+// checkDuplicateEmail rejects an email already used by another user, ignoring
+// case. An invalid (zero) except UUID checks against every user.
+func (r *UserRepository) checkDuplicateEmail(ctx context.Context, db DBTX, email string, except pgtype.UUID) error {
+	if email == "" {
+		return nil
+	}
+	var duplicate bool
+	if err := db.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM "user" WHERE LOWER(email) = LOWER($1) AND ($2::uuid IS NULL OR uuid <> $2))`,
+		email, except,
+	).Scan(&duplicate); err != nil {
+		return fmt.Errorf("check user email: %w", err)
+	}
+	if duplicate {
+		return ErrDuplicateEmail
 	}
 	return nil
 }
