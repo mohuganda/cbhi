@@ -16,6 +16,10 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - development_postgres_data:/var/lib/postgresql/data
+      # Seeds an empty volume from backend/db/cbhi.sql when that file exists.
+      # To reseed, remove the volume: docker compose ... down -v
+      - ./scripts/dev-db-seed.sh:/docker-entrypoint-initdb.d/10-dev-db-seed.sh:ro
+      - ./backend/db:/seed:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
