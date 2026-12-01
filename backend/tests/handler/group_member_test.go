@@ -25,7 +25,7 @@ func TestAssignGroupMember(t *testing.T) {
 	t.Parallel()
 
 	assigner := &groupMemberAssignerStub{}
-	h := handler.NewWithGroupMemberAssigner(assigner)
+	h := handler.NewWithGroupMemberAssignerAndMemberAccess(assigner, &memberAccessStub{allowed: true})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/group-members", strings.NewReader(`{
 		"group_number":"GRP-001",
 		"member_number":"MEM-001",

@@ -150,6 +150,11 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		assignment.GroupNumber = request.GroupNumber
+		// Registering a group can attach existing members; they must be
+		// inside the caller's organisation scope, as for POST /group-members.
+		if !h.requireAccessibleMember(w, r, assignment.MemberID, assignment.MemberNumber) {
+			return
+		}
 		members = append(members, *assignment)
 	}
 

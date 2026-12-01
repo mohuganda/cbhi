@@ -47,6 +47,11 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	// Only members inside the caller's organisation scope may be assigned.
+	// Groups have no organisation link yet; see Tasks 10/11.
+	if !h.requireAccessibleMember(w, r, assignment.MemberID, assignment.MemberNumber) {
+		return
+	}
 
 	created, err := h.groupMembers.Assign(r.Context(), assignment)
 	if errors.Is(err, service.ErrInvalidGroupMember) {
