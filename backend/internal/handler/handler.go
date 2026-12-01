@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -125,6 +126,7 @@ type Authenticator interface {
 }
 
 type Handler struct {
+	memberAccess         middleware.MemberAccessChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -185,6 +187,14 @@ func NewWithGroupRegistrar(groups GroupRegistrar) *Handler {
 	return &Handler{groups: groups}
 }
 
+func NewWithGroupMemberAssignerAndMemberAccess(groupMembers GroupMemberAssigner, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{groupMembers: groupMembers, memberAccess: access}
+}
+
+func NewWithGroupRegistrarAndMemberAccess(groups GroupRegistrar, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{groups: groups, memberAccess: access}
+}
+
 func NewWithGroupMemberAssigner(groupMembers GroupMemberAssigner) *Handler {
 	return &Handler{groupMembers: groupMembers}
 }
@@ -195,6 +205,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	memberRepository := repository.NewMemberRepository(db)
 	memberService := service.NewMemberService(memberRepository)
 	return &Handler{
+		memberAccess:         memberRepository,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),
