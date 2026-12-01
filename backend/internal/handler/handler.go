@@ -249,6 +249,10 @@ func NewWithSchemeManager(schemes SchemeManager) *Handler {
 	return &Handler{schemes: schemes}
 }
 
+func NewWithPolicyEnrollment(policies PolicyManager, policyMembers PolicyMemberManager, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: access}
+}
+
 func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
 }
