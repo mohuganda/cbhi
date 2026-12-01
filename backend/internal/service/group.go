@@ -17,26 +17,28 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context) ([]model.Group, error)
+	List(context.Context, int64) ([]model.Group, error)
 }
 
 type GroupUpdater interface {
-	Update(context.Context, *model.Group, string) (*model.Group, error)
+	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
 }
 
-func (s *GroupService) List(ctx context.Context) ([]model.Group, error) {
+// List returns groups visible to userID through the organisation hierarchy.
+func (s *GroupService) List(ctx context.Context, userID int64) ([]model.Group, error) {
 	lister, ok := s.groups.(GroupLister)
 	if !ok {
 		return nil, errors.New("list groups: repository does not support listing")
 	}
-	groups, err := lister.List(ctx)
+	groups, err := lister.List(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list groups: %w", err)
 	}
 	return groups, nil
 }
 
-func (s *GroupService) Update(ctx context.Context, group *model.Group, groupType string) (*model.Group, error) {
+// Update changes a group visible to userID through the organisation hierarchy.
+func (s *GroupService) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {
 	if group == nil {
 		return nil, invalidGroupRegistration("group is required")
 	}
@@ -62,7 +64,7 @@ func (s *GroupService) Update(ctx context.Context, group *model.Group, groupType
 	if !ok {
 		return nil, errors.New("update group: repository does not support updates")
 	}
-	updated, err := updater.Update(ctx, group, groupType)
+	updated, err := updater.Update(ctx, userID, group, groupType)
 	if err != nil {
 		return nil, fmt.Errorf("update group: %w", err)
 	}

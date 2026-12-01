@@ -47,6 +47,10 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	// The group must be owned by a unit in the caller's organisation hierarchy.
+	if !h.requireAccessibleGroup(w, r, assignment.GroupNumber) {
+		return
+	}
 	// Only members inside the caller's scope may be assigned.
 	if !h.requireAccessibleMember(w, r, assignment.MemberID, assignment.MemberNumber) {
 		return

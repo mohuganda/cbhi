@@ -106,6 +106,11 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
+	// Check the target group before changing anything, so an out-of-scope
+	// group cannot leave the member half-updated.
+	if request.GroupAssignment != nil && !h.requireAccessibleGroup(w, r, request.GroupAssignment.GroupNumber) {
+		return
+	}
 	dateOfBirth, err := parseDate(request.DateOfBirth)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "date_of_birth must use YYYY-MM-DD"})
@@ -234,6 +239,9 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 		groupAssignment, err = parseGroupMemberAssignment(*request.GroupAssignment, request.CreatedBy)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if !h.requireAccessibleGroup(w, r, groupAssignment.GroupNumber) {
 			return
 		}
 		groupAssignment.MemberNumber = request.Number

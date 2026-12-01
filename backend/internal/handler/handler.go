@@ -74,11 +74,17 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context) ([]model.Group, error)
+	List(context.Context, int64) ([]model.Group, error)
 }
 
 type GroupUpdater interface {
-	Update(context.Context, *model.Group, string) (*model.Group, error)
+	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
+}
+
+// GroupAccessChecker reports whether a user may use a group, by number,
+// through the organisation hierarchy of the group's owning unit.
+type GroupAccessChecker interface {
+	CanAccessGroup(context.Context, int64, string) (bool, error)
 }
 
 type OrganisationLister interface {
@@ -148,6 +154,7 @@ type AccountChecker interface {
 type Handler struct {
 	accounts             AccountChecker
 	memberAccess         middleware.MemberAccessChecker
+	groupAccess          GroupAccessChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -207,12 +214,30 @@ func NewWithGroupTypeManager(groupTypes GroupTypeManager) *Handler {
 	return &Handler{groupTypes: groupTypes}
 }
 
+
+func NewWithMemberRegistrarAndGroupAccess(members MemberRegistrar, groupAccess GroupAccessChecker) *Handler {
+	return &Handler{members: members, groupAccess: groupAccess}
+}
+
+func NewWithGroupListerAndUpdater(lister GroupLister, updater GroupUpdater) *Handler {
+	return &Handler{groupLister: lister, groupUpdater: updater}
+}
+
+func NewWithMemberUpdaterAndGroupAccess(updater MemberUpdater, groupAccess GroupAccessChecker) *Handler {
+	return &Handler{memberUpdater: updater, groupAccess: groupAccess}
+}
+
+func NewWithGroupAccess(groupAccess GroupAccessChecker) *Handler {
+	return &Handler{groupAccess: groupAccess}
+}
+
 func NewWithGroupRegistrar(groups GroupRegistrar) *Handler {
 	return &Handler{groups: groups}
 }
 
-func NewWithGroupMemberAssignerAndMemberAccess(groupMembers GroupMemberAssigner, access middleware.MemberAccessChecker) *Handler {
-	return &Handler{groupMembers: groupMembers, memberAccess: access}
+// NewWithGroupMemberAssignerAndAccess checks both the member's scope and the group's owning unit.
+func NewWithGroupMemberAssignerAndAccess(groupMembers GroupMemberAssigner, members middleware.MemberAccessChecker, groups GroupAccessChecker) *Handler {
+	return &Handler{groupMembers: groupMembers, memberAccess: members, groupAccess: groups}
 }
 
 func NewWithGroupRegistrarAndMemberAccess(groups GroupRegistrar, access middleware.MemberAccessChecker) *Handler {
@@ -236,6 +261,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	return &Handler{
 		accounts:             accounts,
 		memberAccess:         memberRepository,
+		groupAccess:          repository.NewGroupRepository(db),
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),

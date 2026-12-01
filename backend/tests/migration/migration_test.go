@@ -105,12 +105,12 @@ func migrationSchema(t *testing.T) string {
 		CREATE TABLE %[1]s.policy_member (id bigint PRIMARY KEY, member_id bigint, policy_id bigint, effective_date date, is_current boolean);
 		CREATE TABLE %[1]s.service_encounter (id bigint PRIMARY KEY, provider_id bigint);
 		CREATE TABLE %[1]s.service_utilization (id bigint PRIMARY KEY, encounter_id bigint);
-		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY, hierarchy_level integer, is_current boolean);
+		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY, parent_id bigint, hierarchy_level integer, is_current boolean);
 		CREATE TABLE %[1]s.user_organization (id bigint PRIMARY KEY, user_id bigint, organisation_unit_id bigint,
-			is_primary boolean, status text, effective_to date);
+			is_primary boolean, status text, effective_from date, effective_to date);
 		CREATE TABLE %[1]s.user_role (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint, role_id bigint,
 			effective_start_date timestamp, effective_end_date timestamp, is_primary boolean, assigned_by text);
-		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);
+		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY, created_by text);
 		CREATE TABLE %[1]s.premium_invoice (id bigint PRIMARY KEY, status text);
 		CREATE TABLE %[1]s.role (id bigint PRIMARY KEY, role_code text UNIQUE);
 		CREATE TABLE %[1]s.privilege (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, privilege_code text UNIQUE,
@@ -157,7 +157,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261204150000") {
+	if err != nil || !strings.Contains(out, "version: 20261204160000") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Re-running the two pre-golang-migrate migrations over their own changes must succeed.
