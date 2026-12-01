@@ -31,7 +31,7 @@ Findings from a review of the backend on 2026-11-20.
 
 #### Low
 - [x] Task 17: Add request body size limits (`http.MaxBytesReader`) to the JSON handlers. Only 4 handlers have one today.
-- [ ] Task 18: Set `ReadTimeout` and `WriteTimeout` on the HTTP server (`backend/internal/server/server.go`).
+- [x] Task 18: Set `ReadTimeout` and `WriteTimeout` on the HTTP server (`backend/internal/server/server.go`).
 - [ ] Task 19: Make `UpdateEncounterStatus` (`backend/internal/handler/utilization.go`) reject unknown fields and trailing content, like the other handlers.
 
 #### Follow-up
