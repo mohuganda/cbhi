@@ -13,6 +13,25 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
+// Connection timeouts bound how long a single client can hold a connection
+// and its goroutine, so slow or stalled clients cannot exhaust the server.
+const (
+	// ReadHeaderTimeout limits how long a client may take to send headers.
+	ReadHeaderTimeout = 5 * time.Second
+	// ReadTimeout limits reading the whole request, headers and body. API
+	// requests are small JSON documents, so this is generous even on slow
+	// mobile connections while stopping slow-body attacks.
+	ReadTimeout = 30 * time.Second
+	// WriteTimeout limits the time from the end of the request headers to the
+	// end of the response, including handler work such as reports and PDFs.
+	// It matches the frontend nginx proxy_read_timeout (60s): beyond that the
+	// browser has already received a 504, so there is no point continuing.
+	WriteTimeout = 60 * time.Second
+	// IdleTimeout limits how long a keep-alive connection may wait for the
+	// next request.
+	IdleTimeout = 60 * time.Second
+)
+
 func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string) *http.Server {
 	h := handler.New(db, tokens)
 	reports := reportHandler.New(db)
@@ -130,7 +149,9 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	return &http.Server{
 		Addr:              address,
 		Handler:           middleware.Recovery(middleware.Logging(mux)),
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadHeaderTimeout: ReadHeaderTimeout,
+		ReadTimeout:       ReadTimeout,
+		WriteTimeout:      WriteTimeout,
+		IdleTimeout:       IdleTimeout,
 	}
 }
