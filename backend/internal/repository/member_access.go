@@ -32,3 +32,13 @@ func (r *MemberRepository) CanAccessMember(ctx context.Context, userID, memberID
  )`, userID, memberID, memberNumber).Scan(&allowed)
 	return allowed, err
 }
+
+// CanAccessEncounter reports whether a current encounter happened at a unit inside the user's scope.
+func (r *MemberRepository) CanAccessEncounter(ctx context.Context, userID, encounterID int64) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, AccessibleUnits(ctx)+`SELECT EXISTS (
+ SELECT 1 FROM service_encounter encounter JOIN accessible ON accessible.id = encounter.organisation_unit_id
+ WHERE encounter.is_current=TRUE AND encounter.id=$2
+ )`, userID, encounterID).Scan(&allowed)
+	return allowed, err
+}

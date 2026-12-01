@@ -59,6 +59,10 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleMember := func(pattern string, byNumber bool, next http.HandlerFunc) {
 		handle(pattern, middleware.RequireMemberAccess(memberAccess, byNumber)(next))
 	}
+	// Encounter routes by ID are scoped through the facility the encounter happened at.
+	handleEncounter := func(pattern string, next http.HandlerFunc) {
+		handle(pattern, middleware.RequireEncounterAccess(memberAccess)(next))
+	}
 
 	// Infrastructure health and authentication must remain public. Every other
 	// application endpoint requires a valid bearer access token.
@@ -118,11 +122,11 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handle("POST /api/v1/encounters", http.HandlerFunc(h.StartEncounter))
 	handleMember("GET /api/v1/encounters/members/{member_number}/current", true, h.GetCurrentMemberEncounter)
 	handleMember("GET /api/v1/encounters/members/{member_number}/history", true, h.ListMemberEncounters)
-	handle("GET /api/v1/encounters/{id}/utilization", http.HandlerFunc(h.ListServiceUtilization))
-	handle("GET /api/v1/encounters/{id}/services", http.HandlerFunc(h.ListEncounterServices))
-	handle("POST /api/v1/encounters/{id}/utilization", http.HandlerFunc(h.RecordServiceUtilization))
-	handle("PATCH /api/v1/encounters/{id}/status", http.HandlerFunc(h.UpdateEncounterStatus))
-	handle("GET /api/v1/encounters/{id}/invoice", http.HandlerFunc(h.DownloadEncounterInvoice))
+	handleEncounter("GET /api/v1/encounters/{id}/utilization", h.ListServiceUtilization)
+	handleEncounter("GET /api/v1/encounters/{id}/services", h.ListEncounterServices)
+	handleEncounter("POST /api/v1/encounters/{id}/utilization", h.RecordServiceUtilization)
+	handleEncounter("PATCH /api/v1/encounters/{id}/status", h.UpdateEncounterStatus)
+	handleEncounter("GET /api/v1/encounters/{id}/invoice", h.DownloadEncounterInvoice)
 	handleMember("GET /api/v1/members/{id}/insurance-card", false, h.DownloadInsuranceCard)
 	handle("GET /api/v1/relationship-types", http.HandlerFunc(h.ListRelationshipTypes))
 	handle("GET /api/v1/policies/{id}/principal-members", http.HandlerFunc(h.ListPolicyPrincipals))

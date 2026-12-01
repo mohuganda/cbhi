@@ -7,6 +7,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -54,7 +55,10 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
  (7,gen_random_uuid(),NULL,'Inactive enrollment','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'registrar-a',CURRENT_TIMESTAMP);
  INSERT INTO policy_member(id,member_id,policy_id,organisation_unit_id,status) VALUES(5,7,2,5,'inactive');
  -- Unenrolled registrations belong to the unit they were registered at.
- UPDATE member SET organisation_unit_id = CASE id WHEN 4 THEN 4 WHEN 5 THEN 5 WHEN 7 THEN 4 END WHERE id IN (4,5,7);`)
+ UPDATE member SET organisation_unit_id = CASE id WHEN 4 THEN 4 WHEN 5 THEN 5 WHEN 7 THEN 4 END WHERE id IN (4,5,7);
+ -- Encounters belong to the facility they happened at.
+ CREATE TEMP TABLE service_encounter(id bigint,policy_member_id bigint,organisation_unit_id bigint,is_current boolean DEFAULT TRUE);
+ INSERT INTO service_encounter(id,policy_member_id,organisation_unit_id,is_current) VALUES(31,1,4,TRUE),(32,2,5,TRUE),(33,3,6,TRUE),(34,1,4,FALSE),(35,5,5,TRUE);`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +104,16 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 			}
 			if !reflect.DeepEqual(ids, tc.want) {
 				t.Fatalf("got %v want %v", ids, tc.want)
+			}
+			// Encounters follow the facility they happened at: 31 and 34 (deleted) at facility 4,
+			// 32 and 35 at facility 5, 33 at the inactive facility.
+			encounters := map[string][]int64{"country": {31, 32, 35}, "region": {31}, "facility": {31}, "overlapping assignments": {31}}
+			for _, encounter := range []int64{31, 32, 33, 34, 35} {
+				want := slices.Contains(encounters[tc.name], encounter)
+				allowed, err := repo.CanAccessEncounter(ctx, tc.user, encounter)
+				if err != nil || allowed != want {
+					t.Fatalf("encounter %d access = %v, want %v: %v", encounter, allowed, want, err)
+				}
 			}
 		})
 	}
