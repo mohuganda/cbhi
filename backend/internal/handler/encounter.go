@@ -39,6 +39,11 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_number, policy_id, encounter_type and created_by are required"})
 		return
 	}
+	// The member must be inside the caller's organisation scope, the same
+	// rule as the encounter routes by ID and member routes.
+	if !h.requireAccessibleMember(w, r, 0, request.MemberNumber) {
+		return
+	}
 	created, err := h.encounters.Start(r.Context(), &model.StartEncounter{MemberNumber: request.MemberNumber, PolicyID: request.PolicyID, EncounterType: request.EncounterType, Notes: trimNullable(request.Notes), CreatedBy: request.CreatedBy})
 	switch {
 	case errors.Is(err, repository.ErrEncounterAlreadyExists):
