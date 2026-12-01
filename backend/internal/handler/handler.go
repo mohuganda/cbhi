@@ -173,6 +173,10 @@ func NewWithEligibilityDeterminer(eligibility EligibilityDeterminer) *Handler {
 	return &Handler{eligibility: eligibility}
 }
 
+func NewWithEncounterUtilizationManager(encounters EncounterUtilizationManager) *Handler {
+	return &Handler{encounterUtilization: encounters}
+}
+
 func NewWithEncounterStarter(encounters EncounterStarter) *Handler {
 	return &Handler{encounters: encounters}
 }
