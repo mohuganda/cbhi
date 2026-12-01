@@ -125,6 +125,7 @@ type Authenticator interface {
 }
 
 type Handler struct {
+	userScope            UserScope
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -195,6 +196,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	memberRepository := repository.NewMemberRepository(db)
 	memberService := service.NewMemberService(memberRepository)
 	return &Handler{
+		userScope:            repository.NewOrganisationRepository(db),
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),
@@ -225,9 +227,20 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 }
 
+// UserScope limits user management to users inside the administrator's
+// organisation scope.
+type UserScope interface {
+	CanManageUser(context.Context, int64, pgtype.UUID) (bool, error)
+	ManageableUserIDs(context.Context, int64) (map[int64]bool, error)
+}
+
 type OrganisationAccess interface {
 	AccessibleUnits(context.Context, int64) ([]repository.OrganisationUnit, error)
 	CanAccessUnit(context.Context, int64, int64) (bool, error)
+}
+
+func NewWithUserManagement(lister UserLister, roles RoleLister, updater UserUpdater, scope UserScope, access OrganisationAccess) *Handler {
+	return &Handler{userLister: lister, roles: roles, userUpdater: updater, userScope: scope, organisationAccess: access}
 }
 
 func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access OrganisationAccess) *Handler {

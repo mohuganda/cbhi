@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"fmt"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // UNION deduplicates overlapping memberships and terminates even if parent links cycle.
@@ -80,3 +82,48 @@ const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
  JOIN accessible parent ON child.parent_id = parent.id
  WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
 ) `
+
+const activeUserAssignment = `uo.status = 'ACTIVE' AND uo.effective_from <= CURRENT_DATE
+ AND (uo.effective_to IS NULL OR uo.effective_to >= CURRENT_DATE)`
+
+// manageableUser is true for "user" rows aliased target that an administrator
+// (the accessible CTE) may manage: the user has an active assignment inside the
+// administrator's accessible units, or has no active assignment at all and the
+// administrator has national scope (an accessible unit with no parent).
+const manageableUser = `(EXISTS (SELECT 1 FROM user_organization uo JOIN accessible a ON a.id = uo.organisation_unit_id
+ WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
+ OR (NOT EXISTS (SELECT 1 FROM user_organization uo WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
+ AND EXISTS (SELECT 1 FROM accessible a JOIN organisation_unit_hierrachy root ON root.id = a.id WHERE root.parent_id IS NULL)))`
+
+// CanManageUser reports whether the administrator may view or change the
+// current user identified by uuid. It uses the same accessible units as the
+// unit check for creating and updating users.
+func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "user" target
+ WHERE target.is_current = TRUE AND target.uuid = $2 AND `+manageableUser+`)`, adminID, uuid).Scan(&allowed)
+	if err != nil {
+		return false, fmt.Errorf("check user management access: %w", err)
+	}
+	return allowed, nil
+}
+
+// ManageableUserIDs returns the IDs of current users the administrator may
+// manage.
+func (r *OrganisationRepository) ManageableUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
+	rows, err := r.db.Query(ctx, accessibleOrganisationUnits+`SELECT target.id FROM "user" target
+ WHERE target.is_current = TRUE AND `+manageableUser, adminID)
+	if err != nil {
+		return nil, fmt.Errorf("list manageable users: %w", err)
+	}
+	defer rows.Close()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}
