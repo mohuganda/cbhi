@@ -214,6 +214,10 @@ func NewWithEncounterStarterAndMemberAccess(encounters EncounterStarter, access 
 	return &Handler{encounters: encounters, memberAccess: access, policies: policies}
 }
 
+func NewWithEncounterUtilizationManager(encounters EncounterUtilizationManager) *Handler {
+	return &Handler{encounterUtilization: encounters}
+}
+
 func NewWithEncounterStarter(encounters EncounterStarter) *Handler {
 	return &Handler{encounters: encounters}
 }

@@ -150,8 +150,14 @@ func (h *Handler) UpdateEncounterStatus(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var request encounterStatusRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
 		writeBodyError(w, err, "invalid request body")
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
 	var ok bool
