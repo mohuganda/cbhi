@@ -59,11 +59,11 @@ func (h *Handler) CreateProviderService(w http.ResponseWriter, r *http.Request) 
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(&input); err != nil {
-		writeJSON(w, 400, map[string]string{"error": "invalid request body"})
+		writeBodyError(w, err, "invalid request body")
 		return
 	}
 	if err := d.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		writeJSON(w, 400, map[string]string{"error": "request must contain one JSON object"})
+		writeBodyError(w, err, "request must contain one JSON object")
 		return
 	}
 	input.ServiceName = strings.TrimSpace(input.ServiceName)

@@ -55,11 +55,11 @@ func (h *Handler) SaveAdministrativeCost(w http.ResponseWriter, r *http.Request)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		writeJSON(w, 400, map[string]string{"error": "Invalid request body"})
+		writeBodyError(w, err, "Invalid request body")
 		return
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		writeJSON(w, 400, map[string]string{"error": "Request body must contain one JSON object"})
+		writeBodyError(w, err, "Request body must contain one JSON object")
 		return
 	}
 	month, err := time.Parse("2006-01", request.Month)
