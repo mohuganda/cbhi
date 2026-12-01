@@ -33,6 +33,10 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleMember := func(pattern string, byNumber bool, next http.HandlerFunc) {
 		mux.Handle(pattern, protected(middleware.RequireMemberAccess(memberAccess, byNumber)(next)))
 	}
+	// Encounter routes by ID are scoped through the encounter's member.
+	handleEncounter := func(pattern string, next http.HandlerFunc) {
+		mux.Handle(pattern, protected(middleware.RequireEncounterAccess(memberAccess)(next)))
+	}
 
 	// Infrastructure health and authentication must remain public. Every other
 	// application endpoint requires a valid bearer access token.
@@ -92,11 +96,11 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("POST /api/v1/encounters", h.StartEncounter)
 	handleMember("GET /api/v1/encounters/members/{member_number}/current", true, h.GetCurrentMemberEncounter)
 	handleMember("GET /api/v1/encounters/members/{member_number}/history", true, h.ListMemberEncounters)
-	handleProtected("GET /api/v1/encounters/{id}/utilization", h.ListServiceUtilization)
-	handleProtected("GET /api/v1/encounters/{id}/services", h.ListEncounterServices)
-	handleProtected("POST /api/v1/encounters/{id}/utilization", h.RecordServiceUtilization)
-	handleProtected("PATCH /api/v1/encounters/{id}/status", h.UpdateEncounterStatus)
-	handleProtected("GET /api/v1/encounters/{id}/invoice", h.DownloadEncounterInvoice)
+	handleEncounter("GET /api/v1/encounters/{id}/utilization", h.ListServiceUtilization)
+	handleEncounter("GET /api/v1/encounters/{id}/services", h.ListEncounterServices)
+	handleEncounter("POST /api/v1/encounters/{id}/utilization", h.RecordServiceUtilization)
+	handleEncounter("PATCH /api/v1/encounters/{id}/status", h.UpdateEncounterStatus)
+	handleEncounter("GET /api/v1/encounters/{id}/invoice", h.DownloadEncounterInvoice)
 	handleMember("GET /api/v1/members/{id}/insurance-card", false, h.DownloadInsuranceCard)
 	handleProtected("GET /api/v1/relationship-types", h.ListRelationshipTypes)
 	handleProtected("GET /api/v1/policies/{id}/principal-members", h.ListPolicyPrincipals)

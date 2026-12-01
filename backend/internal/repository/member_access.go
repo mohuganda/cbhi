@@ -36,3 +36,18 @@ func (r *MemberRepository) CanAccessMember(ctx context.Context, userID, memberID
  )`, userID, memberID, memberNumber).Scan(&allowed)
 	return allowed, err
 }
+
+// CanAccessEncounter reports whether the user may act on a current encounter.
+// Encounters are scoped through their member, exactly like member routes:
+// the user must be able to access the member the encounter's enrolment
+// belongs to.
+func (r *MemberRepository) CanAccessEncounter(ctx context.Context, userID, encounterID int64) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`SELECT EXISTS (
+ SELECT 1 FROM service_encounter encounter
+ JOIN policy_member enrolment ON enrolment.id=encounter.policy_member_id
+ JOIN member ON member.id=enrolment.member_id `+memberAffiliation+`
+ WHERE encounter.is_current=TRUE AND encounter.id=$2 AND member.is_current=TRUE
+ )`, userID, encounterID).Scan(&allowed)
+	return allowed, err
+}

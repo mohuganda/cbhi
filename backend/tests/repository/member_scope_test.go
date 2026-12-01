@@ -50,7 +50,9 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
  (5,gen_random_uuid(),NULL,'Unenrolled B','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'registrar-b',CURRENT_TIMESTAMP),
  (6,gen_random_uuid(),NULL,'Unknown creator','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'unknown',CURRENT_TIMESTAMP),
  (7,gen_random_uuid(),NULL,'Inactive enrollment','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'registrar-a',CURRENT_TIMESTAMP);
- INSERT INTO policy_member(id,member_id,policy_id,status) VALUES(5,7,2,'inactive');`)
+ INSERT INTO policy_member(id,member_id,policy_id,status) VALUES(5,7,2,'inactive');
+ CREATE TEMP TABLE service_encounter(id bigint,policy_member_id bigint,is_current boolean DEFAULT TRUE);
+ INSERT INTO service_encounter(id,policy_member_id,is_current) VALUES(31,1,TRUE),(32,2,TRUE),(33,3,TRUE),(34,1,FALSE),(35,5,TRUE);`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +98,19 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 			}
 			if !reflect.DeepEqual(ids, tc.want) {
 				t.Fatalf("got %v want %v", ids, tc.want)
+			}
+			// Encounters follow their member: 31 is member 1's, 32 member 2's,
+			// 33 member 3's (inactive unit), 34 is deleted and 35 belongs to
+			// member 7's inactive enrolment.
+			for encounter, member := range map[int64]int64{31: 1, 32: 2, 33: 3, 34: 0, 35: 7} {
+				want := false
+				for _, visibleID := range tc.want {
+					want = want || (member != 0 && visibleID == member)
+				}
+				allowed, err := repo.CanAccessEncounter(ctx, tc.user, encounter)
+				if err != nil || allowed != want {
+					t.Fatalf("encounter %d access = %v, want %v: %v", encounter, allowed, want, err)
+				}
 			}
 		})
 	}
