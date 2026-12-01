@@ -45,7 +45,7 @@ func TestGroupServiceRegisterValidatesDates(t *testing.T) {
 	}
 }
 
-func (s *groupRepositoryStub) Update(_ context.Context, group *model.Group, _ string) (*model.Group, error) {
+func (s *groupRepositoryStub) Update(_ context.Context, _ int64, group *model.Group, _ string) (*model.Group, error) {
 	s.called = true
 	return group, nil
 }
@@ -76,7 +76,7 @@ func TestGroupMembershipCounts(t *testing.T) {
 				if operation == "register" {
 					_, err = svc.Register(context.Background(), &model.GroupRegistration{Group: group, GroupType: "Community", Address: model.GroupAddress{Status: "active", EffectiveStartDate: time.Now()}})
 				} else {
-					_, err = svc.Update(context.Background(), &group, "Community")
+					_, err = svc.Update(context.Background(), 7, &group, "Community")
 				}
 				if tc.valid && err != nil {
 					t.Fatal(err)

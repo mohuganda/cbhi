@@ -59,11 +59,17 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context) ([]model.Group, error)
+	List(context.Context, int64) ([]model.Group, error)
 }
 
 type GroupUpdater interface {
-	Update(context.Context, *model.Group, string) (*model.Group, error)
+	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
+}
+
+// GroupAccessChecker reports whether a user may use a group, by number,
+// through the organisation hierarchy of the group's owning unit.
+type GroupAccessChecker interface {
+	CanAccessGroup(context.Context, int64, string) (bool, error)
 }
 
 type OrganisationLister interface {
@@ -125,6 +131,7 @@ type Authenticator interface {
 }
 
 type Handler struct {
+	groupAccess          GroupAccessChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -181,6 +188,26 @@ func NewWithGroupTypeManager(groupTypes GroupTypeManager) *Handler {
 	return &Handler{groupTypes: groupTypes}
 }
 
+func NewWithGroupMemberAssignerAndGroupAccess(groupMembers GroupMemberAssigner, groupAccess GroupAccessChecker) *Handler {
+	return &Handler{groupMembers: groupMembers, groupAccess: groupAccess}
+}
+
+func NewWithMemberRegistrarAndGroupAccess(members MemberRegistrar, groupAccess GroupAccessChecker) *Handler {
+	return &Handler{members: members, groupAccess: groupAccess}
+}
+
+func NewWithGroupListerAndUpdater(lister GroupLister, updater GroupUpdater) *Handler {
+	return &Handler{groupLister: lister, groupUpdater: updater}
+}
+
+func NewWithMemberUpdaterAndGroupAccess(updater MemberUpdater, groupAccess GroupAccessChecker) *Handler {
+	return &Handler{memberUpdater: updater, groupAccess: groupAccess}
+}
+
+func NewWithGroupAccess(groupAccess GroupAccessChecker) *Handler {
+	return &Handler{groupAccess: groupAccess}
+}
+
 func NewWithGroupRegistrar(groups GroupRegistrar) *Handler {
 	return &Handler{groups: groups}
 }
@@ -195,6 +222,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	memberRepository := repository.NewMemberRepository(db)
 	memberService := service.NewMemberService(memberRepository)
 	return &Handler{
+		groupAccess:          repository.NewGroupRepository(db),
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),

@@ -140,7 +140,7 @@ func TestSoftDeletePostgres(t *testing.T) {
 	if err != nil || total != 0 || len(locations) != 0 {
 		t.Fatalf("location search: %d %v %v", total, locations, err)
 	}
-	groups, err := repository.NewGroupRepository(tx).List(ctx)
+	groups, err := repository.NewGroupRepository(tx).List(ctx, 7)
 	if err != nil || len(groups) != 0 {
 		t.Fatalf("group list: %v %v", groups, err)
 	}

@@ -99,7 +99,7 @@ func TestRegisterMember(t *testing.T) {
 	t.Parallel()
 
 	registrar := &memberRegistrarStub{}
-	h := handler.NewWithMemberRegistrar(registrar)
+	h := handler.NewWithMemberRegistrarAndGroupAccess(registrar, &groupAccessStub{allowed: true})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(`{
 		"number":"MEM-002",
 		"first_name":"Jane",
@@ -134,7 +134,7 @@ func TestRegisterMember(t *testing.T) {
 	}`))
 	response := httptest.NewRecorder()
 
-	h.RegisterMember(response, request)
+	asUser(h.RegisterMember, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())

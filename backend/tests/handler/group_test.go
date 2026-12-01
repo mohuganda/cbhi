@@ -52,7 +52,7 @@ func TestRegisterGroup(t *testing.T) {
 		}]
 	}`))
 	response := httptest.NewRecorder()
-	h.RegisterGroup(response, request)
+	asUser(h.RegisterGroup, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
