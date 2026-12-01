@@ -100,6 +100,11 @@ type PolicyMemberManager interface {
 	ListPrincipals(context.Context, int64) ([]model.PrincipalPolicyMember, error)
 }
 
+// PolicyMemberLocator finds the member and current package of an enrolment.
+type PolicyMemberLocator interface {
+	Locate(context.Context, int64) (int64, int64, error)
+}
+
 type EligibilityDeterminer interface {
 	Determine(context.Context, string, time.Time) (*model.MemberEligibility, error)
 }
@@ -126,6 +131,7 @@ type Authenticator interface {
 }
 
 type Handler struct {
+	policyMemberLocator  PolicyMemberLocator
 	memberAccess         middleware.MemberAccessChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
@@ -205,6 +211,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	memberRepository := repository.NewMemberRepository(db)
 	memberService := service.NewMemberService(memberRepository)
 	return &Handler{
+		policyMemberLocator:  repository.NewPolicyMemberRepository(db),
 		memberAccess:         memberRepository,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
@@ -247,6 +254,10 @@ func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access Organisat
 
 func NewWithSchemeManager(schemes SchemeManager) *Handler {
 	return &Handler{schemes: schemes}
+}
+
+func NewWithPolicyMemberUpdate(policies PolicyManager, policyMembers PolicyMemberManager, locator PolicyMemberLocator, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{policies: policies, policyMembers: policyMembers, policyMemberLocator: locator, memberAccess: access}
 }
 
 func NewWithPolicyManager(policies PolicyManager) *Handler {
