@@ -182,6 +182,10 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede effective_date"})
 		return
 	}
+	// Both the existing enrolment and the requested package must be in scope.
+	if !h.requireAccessiblePolicyMember(w, r, id) {
+		return
+	}
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
