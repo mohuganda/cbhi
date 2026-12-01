@@ -73,11 +73,11 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		writeBodyError(w, err, "invalid request body")
 		return
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
+		writeBodyError(w, err, "request body must contain one JSON object")
 		return
 	}
 	request.SchemeCode = strings.TrimSpace(request.SchemeCode)

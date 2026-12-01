@@ -30,7 +30,7 @@ Findings from a review of the backend on 2026-11-20.
 - [ ] Task 16: Make `RequireCurrentUser` (`backend/internal/handler/soft_delete.go`) also check `is_active` and `status`. Today a deactivated user's token keeps working, and removed roles stay in effect, until the token expires (15 minutes by default).
 
 #### Low
-- [ ] Task 17: Add request body size limits (`http.MaxBytesReader`) to the JSON handlers. Only 4 handlers have one today.
+- [x] Task 17: Add request body size limits (`http.MaxBytesReader`) to the JSON handlers. Only 4 handlers have one today.
 - [ ] Task 18: Set `ReadTimeout` and `WriteTimeout` on the HTTP server (`backend/internal/server/server.go`).
 - [ ] Task 19: Make `UpdateEncounterStatus` (`backend/internal/handler/utilization.go`) reject unknown fields and trailing content, like the other handlers.
 

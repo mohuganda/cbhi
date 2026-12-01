@@ -13,6 +13,11 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
+// MaxRequestBodyBytes caps every request body. API requests are small JSON
+// documents (a few KB even for packages with many services); there are no
+// file uploads. Individual handlers may apply a stricter limit.
+const MaxRequestBodyBytes = 1 << 20
+
 func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string) *http.Server {
 	h := handler.New(db, tokens)
 	reports := reportHandler.New(db)
@@ -129,7 +134,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	return &http.Server{
 		Addr:              address,
-		Handler:           middleware.Recovery(middleware.Logging(mux)),
+		Handler:           middleware.Recovery(middleware.Logging(middleware.LimitRequestBody(MaxRequestBodyBytes)(mux))),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
