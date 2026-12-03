@@ -82,6 +82,11 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
+	if author, ok := actor(w, r); ok {
+		request.CreatedBy = author
+	} else {
+		return
+	}
 	if id > 0 {
 		principal, ok := middleware.PrincipalFromContext(r.Context())
 		if !ok {
@@ -110,17 +115,15 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 			writeJSON(w, 403, map[string]string{"error": "package scheme is outside your organisations"})
 			return
 		}
-		request.CreatedBy = principal.Username
 	}
 	request.PolicyCode = strings.TrimSpace(request.PolicyCode)
 	request.Name = strings.TrimSpace(request.Name)
 	request.Status = strings.ToUpper(strings.TrimSpace(request.Status))
-	request.CreatedBy = strings.TrimSpace(request.CreatedBy)
 	if request.Status == "" {
 		request.Status = "ACTIVE"
 	}
-	if request.PolicyCode == "" || request.Name == "" || request.CreatedBy == "" || request.SchemeID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_code, name, scheme_id and created_by are required"})
+	if request.PolicyCode == "" || request.Name == "" || request.SchemeID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_code, name and scheme_id are required"})
 		return
 	}
 	effectiveDate, err := parseDate(request.EffectiveDate)

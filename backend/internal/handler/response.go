@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
@@ -33,4 +35,14 @@ func writeValidationError(w http.ResponseWriter, err error) {
 		return
 	}
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+}
+
+// actor is the authenticated username for audit columns; request values are ignored.
+func actor(w http.ResponseWriter, r *http.Request) (string, bool) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok || strings.TrimSpace(principal.Username) == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return "", false
+	}
+	return principal.Username, true
 }
