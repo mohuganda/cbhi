@@ -9,12 +9,14 @@ import { OperationsConsole } from '../src/components/admin/OperationsConsole';
 
 const h = React.createElement;
 test('only the scheme administrator role grants restricted resource access', () => {
-  for (const roles of [[], ['Member'], ['Administrator'], ['Scheme Administrator Assistant']]) {
+  // The display name "Scheme Administrator" is editable and no longer grants access.
+  for (const roles of [[], ['Member'], ['Administrator'], ['SCHEME_ADMINISTRATOR_ASSISTANT'], ['Scheme Administrator']]) {
     assert.equal(isSchemeAdministrator(roles), false);
     for (const section of ['Schemes', 'Policies', 'Services', 'Users', 'Roles & Privileges']) assert.equal(canAccessSection(section, roles), false);
     assert.equal(canAccessSection('Members', roles), true);
   }
-  assert.equal(isSchemeAdministrator(['Member', ' scheme administrator ']), true);
+  assert.equal(isSchemeAdministrator(['MEMBER', 'SCHEME_ADMINISTRATOR']), true);
+  assert.equal(isSchemeAdministrator([' scheme_administrator ']), true);
 });
 
 test('restricted initial pages fall back to the dashboard and hide navigation', () => {

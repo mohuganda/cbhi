@@ -5,19 +5,31 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/moh-uganda/cbhi/backend/internal/config"
 	"github.com/moh-uganda/cbhi/backend/internal/handler"
 	reportHandler "github.com/moh-uganda/cbhi/backend/internal/handler/reports"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/ratelimit"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
-func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string) *http.Server {
+func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string, limits config.RateLimits) *http.Server {
 	h := handler.New(db, tokens)
 	reports := reportHandler.New(db)
 	mux := http.NewServeMux()
-	authenticate := middleware.Authenticate(tokens)
+
+	// Token bucket limiters. A disabled configuration has zero-valued rules,
+	// which allow every request. The per-user limit runs after token
+	// verification and before the account lookup, so throttled requests never
+	// reach the database.
+	limitIP := middleware.RateLimitByIP(ratelimit.New(limits.PerIP), limits.TrustedProxies, "/health")
+	limitUser := middleware.RateLimitByUser(ratelimit.New(limits.PerUser))
+	limitLogin := middleware.RateLimitLogin(ratelimit.New(limits.LoginPerIP), ratelimit.New(limits.LoginPerAccount), limits.TrustedProxies)
+
+	verify := middleware.Authenticate(tokens)
+	authenticate := func(next http.Handler) http.Handler { return verify(limitUser(next)) }
 	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(next)) }
 	handleProtected := func(pattern string, next http.HandlerFunc) {
 		mux.Handle(pattern, protected(next))
@@ -37,7 +49,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	// Infrastructure health and authentication must remain public. Every other
 	// application endpoint requires a valid bearer access token.
 	mux.HandleFunc("GET /health", h.Health)
-	mux.HandleFunc("POST /api/v1/auth/login", h.Login)
+	mux.Handle("POST /api/v1/auth/login", limitLogin(http.HandlerFunc(h.Login)))
 	handleProtected("GET /api/v1/status", h.Status)
 	handleProtected("GET /api/v1/dashboard", reports.Dashboard)
 	handleProtected("GET /api/v1/dashboard/membership", reports.MembershipReport)
@@ -132,7 +144,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	return &http.Server{
 		Addr:              address,
-		Handler:           middleware.Recovery(middleware.Logging(mux)),
+		Handler:           middleware.Recovery(middleware.Logging(limitIP(mux))),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
