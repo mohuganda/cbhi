@@ -20,7 +20,7 @@ const allEndpoints: Endpoint[] = [
   ...deletableResources.map((resource): Endpoint => ({ method: "DELETE", path: `/api/v1/${resource}/${resource === "users" ? "USER_UUID" : "1"}`, name: `Delete ${resource}`, group: "Delete records", description: "Delete the selected record while retaining it in the database. Enter its ID in the request path.", adminOnly: !["members", "groups", "group-members", "policy-members", "encounters", "service-utilizations"].includes(resource) })),
   { method: "GET", path: "/health", name: "Health check", group: "System", description: "Check whether the API is running." },
   { method: "GET", path: "/api/v1/status", name: "System status", group: "System", description: "Read the application and database status." },
-  { method: "GET", path: "/api/v1/auth/me", name: "Current user", group: "Authentication", description: "Inspect the authenticated user and assigned roles." },
+  { method: "GET", path: "/api/v1/auth/me", name: "Current user", group: "Authentication", description: "Inspect the authenticated user, assigned roles and active privileges." },
   { method: "POST", path: "/api/v1/auth/login", name: "Log in", group: "Authentication", description: "Create a new authenticated session.", body: { identifier: "username", password: "password" } },
   { method: "GET", path: "/api/v1/locations", name: "List locations", group: "Locations", description: "Retrieve the administrative location hierarchy." },
   { method: "GET", path: "/api/v1/organisations", name: "List organisations", group: "Organisations", description: "Retrieve organisations stored in the CBHF database." },

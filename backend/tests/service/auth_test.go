@@ -13,8 +13,19 @@ import (
 )
 
 type authRepositoryStub struct {
-	user  *model.User
-	roles []string
+	user          *model.User
+	roles         []string
+	privileges    []string
+	privilegeErr  error
+	privilegeUser int64
+}
+
+func (s *authRepositoryStub) ListActivePrivilegeCodes(_ context.Context, userID int64) ([]string, error) {
+	s.privilegeUser = userID
+	if s.privileges == nil {
+		return []string{}, s.privilegeErr
+	}
+	return s.privileges, s.privilegeErr
 }
 
 func (s *authRepositoryStub) FindUserByIdentifier(context.Context, string) (*model.User, error) {
@@ -150,5 +161,53 @@ func TestAuthServiceRefreshRejectsInactiveOrMismatchedAccount(t *testing.T) {
 		if _, err := auth.Refresh(context.Background(), model.Principal{UserID: 7, Username: "admin"}); !errors.Is(err, service.ErrAuthenticationFailed) {
 			t.Fatalf("%s: expected authentication failure, got %v", name, err)
 		}
+	}
+}
+
+// Login and refresh return the user's privileges, but the token does not carry
+// them, so revoking one takes effect on the next GET /auth/me.
+func TestAuthServiceReturnsPrivilegesOutsideTheToken(t *testing.T) {
+	t.Parallel()
+	hash, err := bcrypt.GenerateFromPassword([]byte("correct-password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := service.NewTokenManager("01234567890123456789012345678901", 15*time.Minute)
+	repository := &authRepositoryStub{
+		user:       &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, Username: "admin", PasswordHash: string(hash), Status: "active", IsActive: true},
+		privileges: []string{"MEMBER_CREATE", "MEMBER_VIEW"},
+	}
+	auth := service.NewAuthService(repository, tokens)
+	login, err := auth.Login(context.Background(), "admin", "correct-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh, err := auth.Refresh(context.Background(), model.Principal{UserID: 7, Username: "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, result := range map[string]*model.LoginResult{"login": login, "refresh": refresh} {
+		if len(result.User.Privileges) != 2 || result.User.Privileges[0] != "MEMBER_CREATE" || repository.privilegeUser != 7 {
+			t.Fatalf("%s privileges = %v (user %d)", name, result.User.Privileges, repository.privilegeUser)
+		}
+		principal, err := tokens.Verify(result.AccessToken)
+		if err != nil || principal.Privileges != nil {
+			t.Fatalf("%s token must not carry privileges: %v %v", name, principal.Privileges, err)
+		}
+	}
+}
+
+func TestAuthServiceFailsWhenPrivilegesCannotLoad(t *testing.T) {
+	t.Parallel()
+	hash, _ := bcrypt.GenerateFromPassword([]byte("correct-password"), bcrypt.MinCost)
+	auth := service.NewAuthService(&authRepositoryStub{
+		user:         &model.User{ID: 7, Username: "admin", PasswordHash: string(hash), Status: "active", IsActive: true},
+		privilegeErr: errors.New("database down"),
+	}, service.NewTokenManager("01234567890123456789012345678901", time.Minute))
+	if _, err := auth.Login(context.Background(), "admin", "correct-password"); err == nil {
+		t.Fatal("login must fail when privileges cannot be loaded")
+	}
+	if _, err := auth.Refresh(context.Background(), model.Principal{UserID: 7, Username: "admin"}); err == nil {
+		t.Fatal("refresh must fail when privileges cannot be loaded")
 	}
 }
