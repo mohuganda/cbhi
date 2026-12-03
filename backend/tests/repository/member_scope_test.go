@@ -66,8 +66,7 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 		want []int64
 	}{
 		{"country", 101, []int64{1, 2, 4, 5}}, {"region", 102, []int64{1, 4}}, {"facility", 103, []int64{1, 4}}, {"overlapping assignments", 104, []int64{1, 4}}, {"expired assignment", 105, []int64{}}, {"no assignment", 106, []int64{}},
-		// IMIS Administrators have national scope wherever they are assigned;
-		// inactive units stay hidden. Expired or other roles add nothing.
+		// IMIS Administrators see every active unit.
 		{"facility IMIS administrator", 107, []int64{1, 2, 4, 5}}, {"expired IMIS role", 108, []int64{1, 4}}, {"other role", 109, []int64{1, 4}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
