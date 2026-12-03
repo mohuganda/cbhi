@@ -1,0 +1,195 @@
+package migration_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/moh-uganda/cbhi/backend/internal/migration"
+	"github.com/moh-uganda/cbhi/backend/migrations"
+)
+
+func TestRepositoryMigrationsAreValid(t *testing.T) {
+	if err := migration.Validate(migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestValidateRejectsMalformedMigrations(t *testing.T) {
+	file := &fstest.MapFile{Data: []byte("SELECT 1;")}
+	for name, tc := range map[string]struct {
+		files fstest.MapFS
+		want  string
+	}{
+		"legacy name":       {fstest.MapFS{"20261020_old.sql": file}, "20261020_old.sql: name must be"},
+		"short version":     {fstest.MapFS{"2026_x.up.sql": file, "2026_x.down.sql": file}, "name must be"},
+		"uppercase name":    {fstest.MapFS{"20261125000000_Add.up.sql": file, "20261125000000_Add.down.sql": file}, "name must be"},
+		"missing down":      {fstest.MapFS{"20261125000000_add.up.sql": file}, "20261125000000_add needs both"},
+		"missing up":        {fstest.MapFS{"20261125000000_add.down.sql": file}, "20261125000000_add needs both"},
+		"duplicate version": {fstest.MapFS{"20261125000000_a.up.sql": file, "20261125000000_a.down.sql": file, "20261125000000_b.up.sql": file, "20261125000000_b.down.sql": file}, "version 20261125000000 is used by both"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := migration.Validate(tc.files)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want error containing %q", err, tc.want)
+			}
+		})
+	}
+	valid := fstest.MapFS{"20261125000000_add.up.sql": file, "20261125000000_add.down.sql": file, "embed.go": file}
+	if err := migration.Validate(valid); err != nil {
+		t.Fatalf("valid migrations rejected: %v", err)
+	}
+}
+
+// Argument errors are reported before any connection is attempted, so these
+// run without a database.
+func TestRunRejectsInvalidArguments(t *testing.T) {
+	const unreachable = "postgres://user:pass@127.0.0.1:1/db?sslmode=disable&connect_timeout=1"
+	for name, tc := range map[string]struct {
+		url  string
+		args []string
+		want string
+	}{
+		"no command":         {unreachable, nil, "usage:"},
+		"unknown command":    {unreachable, []string{"sideways"}, `unknown command "sideways"`},
+		"down without N":     {unreachable, []string{"down"}, "down requires one N argument"},
+		"down zero":          {unreachable, []string{"down", "0"}, "N must be a positive integer"},
+		"down negative":      {unreachable, []string{"down", "-1"}, "N must be a positive integer"},
+		"up not a number":    {unreachable, []string{"up", "all"}, "N must be a positive integer"},
+		"up two arguments":   {unreachable, []string{"up", "1", "2"}, "up requires one N argument"},
+		"goto without V":     {unreachable, []string{"goto"}, "goto requires one V argument"},
+		"force without V":    {unreachable, []string{"force"}, "force requires one V argument"},
+		"force below -1":     {unreachable, []string{"force", "-2"}, "V must be a positive integer"},
+		"version argument":   {unreachable, []string{"version", "1"}, "version takes no arguments"},
+		"unsupported scheme": {"mysql://localhost/db", []string{"version"}, "DATABASE_URL must start with postgres://"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := migration.Run(context.Background(), migrations.Files, tc.url, tc.args, &bytes.Buffer{})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want error containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// migrationSchema creates a throwaway schema holding the tables the repository
+// migrations depend on, and returns a DATABASE_URL that targets it.
+func migrationSchema(t *testing.T) string {
+	t.Helper()
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1")
+	}
+	ctx := context.Background()
+	base := os.Getenv("DATABASE_URL")
+	conn, err := pgx.Connect(ctx, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	schema := fmt.Sprintf("migration_test_%d", time.Now().UnixNano())
+	if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %[1]s;
+		CREATE TABLE %[1]s."user" (id bigint PRIMARY KEY);
+		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY);
+		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);`, schema)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		conn, err := pgx.Connect(context.Background(), base)
+		if err == nil {
+			_, _ = conn.Exec(context.Background(), `DROP SCHEMA `+schema+` CASCADE`)
+			_ = conn.Close(context.Background())
+		}
+	})
+	parsed, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := parsed.Query()
+	query.Set("search_path", schema)
+	parsed.RawQuery = query.Encode()
+	return parsed.String()
+}
+
+func run(t *testing.T, files fstest.MapFS, databaseURL string, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	var err error
+	if files == nil {
+		err = migration.Run(context.Background(), migrations.Files, databaseURL, args, &out)
+	} else {
+		err = migration.Run(context.Background(), files, databaseURL, args, &out)
+	}
+	return out.String(), err
+}
+
+func TestRepositoryMigrationsUpDownUp(t *testing.T) {
+	databaseURL := migrationSchema(t)
+	steps := [][]string{{"up"}, {"up"}, {"down", "2"}, {"up", "1"}, {"up"}, {"goto", "20261020000000"}, {"up"}}
+	for _, args := range steps {
+		if out, err := run(t, nil, databaseURL, args...); err != nil {
+			t.Fatalf("migrate %v: %v\n%s", args, err, out)
+		}
+	}
+	out, err := run(t, nil, databaseURL, "version")
+	if err != nil || !strings.Contains(out, "version: 20261203100000") {
+		t.Fatalf("got %q (%v), want the latest repository version", out, err)
+	}
+	// Running the legacy migrations again over their own changes must succeed,
+	// as it does on databases where they were applied by hand.
+	if _, err := run(t, nil, databaseURL, "force", "-1"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, nil, databaseURL, "up"); err != nil {
+		t.Fatalf("re-applying legacy migrations: %v\n%s", err, out)
+	}
+}
+
+func TestFailedMigrationRollsBackAndMarksDirty(t *testing.T) {
+	databaseURL := migrationSchema(t)
+	files := fstest.MapFS{
+		"20261125000000_good.up.sql":   {Data: []byte("CREATE TABLE good (id int);")},
+		"20261125000000_good.down.sql": {Data: []byte("DROP TABLE good;")},
+		"20261125000001_bad.up.sql":    {Data: []byte("CREATE TABLE half_done (id int);\nSELECT * FROM missing_table;")},
+		"20261125000001_bad.down.sql":  {Data: []byte("DROP TABLE IF EXISTS half_done;")},
+	}
+	if _, err := run(t, files, databaseURL, "up"); err == nil || !strings.Contains(err.Error(), "missing_table") {
+		t.Fatalf("got %v, want the failing statement reported", err)
+	}
+	if _, err := run(t, files, databaseURL, "up"); err == nil || !strings.Contains(err.Error(), "dirty at version 20261125000001") {
+		t.Fatalf("got %v, want dirty guidance", err)
+	}
+
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	var good, halfDone bool
+	if err := conn.QueryRow(ctx, `SELECT to_regclass('good') IS NOT NULL, to_regclass('half_done') IS NOT NULL`).Scan(&good, &halfDone); err != nil {
+		t.Fatal(err)
+	}
+	if !good || halfDone {
+		t.Fatalf("good=%v half_done=%v: the failed file must roll back as one transaction", good, halfDone)
+	}
+
+	if out, err := run(t, files, databaseURL, "force", "20261125000000"); err != nil || !strings.Contains(out, "version: 20261125000000") {
+		t.Fatalf("force: %q (%v)", out, err)
+	}
+	if _, err := run(t, files, databaseURL, "down", "5"); err == nil || !strings.Contains(err.Error(), "4 fewer migration(s)") {
+		t.Fatalf("got %v, want short-limit report", err)
+	}
+	if _, err := run(t, files, databaseURL, "down", "1"); err == nil || !strings.Contains(err.Error(), "no applied migrations left") {
+		t.Fatalf("got %v, want nothing left to roll back", err)
+	}
+	if _, err := run(t, files, databaseURL, "goto", "20990101000000"); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("got %v, want unknown version", err)
+	}
+}

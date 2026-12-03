@@ -50,6 +50,7 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 	principal := model.Principal{
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
+		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
 	}
 	token, err := s.tokens.Issue(principal)
 	if err != nil {
@@ -59,6 +60,46 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 		AccessToken: token, TokenType: "Bearer",
 		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: principal,
 	}, nil
+}
+
+// Refresh issues a new access token for an already authenticated principal.
+// The account and its active roles are reloaded so that deactivated users
+// cannot keep renewing a session and role changes take effect on renewal.
+func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*model.LoginResult, error) {
+	user, err := s.users.FindUserByIdentifier(ctx, principal.Username)
+	if errors.Is(err, repository.ErrInvalidCredentials) {
+		return nil, ErrAuthenticationFailed
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find account: %w", err)
+	}
+	if user.ID != principal.UserID || !user.IsActive || !strings.EqualFold(user.Status, "active") {
+		return nil, ErrAuthenticationFailed
+	}
+	roles, err := s.users.ListActiveRoleNames(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load user roles: %w", err)
+	}
+	refreshed := model.Principal{
+		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
+		Username: user.Username, Roles: roles,
+		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
+	}
+	token, err := s.tokens.Issue(refreshed)
+	if err != nil {
+		return nil, err
+	}
+	return &model.LoginResult{
+		AccessToken: token, TokenType: "Bearer",
+		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: refreshed,
+	}, nil
+}
+
+func stringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return strings.TrimSpace(*value)
 }
 
 func formatUUID(value [16]byte) string {

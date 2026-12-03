@@ -1,7 +1,8 @@
-BEGIN;
 -- Stores the outcome of requests sent with an Idempotency-Key header so that a
 -- retried request returns the original response instead of running again.
-CREATE TABLE idempotency_key (
+-- IF NOT EXISTS keeps this safe on databases where the earlier hand-applied
+-- 20261125_idempotency_keys.sql already created the table.
+CREATE TABLE IF NOT EXISTS idempotency_key (
     id bigserial PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
     idempotency_key varchar(255) NOT NULL CHECK (length(idempotency_key) > 0),
@@ -23,5 +24,4 @@ CREATE TABLE idempotency_key (
         OR (status = 'COMPLETED' AND response_status IS NOT NULL AND response_body IS NOT NULL)
     )
 );
-CREATE INDEX idempotency_key_expires_at_idx ON idempotency_key (expires_at);
-COMMIT;
+CREATE INDEX IF NOT EXISTS idempotency_key_expires_at_idx ON idempotency_key (expires_at);

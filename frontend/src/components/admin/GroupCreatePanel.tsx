@@ -7,6 +7,8 @@ import { ArrowRight, Group, Location as LocationIcon, Phone } from "@carbon/icon
 import { listActiveGroupTypes, registerGroup } from "../../api/groups";
 import { listLocations } from "../../api/locations";
 import type { GroupType, Location } from "../../types/api";
+import { apiErrorFields } from "../../api/client";
+import { apiFieldErrors, checkContactFields, contactBlurHandler, type FieldErrors } from "../../validation";
 
 const levels = ["country", "sub_region", "district", "county", "subcounty", "parish", "village"] as const;
 type Level = typeof levels[number];
@@ -21,6 +23,8 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [activeSection, setActiveSection] = useState("group-information");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const fieldProps = (name: string, kind: "phone" | "email", stored?: string | null) => ({ invalid: Boolean(fieldErrors[name]), invalidText: fieldErrors[name], onChange: () => setFieldErrors((current) => ({ ...current, [name]: "" })), onBlur: contactBlurHandler(name, kind, setFieldErrors, stored) });
 
   useEffect(() => {
     listActiveGroupTypes().then(setGroupTypes).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingTypes(false));
@@ -45,18 +49,22 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
     const form = event.currentTarget;
     const data = new FormData(form);
     const value = (name: string) => String(data.get(name) ?? "").trim();
+    const contact = checkContactFields(data, [{ name: "phone_number", kind: "phone" }, { name: "email", kind: "email" }]);
+    setFieldErrors(contact.errors);
+    if (Object.keys(contact.errors).length > 0) return;
     setSubmitting(true);
     try {
       await registerGroup({
         ...readGroupMembershipCounts(data), group_number: value("group_number"), group_name: value("group_name"), group_type: value("group_type"),
         registration_date: new Date().toISOString().slice(0, 10), registration_number: value("registration_number") || null,
-        phone_number: value("phone_number") || null, email: value("email") || null, status: "active",
+        phone_number: contact.values.phone_number, email: contact.values.email, status: "active",
         created_by: createdBy, is_current: true,
         address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), is_primary: true, status: "active", effective_start_date: new Date().toISOString() },
         members: [],
       });
       onCreated();
     } catch (cause) {
+      setFieldErrors((current) => ({ ...current, ...apiFieldErrors(apiErrorFields(cause)) }));
       setError(cause instanceof Error ? cause.message : "Group registration failed.");
     } finally { setSubmitting(false); }
   }
@@ -77,8 +85,8 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
         </div></FormSection>
         <GroupMembershipFields id="new-group-membership" />
       <FormSection id="group-contact" title={<> Contact information </>} icon={<Phone size={19} />}><div className="member-section-grid">
-          <TextInput size="sm" id="panel-group-phone" name="phone_number" type="tel" labelText="Phone number" placeholder="+256 700 000 000" />
-          <TextInput size="sm" id="panel-group-email" name="email" type="email" labelText="Email address" />
+          <TextInput size="sm" id="panel-group-phone" name="phone_number" type="tel" labelText="Phone number" placeholder="07XX XXX XXX" {...fieldProps("phone_number", "phone")} />
+          <TextInput size="sm" id="panel-group-email" name="email" type="email" labelText="Email address" maxLength={254} {...fieldProps("email", "email")} />
         </div></FormSection>
         <section className="member-form-section" id="group-location"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>Uganda</small></div></header><FormGroup className="member-section-grid" legendText="">{levels.slice(1).map((level, index) => { const options = optionsFor(level); const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); return <Select size="sm" key={level} id={`panel-${level}`} labelText={label} value={address[level]} disabled={loadingLocations || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</FormGroup></section>
       </div>

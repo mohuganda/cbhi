@@ -26,7 +26,7 @@ func idempotencyPool(t *testing.T) *pgxpool.Pool {
 		t.Skip("set CBHI_INTEGRATION_TESTS=1")
 	}
 	ctx := context.Background()
-	migration, err := os.ReadFile("../../migrations/20261125_idempotency_keys.sql")
+	migration, err := os.ReadFile("../../migrations/20261203100000_idempotency_keys.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

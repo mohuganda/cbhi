@@ -1,4 +1,4 @@
-## CBHI Project tasks
+## CBHF Project tasks
 ### Database Tasks
 - [ ] Task 1: Add Insurance Product to Scheme table
 - [ ] Task 2: Add Insurance Product to Product table

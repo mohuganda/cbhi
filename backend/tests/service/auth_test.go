@@ -30,8 +30,9 @@ func TestAuthServiceLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	firstName, lastName := "Isaac", "Akileng"
 	repository := &authRepositoryStub{
-		user:  &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}, Username: "admin", PasswordHash: string(hash), Status: "active", IsActive: true},
+		user:  &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}, Username: "admin", FirstName: &firstName, LastName: &lastName, PasswordHash: string(hash), Status: "active", IsActive: true},
 		roles: []string{"Administrator"},
 	}
 	auth := service.NewAuthService(repository, service.NewTokenManager("01234567890123456789012345678901", 15*time.Minute))
@@ -42,6 +43,9 @@ func TestAuthServiceLogin(t *testing.T) {
 	}
 	if result.AccessToken == "" || result.User.UserID != 7 || len(result.User.Roles) != 1 {
 		t.Fatalf("unexpected login result: %#v", result)
+	}
+	if result.User.FirstName != "Isaac" || result.User.LastName != "Akileng" {
+		t.Fatalf("expected display names in login result, got %q %q", result.User.FirstName, result.User.LastName)
 	}
 }
 
@@ -111,5 +115,40 @@ func TestChangePassword(t *testing.T) {
 				t.Fatal("password changed after rejected request")
 			}
 		})
+	}
+}
+
+func TestAuthServiceRefreshIssuesTokenWithCurrentRoles(t *testing.T) {
+	t.Parallel()
+	tokens := service.NewTokenManager("01234567890123456789012345678901", 15*time.Minute)
+	auth := service.NewAuthService(&authRepositoryStub{
+		user:  &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}, Username: "admin", Status: "active", IsActive: true},
+		roles: []string{"Clerk"},
+	}, tokens)
+	result, err := auth.Refresh(context.Background(), model.Principal{UserID: 7, Username: "admin", Roles: []string{"Administrator"}})
+	if err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	principal, err := tokens.Verify(result.AccessToken)
+	if err != nil || principal.UserID != 7 || len(principal.Roles) != 1 || principal.Roles[0] != "Clerk" {
+		t.Fatalf("unexpected refreshed token: %#v %v", principal, err)
+	}
+	if result.ExpiresIn != int64((15 * time.Minute).Seconds()) {
+		t.Fatalf("unexpected expiry: %d", result.ExpiresIn)
+	}
+}
+
+func TestAuthServiceRefreshRejectsInactiveOrMismatchedAccount(t *testing.T) {
+	t.Parallel()
+	tokens := service.NewTokenManager("01234567890123456789012345678901", time.Minute)
+	for name, user := range map[string]*model.User{
+		"inactive":  {ID: 7, Username: "admin", Status: "active", IsActive: false},
+		"suspended": {ID: 7, Username: "admin", Status: "suspended", IsActive: true},
+		"other id":  {ID: 8, Username: "admin", Status: "active", IsActive: true},
+	} {
+		auth := service.NewAuthService(&authRepositoryStub{user: user}, tokens)
+		if _, err := auth.Refresh(context.Background(), model.Principal{UserID: 7, Username: "admin"}); !errors.Is(err, service.ErrAuthenticationFailed) {
+			t.Fatalf("%s: expected authentication failure, got %v", name, err)
+		}
 	}
 }

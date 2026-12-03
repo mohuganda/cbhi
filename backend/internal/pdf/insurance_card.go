@@ -13,7 +13,7 @@ func InsuranceCard(card *model.InsuranceCard) []byte {
 	rect(&b, 0, 180, 360, 50, "0.08 0.22 0.18")
 	rect(&b, 0, 176, 360, 4, "0.95 0.36 0.05")
 	b.WriteString("1 1 1 rg\n")
-	text(&b, 18, 209, 14, true, "CBHI INSURANCE CARD")
+	text(&b, 18, 209, 14, true, "CBHF INSURANCE CARD")
 	text(&b, 18, 193, 8, false, "Community Based Health Insurance")
 	b.WriteString("0.08 0.22 0.18 rg\n")
 	cardField(&b, 18, 158, 324, "CARD NO. / MEMBER NUMBER", card.MemberNumber)

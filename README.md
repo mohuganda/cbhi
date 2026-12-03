@@ -31,10 +31,11 @@ docker compose down
 
 Development connects to an existing PostgreSQL database on `host.docker.internal:5433`.
 The application does not initialize the database or run migrations automatically.
+Apply schema migrations with `make migrate-up`; see [Database migrations](#database-migrations).
 The application Compose file does not manage the database. For a separate optional
 development database, run `make db-up`, then `make dev DEV_DATABASE=local`; it uses
 the `compose.database.yaml` overlay and a
-persistent development-only volume. It still requires the maintainer-supplied CBHI
+persistent development-only volume. It still requires the maintainer-supplied CBHF
 schema before the application can use its tables.
 
 ## Data flow
@@ -125,7 +126,7 @@ first, following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing final
 release with `make deploy VERSION=vX.Y.Z`. The local-host instructions below are
 for manual Compose deployments; use the pipeline once a server is pipeline-managed.
 
-1. Start the bundled PostgreSQL service and import the existing CBHI schema,
+1. Start the bundled PostgreSQL service and import the existing CBHF schema,
    following [PRODUCTION_DATABASE.md](docs/PRODUCTION_DATABASE.md). **This repository does not include the initial schema or the
    migrations referenced by earlier releases.** Obtain and verify those SQL files
    from the database maintainer before deploying. In particular, service unit prices
@@ -181,15 +182,15 @@ bash scripts/smoke-containers.sh
 
 ## Group membership counts
 
-Apply `backend/migrations/20261020_group_membership_counts.sql` once before using
+Run `make migrate-up` (migration `20261020000000_group_membership_counts`) before using
 the membership fields. Existing groups have unspecified counts until edited.
 Total membership can be captured alone; male and female counts may both be blank.
 When supplied, they must add up to total membership. These counts describe all
-group members, including people not individually registered in CBHI.
+group members, including people not individually registered in CBHF.
 
 ## Administrative costs
 
-Apply `backend/migrations/20261020_administrative_costs.sql` once before using the
+Run `make migrate-up` (migration `20261020000001_administrative_costs`) before using the
 Administrative costs page. Select a month and enter spending in UGX for the user's
 primary active organisation. Each new entry is saved separately.
 Records are visible within the authenticated user's accessible organisation hierarchy.
@@ -198,12 +199,13 @@ Amounts may be zero and have up to two decimal places; months must be current or
 ## Scheme financial capture
 
 The Administrative costs form captures revenue,
-administration costs with a cost type (Airtime, Transport or Mobilization), and HR costs.
+administration costs with a cost type (Airtime, Transport, Mobilization or Other), and HR costs. Selecting Other requires a cost description.
 Only the scheme key is resolved on the server from the account’s organisation
 assignment and stored with the financial details; names and locations are mapped
 from existing scheme and organisation records. The scheme and facility form
 section is omitted, including the onboarding date input.
-Revenue entries support Premiums, Grants, Subsidies and Donations;
+Revenue is optional. Select **Add revenue entry** to record revenue. New revenue entries support Grants, Subsidies and Donations. Existing Premiums
+entries remain editable. Revenue entries support
 Financial or In kind; GoU, USG or a named Other entity. In-kind entries
 require a description and an estimated UGX value. Entity name is shown only for
 Other sources; contribution description is shown only for In kind categories.
@@ -228,10 +230,57 @@ entry popup. Each row provides **Edit** and **Delete** actions. Saving refreshes
 the row and closes the popup; deleting requires confirmation and is restricted
 to the authenticated user's accessible organisations.
 
+## Database migrations
+
+Schema changes live in `backend/migrations` as
+[golang-migrate](https://github.com/golang-migrate/migrate) pairs named
+`<YYYYMMDDHHMMSS>_<name>.up.sql` and `<YYYYMMDDHHMMSS>_<name>.down.sql`. They
+are embedded in the API binary and applied with its `migrate` command, so the
+production image needs no extra tool. The applied version is recorded in the
+`schema_migrations` table, and a PostgreSQL advisory lock stops two runs from
+applying migrations at the same time. Migrations never run when the API starts.
+
+```sh
+make migrate-create NAME=add_member_email   # new empty up/down pair
+make migrate-up                             # apply pending migrations (development)
+make migrate-up STEPS=1                     # apply only the next one
+make migrate-down STEPS=1                   # roll back the last one
+make migrate-goto MIGRATION_VERSION=20261020000000
+make migrate-version
+make prod-db-backup BACKUP_FILE=backups/before-migration.dump
+make prod-migrate                           # apply pending migrations (production)
+make prod-migrate-version
+```
+
+The development targets run inside the backend development container against the
+database in `DATABASE_URL`. The API binary takes the same commands directly:
+`api migrate up|up N|down N|goto V|version|force V`.
+
+Writing migrations:
+
+- Each file runs in a single transaction, so a failing migration leaves no partial
+  changes. Do not add `BEGIN`/`COMMIT`. Statements that cannot run in a
+  transaction, such as `CREATE INDEX CONCURRENTLY`, need their own migration.
+- Write a `.down.sql` that reverses the `.up.sql` completely. Rolling back a
+  migration that creates a table deletes that table's data, so back up first.
+- Never edit a migration that has been merged. Add a new one instead.
+
+If a migration fails, its version is marked dirty and further runs stop. Check
+what was applied, fix the schema by hand, then run
+`make migrate-force MIGRATION_VERSION=<version>` with the failed version if its
+changes are now fully in place, or with the previous version if they are not.
+
+Existing databases: the two migrations from before golang-migrate
+(`20261020000000_group_membership_counts` and `20261020000001_administrative_costs`)
+check for their changes first. On a database where they were applied by hand, or
+one loaded from `db/cbhi.sql`, `migrate up` records them without changing anything,
+so no manual baseline step is needed.
+
 ## Idempotent requests
 
-Apply `backend/migrations/20261125_idempotency_keys.sql` once before running this
-version. Authenticated `POST`, `PUT`, `PATCH` and `DELETE` requests may send an
+Run `make migrate-up` (or `make prod-migrate`) to create the `idempotency_key`
+table (migration `20261203100000_idempotency_keys`) before running this version.
+Authenticated `POST`, `PUT`, `PATCH` and `DELETE` requests may send an
 `Idempotency-Key` header (1 to 255 visible ASCII characters). The first request
 with a key runs normally and its response is stored for 24 hours. A retry with the
 same key and the same request returns the stored response with

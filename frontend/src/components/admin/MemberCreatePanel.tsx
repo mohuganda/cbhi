@@ -7,13 +7,15 @@ import { listLocations } from "../../api/locations";
 import { listGroups, listMemberPolicyEnrollments, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes, registerMember } from "../../api/resources";
 import type { GroupRecord, MemberRecord, PolicyRecord, PrincipalPolicyMember, RelationshipTypeRecord } from "../../api/resources";
 import type { Location } from "../../types/api";
+import { apiErrorFields } from "../../api/client";
+import { NationalitySelect } from "./NationalitySelect";
+import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, nationalIDLabel, nationalIDSexWarning, normalizeNationalID, validateNationalID } from "../../validation";
 
 const levels = ["country", "sub_region", "district", "county", "subcounty", "parish", "village"] as const;
 type Level = typeof levels[number];
 const emptyAddress = () => ({ ...Object.fromEntries(levels.map((level) => [level, ""])), country: "Uganda" }) as Record<Level, string>;
 const today = new Date().toISOString().slice(0, 10);
-const ugandaPhonePattern = /^(?:0[2-7]\d{8}|\+?256[2-7]\d{8})$/;
-const normalizePhone = (value: string) => value.replace(/[\s()-]/g, "");
+const isAdult = (dateOfBirth: string) => { const adultFrom = new Date(); adultFrom.setFullYear(adultFrom.getFullYear() - 18); return Boolean(dateOfBirth) && dateOfBirth <= adultFrom.toISOString().slice(0, 10); };
 
 export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }: { createdBy: string; onClose: () => void; onCreated: () => void; dependentOf?: MemberRecord }) {
   const [locations, setLocations] = useState<Location[]>([]);
@@ -34,6 +36,8 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [activeSection, setActiveSection] = useState("personal-information");
   const [gender, setGender] = useState("");
+  const [nationality, setNationality] = useState(UGANDA);
+  const [nationalID, setNationalID] = useState("");
   const [enrollNow, setEnrollNow] = useState(Boolean(dependentOf));
   const controlPrefix = dependentOf ? `dependant-${dependentOf.id}` : "member-registration";
 
@@ -71,20 +75,21 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError("");
     const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim();
-    const validationErrors: Record<string, string> = {};
-    const primaryPhone = normalizePhone(value("primary_phone_number"));
-    const alternatePhone = normalizePhone(value("alternate_phone_number"));
-    if (primaryPhone && !ugandaPhonePattern.test(primaryPhone)) validationErrors.primary_phone_number = "Enter a valid Ugandan phone number, for example 0772123456 or +256772123456.";
-    if (alternatePhone && !ugandaPhonePattern.test(alternatePhone)) validationErrors.alternate_phone_number = "Enter a valid Ugandan phone number, for example 0702123456.";
+    const contact = checkContactFields(data, [{ name: "primary_phone_number", kind: "phone" }, { name: "alternate_phone_number", kind: "phone" }, { name: "email", kind: "email" }]);
+    const validationErrors: Record<string, string> = { ...contact.errors };
+    const nin = normalizeNationalID(value("national_id_number"));
+    const ninError = validateNationalID(nin, nationality);
+    if (ninError) validationErrors.national_id_number = ninError;
+    else if (!nin && enrollNow && principal && isAdult(value("date_of_birth"))) validationErrors.national_id_number = "National ID is required for an adult principal member.";
     if (value("date_of_birth") > today) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
     if (enrollNow && value("expiry_date") && value("expiry_date") < value("effective_date")) validationErrors.expiry_date = "Expiry date cannot be before the effective date.";
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
     setSubmitting(true);
     try {
-      await registerMember({ national_id_number: value("national_id_number").toUpperCase() || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality: value("nationality") || null, date_of_birth: value("date_of_birth"), primary_phone_number: primaryPhone || null, alternate_phone_number: alternatePhone || null, email: value("email") || null, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, ...(affiliation === "group" ? { group_assignment: { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } } : {}), ...(enrollNow ? { policy_enrollment: { ...(principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(value("policy_id")), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}) });
+      await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, ...(affiliation === "group" ? { group_assignment: { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } } : {}), ...(enrollNow ? { policy_enrollment: { ...(principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(value("policy_id")), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}) });
       onCreated();
-    } catch (cause) { const message = cause instanceof Error ? cause.message : "Member registration failed."; if (/national id.*already exists/i.test(message)) setFieldErrors((current) => ({ ...current, national_id_number: "This National ID is already registered to another member." })); setError(message); }
+    } catch (cause) { const message = cause instanceof Error ? cause.message : "Member registration failed."; const serverErrors = apiFieldErrors(apiErrorFields(cause)); if (Object.keys(serverErrors).length) setFieldErrors((current) => ({ ...current, ...serverErrors })); setError(message); }
     finally { setSubmitting(false); }
   }
 
@@ -105,8 +110,8 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       <RadioButton id={`${controlPrefix}-affiliation-household`} labelText="Individual" value="household" />
     </RadioButtonGroup>
     {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" disabled={loadingGroups} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
-    <TextInput id="member-nationality" name="nationality" labelText="Nationality" defaultValue="Ugandan" required />
-    <TextInput id="member-nin" name="national_id_number" labelText="National ID number" invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} onChange={() => setFieldErrors((current) => ({ ...current, national_id_number: "" }))} />
+    <NationalitySelect id="member-nationality" value={nationality} onChange={(next) => { setNationality(next); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} />
+    <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} helperText={enrollNow && principal ? "Required for adult principal members." : undefined} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} warn={!fieldErrors.national_id_number && Boolean(nationalIDSexWarning(nationalID, gender))} warnText={nationalIDSexWarning(nationalID, gender)} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="member-first-name" name="first_name" labelText="First name" required />
     <TextInput id="member-last-name" name="last_name" labelText="Last name" required />
     <RadioButtonGroup className="member-gender-options" legendText="Sex" name="gender" orientation="horizontal" valueSelected={gender} onChange={(value) => setGender(String(value))}>
@@ -126,9 +131,9 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     </Select>
     </div></FormSection>
     <FormSection id="contact-information" title={<> Contact information </>} icon={<Phone size={19} />}><div className="member-section-grid">
-    <TextInput id="member-phone" name="primary_phone_number" type="tel" labelText="Primary phone number" placeholder="+256 700 000 000" invalid={Boolean(fieldErrors.primary_phone_number)} invalidText={fieldErrors.primary_phone_number} onChange={() => setFieldErrors((current) => ({ ...current, primary_phone_number: "" }))} />
-    <TextInput id="member-alt-phone" name="alternate_phone_number" type="tel" labelText="Alternate phone number" invalid={Boolean(fieldErrors.alternate_phone_number)} invalidText={fieldErrors.alternate_phone_number} onChange={() => setFieldErrors((current) => ({ ...current, alternate_phone_number: "" }))} />
-    <TextInput id="member-email" name="email" type="email" labelText="Email address" />
+    <TextInput id="member-phone" name="primary_phone_number" type="tel" labelText="Primary phone number" placeholder="07XX XXX XXX" invalid={Boolean(fieldErrors.primary_phone_number)} invalidText={fieldErrors.primary_phone_number} onChange={() => setFieldErrors((current) => ({ ...current, primary_phone_number: "" }))} onBlur={contactBlurHandler("primary_phone_number", "phone", setFieldErrors)} />
+    <TextInput id="member-alt-phone" name="alternate_phone_number" type="tel" labelText="Alternate phone number" invalid={Boolean(fieldErrors.alternate_phone_number)} invalidText={fieldErrors.alternate_phone_number} onChange={() => setFieldErrors((current) => ({ ...current, alternate_phone_number: "" }))} onBlur={contactBlurHandler("alternate_phone_number", "phone", setFieldErrors)} />
+    <TextInput id="member-email" name="email" type="email" labelText="Email address" maxLength={254} invalid={Boolean(fieldErrors.email)} invalidText={fieldErrors.email} onChange={() => setFieldErrors((current) => ({ ...current, email: "" }))} onBlur={contactBlurHandler("email", "email", setFieldErrors)} />
     <Select id="member-address-type" name="address_type_code" labelText="Address type" defaultValue="RESIDENTIAL" required><SelectItem value="RESIDENTIAL" text="Residential" /><SelectItem value="WORK" text="Work" /><SelectItem value="POSTAL" text="Postal" /></Select>
     </div></FormSection>
     <section className="member-form-section" id="location-details"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>Uganda</small></div></header><div className="member-section-grid">{levels.slice(1).map((level, index) => { const options = optionsFor(level); const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); const parentLevel = levels[index]; return <Select key={level} id={`member-${level}`} labelText={label} value={address[level]} disabled={loadingLocations || !address[parentLevel]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</div></section>

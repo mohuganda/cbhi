@@ -3,7 +3,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import type { AuthUser } from "./api/auth";
 import { getCurrentUser } from "./api/auth";
-import { clearAuthSession } from "./api/client";
+import { clearAuthSession, pendingSessionRenewal, renewSessionOnActivity, tokenExpiresAt } from "./api/client";
 
 function storedUser(): AuthUser | null {
   const value = localStorage.getItem("cbhi_user") ?? sessionStorage.getItem("cbhi_user");
@@ -36,14 +36,29 @@ export function App() {
 
   useEffect(() => {
     if (!currentUser) return;
-    const storage = localStorage.getItem("cbhi_access_token") ? localStorage : sessionStorage;
-    const expiresAt = Number(storage.getItem("cbhi_token_expires_at"));
-    if (!Number.isFinite(expiresAt) || expiresAt <= 0) return;
-    const remaining = expiresAt - Date.now();
     const logout = () => { clearAuthSession(); setCurrentUser(null); window.history.replaceState({}, "", "/"); setPath("/"); };
-    if (remaining <= 0) { logout(); return; }
-    const timer = window.setTimeout(logout, remaining);
-    return () => window.clearTimeout(timer);
+    let timer: number | undefined;
+    let cancelled = false;
+    // Re-read the stored expiry each time the timer fires: activity renewals
+    // (in this tab or another tab sharing localStorage) move it forward.
+    const schedule = () => {
+      if (cancelled) return;
+      const expiresAt = tokenExpiresAt();
+      if (!expiresAt) return;
+      const remaining = expiresAt - Date.now();
+      if (remaining > 0) { timer = window.setTimeout(schedule, remaining); return; }
+      const pending = pendingSessionRenewal();
+      if (pending) { void pending.then(schedule); return; }
+      logout();
+    };
+    schedule();
+    const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+    for (const event of events) window.addEventListener(event, renewSessionOnActivity, { capture: true, passive: true });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      for (const event of events) window.removeEventListener(event, renewSessionOnActivity, { capture: true });
+    };
   }, [currentUser]);
 
   function handleLogin(user: AuthUser) {

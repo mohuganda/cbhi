@@ -34,7 +34,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
 }) {
   const [rows, setRows] = useState<MembershipRow[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(10);
   const [updated, setUpdated] = useState<Date | null>(null);
   const match = useMemo(() => hierarchyMatcher(units), [units]);
   useEffect(() => {
@@ -52,7 +52,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
     const escape = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-]/, "'$&").replaceAll('"', '""')}"`;
     const records = [ [...columns.map(([, label]) => label), "Region", "District"], ...filtered.map(row => [...columns.map(([key]) => key === "sex" ? displaySex(row.sex) : key === "enrollment_date" ? displayEnrollmentDate(row.enrollment_date) : row[key]), geography(row, 2), geography(row, 3)]) ];
     const url = URL.createObjectURL(new Blob(["\uFEFF" + records.map(record => record.map(escape).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8;" }));
-    const link = document.createElement("a"); link.href = url; link.download = "cbhi-membership.csv"; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement("a"); link.href = url; link.download = "cbhf-membership.csv"; link.click(); URL.revokeObjectURL(url);
   };
   useImperativeHandle(reportRef, () => ({ exportCSV }));
   return <section className="membership-report" aria-label="Membership report">
@@ -67,7 +67,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
             </TableBody>
           </Table>
         </div>
-        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 25, 50, 100]} totalItems={filtered.length} itemsPerPageText="Rows per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
+        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 20, 30, 40, 50]} totalItems={filtered.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
       </TableContainer>
     </>}
   </section>;

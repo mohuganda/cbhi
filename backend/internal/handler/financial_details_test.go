@@ -24,7 +24,10 @@ func TestFinancialDetailsValidation(t *testing.T) {
 			d.Costs = []model.FinancialCost{{Type: "Airtime", Amount: &amount}, {Type: "Transport", Amount: &amount}}
 		}, false},
 		{"empty costs", func(d *model.FinancialDetails) { d.Costs = []model.FinancialCost{} }, true},
-		{"invalid entry type", func(d *model.FinancialDetails) { d.Costs = []model.FinancialCost{{Type: "Other", Amount: &amount}} }, true},
+		{"other needs description", func(d *model.FinancialDetails) { d.Costs = []model.FinancialCost{{Type: "Other", Amount: &amount}} }, true},
+		{"other with description", func(d *model.FinancialDetails) {
+			d.Costs = []model.FinancialCost{{Type: "Other", Description: "Office supplies", Amount: &amount}}
+		}, false},
 		{"missing entry amount", func(d *model.FinancialDetails) { d.Costs = []model.FinancialCost{{Type: "Airtime"}} }, true},
 		{"transport", func(d *model.FinancialDetails) { d.CostType = "Transport" }, false},
 		{"mobilization", func(d *model.FinancialDetails) { d.CostType = "Mobilization" }, false},
@@ -48,7 +51,11 @@ func TestFinancialDetailsValidation(t *testing.T) {
 			d.OnboardDate = ""
 		}, false},
 		{"invalid revenue type", func(d *model.FinancialDetails) { d.Revenues[0].Type = "Unknown" }, true},
-		{"no revenues", func(d *model.FinancialDetails) { d.Revenues = nil }, true},
+		{"omitted revenues", func(d *model.FinancialDetails) { d.Revenues = nil }, false},
+		{"empty revenues with administrative costs", func(d *model.FinancialDetails) {
+			d.Costs = []model.FinancialCost{{Type: "Airtime", Amount: &amount}}
+			d.Revenues = []model.FinancialRevenue{}
+		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := valid()

@@ -24,7 +24,13 @@ export function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }:
 
   useEffect(() => {
     Promise.all([listMemberPolicyEnrollments(member.id), listEnrollmentPolicies(), listRelationshipTypes()])
-      .then(([enrollmentItems, policyItems, typeItems]) => { setEnrollments(enrollmentItems); setPolicies(policyItems); setRelationshipTypes(typeItems); })
+      .then(([enrollmentItems, policyItems, typeItems]) => {
+        setEnrollments(enrollmentItems); setPolicies(policyItems); setRelationshipTypes(typeItems);
+        // Open on the member's current enrollment (active first, otherwise the most recent) so its details are prefilled.
+        const current = enrollmentItems.find((item) => item.status.toLowerCase() === "active") ?? enrollmentItems[0];
+        if (!current) return;
+        setCreating(false); setSelected(current); setPrincipal(current.is_principal); setSelectedPolicy(String(current.policy_id)); loadPrincipals(current.policy_id);
+      })
       .catch((cause: Error) => setError(cause.message))
       .finally(() => setLoading(false));
   }, [member.id]);

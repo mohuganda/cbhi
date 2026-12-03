@@ -57,7 +57,7 @@ test ! -e "$(cat "$CREDENTIALS_PATH")"
 export TEST_DATABASE=1 TEST_SCHEMA_MISSING=1
 if run_deploy v1.0.4 5-1; then echo 'Expected empty-schema gate failure.' >&2; exit 1; fi
 test "$(readlink -f "$fixture/production/current")" = "$fixture/production/releases/v1.0.2-3-1"
-grep -q 'CBHI schema is missing' "$fixture/output-5-1"
+grep -q 'CBHF schema is missing' "$fixture/output-5-1"
 export TEST_SCHEMA_MISSING=0
 run_deploy v1.0.5 6-1
 test "$(readlink -f "$fixture/production/current")" = "$fixture/production/releases/v1.0.5-6-1"

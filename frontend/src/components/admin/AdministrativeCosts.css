@@ -66,3 +66,37 @@
 
 .financial-records-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 560px) { .financial-records-toolbar { flex-wrap: wrap; } }
+
+/* List view matches the other tables: selection toolbar, row selection and a shared table style. */
+.administrative-costs-page .administrative-cost-table { overflow-x: auto; background: #fff; border: 1px solid #e2dcd6; }
+.resource-browser.administrative-costs-page .administrative-cost-table .resource-table:has(th:nth-child(10)) { min-width: 1500px; }
+.administrative-cost-table .resource-table td { vertical-align: middle; }
+.administrative-cost-table .resource-table tbody tr { cursor: pointer; }
+.administrative-cost-table .resource-table tbody tr.financial-record-start td { border-top: 1px solid #e2dcd6; }
+.administrative-cost-table .resource-table tbody tr:nth-child(even) td { background: #fff; }
+.administrative-cost-table .resource-table tbody tr.selected td { background: #ffeadb; }
+.administrative-cost-table .resource-table .financial-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.resource-browser > header .financial-export-button.cds--btn { min-height: 40px; color: #39332e; background: #fff; border: 1px solid #d9d1c9; border-radius: 4px; }
+.resource-browser > header .financial-export-button.cds--btn:hover { color: #d65508; background: #fff7f1; }
+.resource-browser > header .financial-export-button.cds--btn svg { fill: currentColor; }
+.administrative-cost-table .resource-table td { white-space: nowrap; }
+
+/* Add / edit costs form: same structure and spacing as the other registration forms. */
+.financial-cost-modal .cds--modal-container { width: min(1100px, calc(100vw - 40px)); }
+.member-registration-modal.financial-cost-modal .member-registration-form.administrative-cost-form { height: auto; max-height: none; min-height: 0; margin: 0; flex: 1 1 auto; display: flex; flex-direction: column; overflow: hidden; }
+.financial-cost-modal .administrative-cost-form > .member-form-sections { flex: 1 1 auto; min-height: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.financial-cost-modal .administrative-cost-form .member-form-section { margin: 0; flex: 0 0 auto; }
+.financial-cost-modal .administrative-cost-form > .member-form-actions { flex: 0 0 52px; position: static; border: 0; border-top: 1px solid #eee4dc; }
+.administrative-cost-form .financial-revenue-entry { margin: 0 10px 10px; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; background: #fffdfb; border: 1px solid #ece4dd; }
+.administrative-cost-form .financial-revenue-entry legend { padding: 0 6px; color: #302a26; font-size: 11px; font-weight: 600; }
+.administrative-cost-form .financial-revenue-entry .member-section-grid { padding: 0; }
+.administrative-cost-form .financial-entry-remove.cds--btn { align-self: flex-end; min-height: 26px; height: 26px; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; }
+.administrative-cost-form .financial-entry-remove.cds--btn .cds--btn__icon { position: static; order: -1; margin: 0; width: 12px; height: 12px; }
+.administrative-cost-form .financial-entry-add.cds--btn { align-self: flex-start; margin: 0 10px 10px; height: 30px; min-height: 30px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; color: #4c3527; background: #fffaf6; border: 1px solid #efcfb8; border-radius: 3px; font-size: 11px; font-weight: 500; }
+.administrative-cost-form .financial-entry-add.cds--btn:hover, .administrative-cost-form .financial-entry-add.cds--btn:focus { color: #d65508; background: #fff2e8; border-color: #efb58c; box-shadow: none; }
+.administrative-cost-form .financial-entry-add.cds--btn .cds--btn__icon { position: static; order: -1; margin: 0; width: 14px; height: 14px; fill: currentColor; }
+.administrative-cost-form .member-form-section { display: flex; flex-direction: column; }
+.administrative-cost-form .administrative-cost-form-note { margin: 0 10px 10px; padding: 0; color: #6f6963; font-size: 10px; line-height: 1.5; }
+.member-registration-modal.financial-cost-modal .member-create-panel { max-height: calc(100vh - 34px); }
+.financial-cost-modal .cds--modal-content.cds--modal-scroll-content { border-block-end: 0; -webkit-mask-image: none; mask-image: none; }
+.financial-cost-modal .cds--modal-content.cds--modal-scroll-content > *:last-child { margin-block-end: 0; }

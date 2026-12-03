@@ -5,6 +5,9 @@ type Principal struct {
 	UserUUID string   `json:"user_uuid"`
 	Username string   `json:"username"`
 	Roles    []string `json:"roles"`
+	// Display names are returned with login and refresh results only; they are not part of the token.
+	FirstName string `json:"first_name,omitempty"`
+	LastName  string `json:"last_name,omitempty"`
 }
 
 type LoginResult struct {

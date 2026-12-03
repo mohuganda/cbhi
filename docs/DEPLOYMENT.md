@@ -22,7 +22,7 @@ a runner/network arrangement with connectivity before using this workflow.
 Production Compose publishes PostgreSQL on host port 5432 by default
 (configurable with `POSTGRES_PORT`). Restrict access to trusted client addresses. Follow
 [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) to configure its passwords, start
-it, and import the CBHI schema before deploying the application. The pipeline saves
+it, and import the CBHF schema before deploying the application. The pipeline saves
 a pre-deployment dump but does not apply schema migrations or restore data.
 
 Create a deployment directory owned by the SSH account. For this deployment the
@@ -45,7 +45,7 @@ Configure HTTPS to proxy to the frontend's loopback port, default
 SSH account's `authorized_keys`. The automation key must work non-interactively;
 this workflow does not unlock passphrase-protected private keys.
 
-### Install the CBHI public key on the server
+### Install the CBHF public key on the server
 
 The dedicated Ed25519 deployment pair has already been generated on the Mac:
 
@@ -129,7 +129,7 @@ to the production hostname/IP; `sevvume` is the SSH username.
 
 ### Prepare the trusted server host-key secret
 
-`DEPLOY_KNOWN_HOSTS` contains the server's public host key, not the CBHI login key.
+`DEPLOY_KNOWN_HOSTS` contains the server's public host key, not the CBHF login key.
 Ask the server administrator for its trusted Ed25519 host-key fingerprint. They
 can display it on the **server** with:
 

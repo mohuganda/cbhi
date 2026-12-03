@@ -1,5 +1,5 @@
 import { REPORT_CATEGORY } from "../reports/reportCategory";
-import { administrativeCostEntries, type AdministrativeCost } from "../../api/administrativeCosts";
+import { administrativeCostEntries, administrativeCostTypeLabel, type AdministrativeCost } from "../../api/administrativeCosts";
 
 const headers = [
   "Record ID", "Month", "Organisation", "Scheme ID", "Scheme", "Facility",
@@ -22,7 +22,7 @@ export function financialRecordsCSV(records: AdministrativeCost[]): string {
       String(cost.id), cost.month, cost.organisation_name, cost.details?.scheme_id ?? "",
       cost.details?.scheme_name ?? "", cost.details?.facility_name ?? "",
       // Each cost and revenue entry appears once, without multiplying shared HR costs.
-      costs[index]?.type ?? "",
+      costs[index] ? administrativeCostTypeLabel(costs[index]) : "",
       amount(costs[index]?.amount),
       index === 0 ? amount(cost.details?.hr_cost) : "",
       entry?.type ?? "", entry?.category ?? "", entry?.source ?? "", entry?.entity_name ?? "",
@@ -36,7 +36,7 @@ export function downloadFinancialRecordsCSV(records: AdministrativeCost[]) {
   const url = URL.createObjectURL(new Blob([financialRecordsCSV(records)], { type: "text/csv;charset=utf-8;" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `cbhi-financial-records-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `cbhf-financial-records-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(link);
   link.click();
   link.remove();
