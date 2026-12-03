@@ -71,8 +71,7 @@ func (r *SoftDeleteRepository) Delete(ctx context.Context, resource string, key 
 	return nil
 }
 
-// deleteUser runs a user delete in a transaction guarded against removing the
-// last administrator.
+// deleteUser deletes a user, guarded against removing the last administrator.
 func (r *SoftDeleteRepository) deleteUser(ctx context.Context, query string, userID int64, key any) error {
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {

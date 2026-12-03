@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
@@ -381,4 +382,32 @@ func (h *Handler) requireManageableUser(w http.ResponseWriter, r *http.Request, 
 		return false
 	}
 	return true
+}
+
+// isSelf reports whether the target user is the authenticated user.
+func isSelf(r *http.Request, target pgtype.UUID) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		return false
+	}
+	var own pgtype.UUID
+	if err := own.Scan(principal.UserUUID); err != nil || !own.Valid {
+		return false
+	}
+	return own.Bytes == target.Bytes
+}
+
+// rejectSelf writes 403 when the target user is the authenticated user.
+func rejectSelf(w http.ResponseWriter, r *http.Request, target pgtype.UUID, message string) bool {
+	if !isSelf(r, target) {
+		return false
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": message})
+	return true
+}
+
+// deactivates reports whether an update leaves the account inactive.
+func deactivates(status string, isActive bool) bool {
+	status = strings.TrimSpace(status)
+	return !isActive || (status != "" && !strings.EqualFold(status, "active"))
 }
