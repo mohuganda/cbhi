@@ -139,6 +139,7 @@ type Handler struct {
 	memberUpdater        MemberUpdater
 	dependants           MemberDependantLister
 	groupTypes           GroupTypeManager
+	privileges           PrivilegeLister
 	groups               GroupRegistrar
 	groupLister          GroupLister
 	groupUpdater         GroupUpdater
@@ -209,6 +210,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		memberUpdater:        memberService,
 		dependants:           memberRepository,
 		groupTypes:           service.NewGroupTypeService(repository.NewGroupTypeRepository(db)),
+		privileges:           repository.NewAuthRepository(db),
 		groups:               groupService,
 		groupLister:          groupService,
 		groupUpdater:         groupService,
@@ -240,4 +242,15 @@ func NewWithSchemeManager(schemes SchemeManager) *Handler {
 
 func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
+}
+
+// PrivilegeLister loads a user's active privilege codes.
+type PrivilegeLister interface {
+	ListActivePrivilegeCodes(context.Context, int64) ([]string, error)
+}
+
+// NewWithPrivilegeLister builds a handler whose GET /auth/me loads privileges
+// from the given source.
+func NewWithPrivilegeLister(privileges PrivilegeLister) *Handler {
+	return &Handler{privileges: privileges}
 }

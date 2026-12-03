@@ -7,6 +7,9 @@ export type AuthUser = {
   roles: string[];
   first_name?: string;
   last_name?: string;
+  // Active privilege codes, from login, refresh and /auth/me. Optional because
+  // a session saved before the API returned them will not have it.
+  privileges?: string[];
 };
 
 export type LoginResult = {
