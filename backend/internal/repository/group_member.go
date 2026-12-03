@@ -49,8 +49,7 @@ func (r *GroupMemberRepository) Assign(ctx context.Context, assignment *model.Gr
 	} else if err != nil {
 		return nil, fmt.Errorf("find member: %w", err)
 	}
-	// Checked before status: a deceased member is usually also inactive, and
-	// "deceased" tells the user why.
+	// Deceased first: it explains an inactive status.
 	if deceased {
 		return nil, ErrGroupMemberDeceased
 	}
