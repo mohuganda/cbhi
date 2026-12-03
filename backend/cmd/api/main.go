@@ -44,7 +44,7 @@ func main() {
 	go removeExpiredIdempotencyKeys(ctx, repository.NewIdempotencyRepository(db))
 
 	tokens := service.NewTokenManager(cfg.JWTSecret, cfg.AccessTokenTTL)
-	api := server.New(cfg.HTTPAddr, db, tokens, cfg.Nationalities)
+	api := server.New(cfg.HTTPAddr, db, tokens, cfg.Nationalities, cfg.RateLimits)
 	go func() {
 		slog.Info("API listening", "address", api.Addr)
 		if err := api.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
