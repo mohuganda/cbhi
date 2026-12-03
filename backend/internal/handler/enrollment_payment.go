@@ -10,7 +10,7 @@ import (
 func writeEnrollmentPaymentError(w http.ResponseWriter, err error) bool {
 	status := http.StatusBadRequest
 	switch {
-	case errors.Is(err, repository.ErrDuplicateReceipt):
+	case errors.Is(err, repository.ErrDuplicateReceipt), errors.Is(err, repository.ErrDependantLimitReached):
 		status = http.StatusConflict
 	case errors.Is(err, model.ErrInvalidCoveredDependants), errors.Is(err, repository.ErrTooManyCoveredDependants), errors.Is(err, model.ErrInvalidEnrollmentPayment), errors.Is(err, model.ErrInvalidEnrollmentPaymentStatus), errors.Is(err, repository.ErrEnrollmentPremiumUnavailable), errors.Is(err, repository.ErrEnrollmentOverpayment), repository.IsCoverPeriodError(err):
 	default:
