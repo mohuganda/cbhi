@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { TextInput } from "@carbon/react";
+import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { Group } from "@carbon/icons-react";
 import { FormSection } from "../layout/Registration";
+import { formatNumber } from "../../utils/numberFormat";
 import "./GroupMembershipFields.css";
 
 type GroupCounts = {
@@ -35,10 +36,10 @@ export function GroupMembershipFields({ id, counts = {} }: { id: string; counts?
   const genderTotal = Number(values.male_members) + Number(values.female_members);
   const mismatch = complete && Number(values.total_members) !== genderTotal;
   return <FormSection id={id} title="Group membership" icon={<Group size={19} />}>
-    <div className="member-section-grid group-membership-grid">{fields.map(([key, label]) => <TextInput
-      key={key} id={`${id}-${key}`} name={key} labelText={label} type="number" min={0} max={2147483647} step={1} required={key === "total_members" || (key === "male_members" ? values.female_members !== "" : values.male_members !== "")} size="sm"
-      value={values[key]} onChange={event => setValues(current => ({ ...current, [key]: event.target.value }))}
-      invalid={key === "total_members" && mismatch} invalidText={`Gender counts currently add up to ${genderTotal}.`}
+    <div className="member-section-grid group-membership-grid">{fields.map(([key, label]) => <FormattedNumberInput
+      key={key} id={`${id}-${key}`} name={key} labelText={label} decimals={0} maxDigits={10} maxValue={2147483647} required={key === "total_members" || (key === "male_members" ? values.female_members !== "" : values.male_members !== "")} size="sm"
+      value={values[key]} onValueChange={value => setValues(current => ({ ...current, [key]: value }))}
+      invalid={key === "total_members" && mismatch} invalidText={`Gender counts currently add up to ${formatNumber(genderTotal)}.`}
     />)}</div>
   </FormSection>;
 }

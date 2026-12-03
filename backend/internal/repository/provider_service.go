@@ -25,8 +25,14 @@ const userProviderScope = ` FROM provider p
  AND membership.status = 'ACTIVE' AND membership.effective_from <= CURRENT_DATE
  AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)) `
 
+// Providers lists the user's providers, starting with the one for their primary
+// organisation, which the Add service form uses as the current provider.
 func (r *ProviderServiceRepository) Providers(ctx context.Context, userID int64) ([]model.ProviderOption, error) {
-	rows, err := r.db.Query(ctx, `SELECT p.id,p.organisation_unit_id,unit.org_unit_name,p.provider_code`+userProviderScope+` ORDER BY unit.org_unit_name,p.id`, userID)
+	rows, err := r.db.Query(ctx, `SELECT p.id,p.organisation_unit_id,unit.org_unit_name,p.provider_code`+userProviderScope+`
+ ORDER BY EXISTS (SELECT 1 FROM user_organization primary_membership
+ WHERE primary_membership.user_id = $1 AND primary_membership.organisation_unit_id = p.organisation_unit_id
+ AND primary_membership.is_primary = TRUE AND primary_membership.status = 'ACTIVE') DESC,
+ unit.org_unit_name,p.id`, userID)
 	if err != nil {
 		return nil, err
 	}
