@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
   Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
-  Locked, Logout, Menu, OverflowMenuVertical, Password, Security,
+  Locked, Logout, Menu, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
@@ -53,7 +53,7 @@ const membershipNavigation: NavigationItem[] = [
   { label: "Dashboard", icon: Dashboard },
   { label: "Members", icon: UserMultiple },
   { label: "Groups", icon: Group },
-  { label: "Administrative costs", icon: Folder },
+  { label: "Scheme Monthly Report", section: "Administrative costs", icon: Folder },
     //{ label: "Facilities", section: "Organisations", icon: Hospital },
   { label: "Schemes", icon: Plan },
   { label: "Services", icon: Hospital },
@@ -263,25 +263,24 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
             {notice && <InlineNotification className="admin-notice" kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
             {usersError && <InlineNotification className="admin-notice" kind="error" lowContrast title="Could not load users" subtitle={usersError} onClose={() => setUsersError("")} />}
 
-            <div className="selection-toolbar user-actions-bar">
-              <Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} />{selected.length > 0 && <><strong>{selected.length} user{selected.length > 1 ? "s" : ""} selected</strong>
+            {selected.length > 0 && <div className="selection-toolbar user-actions-bar">
+              <strong>{selected.length} user{selected.length > 1 ? "s" : ""} selected</strong>
               {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setEditingUser(true)}>Edit</Button>}
               {canDisableUsers && <Button kind="ghost" size="sm" renderIcon={selectedUsers.every((user) => user.status === "Inactive") ? Security : Locked} onClick={() => setSelectedStatus(selectedUsers.every((user) => user.status === "Inactive") ? "Active" : "Inactive")}>{selectedUsers.every((user) => user.status === "Inactive") ? "Activate" : "Disable"}</Button>}
               {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Password} onClick={() => action(`Password reset instructions sent to ${selectedUser?.email}.`)}>Reset password</Button>}
               {selected.length === 1 && canManageRoles && <Button kind="ghost" size="sm" renderIcon={UserRole} onClick={() => setDetailTab("Roles")}>Manage roles</Button>}
               <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deletingUsers} onClick={() => void deleteSelectedUsers()}>{deletingUsers ? "Deleting…" : "Delete"}</Button>
               <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
-              </>}
-            </div>
+
+            </div>}
 
             <div className="users-table-wrap">
               <table className="users-table">
-                <thead><tr><th aria-label="Row selection" /><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead>
+                <thead><tr><th><Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
                 <tbody>{pageUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
                   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`user-${user.id}`} labelText={`Select ${user.name}`} hideLabel checked={selected.includes(user.id)} onChange={(_, data) => toggleUser(user.id, data.checked)} /></td>
                   <td title={user.name}>{user.name}</td><td title={user.username}>{user.username}</td><td title={user.email}>{user.email}</td><td title={user.role}>{user.role}</td>
                   <td><span className={`status ${user.status.toLowerCase()}`}>{user.status}</span></td><td>{user.lastLogin}</td>
-                  <td><button className="row-menu" aria-label={`Actions for ${user.name}`} onClick={(event) => { event.stopPropagation(); setSelected([user.id]); }}><OverflowMenuVertical size={18} /></button></td>
                 </tr>)}</tbody>
               </table>
               {loadingUsers && <div className="empty-table">Loading users from the database…</div>}

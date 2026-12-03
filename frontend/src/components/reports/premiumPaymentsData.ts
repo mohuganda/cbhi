@@ -1,3 +1,4 @@
+import { formatNumber } from "../../utils/numberFormat";
 import { REPORT_CATEGORY, REPORT_BUREAU } from "./reportCategory";
 import type { PremiumPaymentRow } from "../../api/reports/premiumPayments";
 import type { OrganisationUnit } from "../../api/users";
@@ -40,6 +41,7 @@ export function aggregatePremiumRows(rows: PremiumDisplayRow[], dimensions: Prem
 export function premiumValue(key: string, value: unknown): string {
   if (value == null || value === "") return "";
   if (["date", "cover_start", "cover_end"].includes(key)) return String(value).slice(0, 10).split("-").reverse().join("-");
+  if (key === "members" || key === "payments") return formatNumber(Number(value));
   if (key === "premium_paid" || key === "balance") return Number(value).toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (key === "cover_period") return ({ MONTHLY: "Monthly", QUARTERLY: "Quarterly", SEMI_ANNUALLY: "Semi-annual", ANNUALLY: "Annual" } as Record<string, string>)[String(value).toUpperCase()] ?? String(value);
   if (key === "payment_method") return ({ CASH: "Cash", MOBILE_MONEY: "Mobile Money", BANK_TRANSFER: "Bank transfer", CARD: "Card", CHEQUE: "Cheque" } as Record<string, string>)[String(value).toUpperCase()] ?? String(value);

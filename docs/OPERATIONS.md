@@ -66,7 +66,7 @@ For the optional development database, apply a reviewed SQL file with:
 
 ```sh
 make db-import SQL_FILE=/absolute/path/to/cbhi-schema.sql
-# Apply required migrations in their documented order using the same target.
+make migrate-up
 make db-shell
 make db-status
 ```
@@ -315,7 +315,8 @@ Provision the existing CBHF database schema, required migrations, reference data
 and initial account. Back up the database and verify a restore before changes.
 Production Compose creates a PostgreSQL instance with a non-superuser
 application role. Follow [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) for first
-startup, schema import, backups, and database maintenance. Schema migrations are manual.
+startup, schema import, backups, and database maintenance. Apply schema migrations
+with `make prod-migrate` after a backup; they never run when the API starts.
 
 ```sh
 make prod-init
@@ -409,10 +410,12 @@ docker compose --env-file .env.production -f compose.production.yaml ps
 ## 10. Upgrade, rollback, and stop
 
 Before upgrading, back up and rehearse restoring the production database through
-the database provider or maintainer's tools. Review any required schema migrations
-and compatibility with the current and new application versions. Apply reviewed
-production migrations through your database change process; `make db-import`
-is exclusively for the optional development database.
+the database provider or maintainer's tools. Review any new migrations in
+`backend/migrations` and their compatibility with the current and new application
+versions. After setting the new `IMAGE_TAG`, run `make prod-migrate` (it uses the
+new image, which contains the migrations) and check the result with
+`make prod-migrate-version`. `make db-import` is exclusively for the optional
+development database.
 
 Set `IMAGE_TAG` in `.env.production` to the new published version, then run
 `make prod-deploy` and verify the public workflows. To roll back the application,
