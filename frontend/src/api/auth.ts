@@ -5,6 +5,8 @@ export type AuthUser = {
   user_uuid: string;
   username: string;
   roles: string[];
+  first_name?: string;
+  last_name?: string;
 };
 
 export type LoginResult = {

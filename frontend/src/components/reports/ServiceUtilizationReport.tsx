@@ -42,7 +42,7 @@ export function ServiceUtilizationReport({ units, start, end, scope, revision, r
 }) {
   const [rows, setRows] = useState<ServiceUtilizationRow[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(10);
   const [updated, setUpdated] = useState<Date | null>(null);
   const match = useMemo(() => hierarchyMatcher(units), [units]);
   useEffect(() => {
@@ -60,7 +60,7 @@ export function ServiceUtilizationReport({ units, start, end, scope, revision, r
     const escape = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-]/, "'$&").replaceAll('"', '""')}"`;
     const records = [ [...columns.map(([, label]) => label), "Region", "District"], ...filtered.map(row => [...columns.map(([key]) => displayValue(row, key)), geography(row, 2), geography(row, 3)]) ];
     const url = URL.createObjectURL(new Blob(["\uFEFF" + records.map(record => record.map(escape).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8;" }));
-    const link = document.createElement("a"); link.href = url; link.download = "cbhi-service-utilization.csv"; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement("a"); link.href = url; link.download = "cbhf-service-utilization.csv"; link.click(); URL.revokeObjectURL(url);
   };
   useImperativeHandle(reportRef, () => ({ exportCSV }));
   return <section className="membership-report" aria-label="Service utilization report">
@@ -76,7 +76,7 @@ export function ServiceUtilizationReport({ units, start, end, scope, revision, r
             </TableBody>
           </Table>
         </div>
-        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 25, 50, 100]} totalItems={filtered.length} itemsPerPageText="Rows per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
+        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 20, 30, 40, 50]} totalItems={filtered.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
       </TableContainer>
     </>}
   </section>;

@@ -3,6 +3,8 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { listActiveGroupTypes, registerGroup } from "../api/groups";
 import { listLocations } from "../api/locations";
 import type { GroupMemberInput, GroupRegistrationPayload, GroupType, Location } from "../types/api";
+import { apiErrorFields } from "../api/client";
+import { apiFieldErrors, checkContactFields, contactBlurHandler, type FieldErrors } from "../validation";
 
 const today = new Date().toISOString().slice(0, 10);
 const localNow = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
@@ -48,6 +50,8 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
   const [loadingLocations, setLoadingLocations] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const clearFieldError = (name: string) => setFieldErrors((current) => ({ ...current, [name]: "" }));
   const [success, setSuccess] = useState<{ name: string; number: string } | null>(null);
 
   useEffect(() => {
@@ -90,6 +94,9 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
     const data = new FormData(form);
+    const contact = checkContactFields(data, [{ name: "phone_number", kind: "phone" }, { name: "email", kind: "email" }]);
+    setFieldErrors(contact.errors);
+    if (Object.keys(contact.errors).length > 0) return;
 
     try {
       const payload: GroupRegistrationPayload = {
@@ -99,8 +106,8 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
         group_type: String(data.get("group_type")),
         registration_date: optional(data, "registration_date"),
         registration_number: optional(data, "registration_number"),
-        phone_number: optional(data, "phone_number"),
-        email: optional(data, "email"),
+        phone_number: contact.values.phone_number,
+        email: contact.values.email,
         status: String(data.get("status")),
         created_by: String(data.get("created_by")),
         is_current: data.get("is_current") === "on",
@@ -137,6 +144,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
       setMembers([]);
       setAddress(emptyAddress());
     } catch (cause) {
+      setFieldErrors((current) => ({ ...current, ...apiFieldErrors(apiErrorFields(cause)) }));
       setError(cause instanceof Error ? cause.message : "Group registration failed");
     } finally {
       setSubmitting(false);
@@ -147,7 +155,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand-mark">CB</div>
-        <div className="brand-copy"><strong>CBHI</strong><span>Operations portal</span></div>
+        <div className="brand-copy"><strong>CBHF</strong><span>Operations portal</span></div>
         <nav aria-label="Primary navigation">
           <a href="#" className="nav-item"><span>⌂</span>Overview</a>
           <a href="#" className="nav-item"><span>♙</span>Members</a>
@@ -184,8 +192,8 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
                 <Field label="Status" required><select name="status" defaultValue="active"><option value="active">Active</option><option value="inactive">Inactive</option><option value="pending">Pending</option></select></Field>
                 <Field label="Registration date"><input name="registration_date" type="date" defaultValue={today} /></Field>
                 <Field label="Registration number"><input name="registration_number" placeholder="Official registration reference" /></Field>
-                <Field label="Phone number"><input name="phone_number" type="tel" placeholder="+256 700 000 000" /></Field>
-                <Field label="Email address"><input name="email" type="email" placeholder="group@example.org" /></Field>
+                <Field label="Phone number" error={fieldErrors.phone_number}><input name="phone_number" type="tel" placeholder="07XX XXX XXX" aria-invalid={Boolean(fieldErrors.phone_number)} onChange={() => clearFieldError("phone_number")} onBlur={contactBlurHandler("phone_number", "phone", setFieldErrors)} /></Field>
+                <Field label="Email address" error={fieldErrors.email}><input name="email" type="email" maxLength={254} placeholder="group@example.org" aria-invalid={Boolean(fieldErrors.email)} onChange={() => clearFieldError("email")} onBlur={contactBlurHandler("email", "email", setFieldErrors)} /></Field>
                 <Field label="Created by" required><input name="created_by" defaultValue={createdBy} placeholder="Username or staff ID" readOnly={Boolean(createdBy)} required /></Field>
                 <label className="toggle-field"><input name="is_current" type="checkbox" defaultChecked /><span className="toggle" /><span><strong>Current group</strong><small>Available for active enrolment</small></span></label>
               </div>
@@ -213,7 +221,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
               </div>
             </FormSection>
 
-            <FormSection number="03" title="Initial members" description="Optional — attach members who are already registered in CBHI.">
+            <FormSection number="03" title="Initial members" description="Optional — attach members who are already registered in CBHF.">
               {members.length === 0 ? <div className="empty-members"><div className="people-icon">♙</div><div><strong>No members added yet</strong><p>You can register the group now and add members later.</p></div><button type="button" className="secondary-button" onClick={() => setMembers([emptyMember()])}>+ Add member</button></div> : (
                 <div className="member-list">{members.map((member, index) => <div className="member-row" key={index}>
                   <span className="member-index">{String(index + 1).padStart(2, "0")}</span>
@@ -238,8 +246,8 @@ function FormSection({ number, title, description, children }: { number: string;
   return <section className="form-section"><header><span>{number}</span><div><h2>{title}</h2><p>{description}</p></div></header><div className="section-body">{children}</div></section>;
 }
 
-function Field({ label, required, wide, children }: { label: string; required?: boolean; wide?: boolean; children: React.ReactNode }) {
-  return <label className={`field${wide ? " wide" : ""}`}><span>{label}{required && <em>*</em>}</span>{children}</label>;
+function Field({ label, required, wide, error, children }: { label: string; required?: boolean; wide?: boolean; error?: string; children: React.ReactNode }) {
+  return <label className={`field${wide ? " wide" : ""}${error ? " has-error" : ""}`}><span>{label}{required && <em>*</em>}</span>{children}{error && <small className="field-error" role="alert">{error}</small>}</label>;
 }
 
 function LocationField({ label, level, value, options, loading, required, onChange }: {

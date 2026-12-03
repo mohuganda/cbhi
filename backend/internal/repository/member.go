@@ -93,7 +93,12 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`
 		SELECT `+memberColumns+`,
 			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE AND g.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
-            affiliation.scheme_name, affiliation.organisation_name
+            affiliation.scheme_name, affiliation.organisation_name,
+			EXISTS (SELECT 1 FROM policy_member pm
+				JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
+				JOIN scheme s ON s.id=p.scheme_id AND s.is_current=TRUE
+				WHERE pm.member_id=member.id AND pm.is_current=TRUE
+					AND pm.is_principal=TRUE AND LOWER(pm.status)='active') AS is_principal
         FROM member
         `+memberAffiliation+`
 		WHERE member.is_current = TRUE
@@ -134,6 +139,15 @@ func (r *MemberRepository) FindByID(ctx context.Context, id int64) (*model.Membe
 }
 
 func (r *MemberRepository) Update(ctx context.Context, member *model.Member) (*model.Member, error) {
+	if member.NationalIDNumber != nil && *member.NationalIDNumber != "" {
+		var duplicate bool
+		if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM member WHERE UPPER(national_id_number) = UPPER($1) AND id <> $2)`, *member.NationalIDNumber, member.ID).Scan(&duplicate); err != nil {
+			return nil, fmt.Errorf("check member National ID: %w", err)
+		}
+		if duplicate {
+			return nil, ErrDuplicateNationalID
+		}
+	}
 	updated, err := scanMember(r.db.QueryRow(ctx, `UPDATE member SET
 		number = NULLIF($2, ''), national_id_number = $3, first_name = $4, last_name = $5,
 		gender = $6, date_of_birth = $7, deceased = $8, date_of_death = $9,
@@ -151,6 +165,9 @@ func (r *MemberRepository) Update(ctx context.Context, member *model.Member) (*m
 		member.Nationality))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMemberNotFound
+	}
+	if isUniqueViolation(err, "national") {
+		return nil, ErrDuplicateNationalID
 	}
 	if err != nil {
 		return nil, fmt.Errorf("update member: %w", err)
@@ -228,8 +245,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		m.PhotoURL, m.BiometricID, m.Status, m.IsCurrent, m.LocationID,
 		m.CreatedBy, m.UpdatedBy, m.Nationality,
 	))
-	var pgError *pgconn.PgError
-	if errors.As(err, &pgError) && pgError.Code == "23505" && strings.Contains(strings.ToLower(pgError.ConstraintName), "national") {
+	if isUniqueViolation(err, "national") {
 		return nil, ErrDuplicateNationalID
 	}
 	if err != nil {
@@ -381,9 +397,17 @@ func scanMemberWithRegistration(row rowScanner) (*model.Member, error) {
 		&member.LevelOfEducation, &member.PhotoURL, &member.BiometricID,
 		&member.Status, &member.IsCurrent, &member.LocationID, &member.CreatedAt,
 		&member.CreatedBy, &member.UpdatedBy, &member.UpdatedAt, &member.Nationality, &member.GroupName,
-		&member.SchemeName, &member.OrganisationName,
+		&member.SchemeName, &member.OrganisationName, &member.IsPrincipal,
 	); err != nil {
 		return nil, err
 	}
 	return &member, nil
+}
+
+// isUniqueViolation reports whether err is a unique-constraint violation on a
+// constraint whose name contains the given fragment.
+func isUniqueViolation(err error, constraintFragment string) bool {
+	var pgError *pgconn.PgError
+	return errors.As(err, &pgError) && pgError.Code == "23505" &&
+		strings.Contains(strings.ToLower(pgError.ConstraintName), constraintFragment)
 }

@@ -2,7 +2,7 @@ import { deleteRecord } from "./delete";
 import { getJSON } from "./client";
 import { listLocationPage } from "./locations";
 
-export type MemberRecord = { id: number; number: string; national_id_number?: string; first_name: string; last_name: string; gender?: string; nationality?: string; relationship_to_principal?: string; date_of_birth: string; deceased?: boolean; date_of_death?: string; primary_phone_number?: string; alternate_phone_number?: string; email?: string; occupation?: string; level_of_education?: string; photo_url?: string; biometric_id?: string; status: string; is_current?: boolean; group_name?: string; scheme_name?: string; organisation_name?: string };
+export type MemberRecord = { id: number; number: string; national_id_number?: string; first_name: string; last_name: string; gender?: string; nationality?: string; relationship_to_principal?: string; is_principal?: boolean; date_of_birth: string; deceased?: boolean; date_of_death?: string; primary_phone_number?: string; alternate_phone_number?: string; email?: string; occupation?: string; level_of_education?: string; photo_url?: string; biometric_id?: string; status: string; is_current?: boolean; group_name?: string; scheme_name?: string; organisation_name?: string };
 export type GroupRecord = {
   total_members?: number | null;
   male_members?: number | null;

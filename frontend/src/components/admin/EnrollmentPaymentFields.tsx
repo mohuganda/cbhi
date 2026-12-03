@@ -1,3 +1,5 @@
+import { FormattedNumberInput } from "../layout/FormattedNumberInput";
+import { formatAmount } from "../../utils/numberFormat";
 import "./EnrollmentPaymentFields.css";
 import { useEffect, useState } from "react";
 import { InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
@@ -50,8 +52,8 @@ export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: st
   return <div style={{ gridColumn: "1 / -1" }}>
     {error && <InlineNotification kind="error" title="Could not load premium" subtitle={error} hideCloseButton />}
     <div className="member-section-grid enrollment-payment-grid">
-      <TextInput size="sm" id="payment-dependants" name="payment_dependants" labelText="Number of dependants to cover" type="number" min="0" max={2147483647} step="1" invalid={Boolean(dependantError)} invalidText={dependantError} value={dependants} onChange={(event) => setDependants(event.target.value)} helperText="Enter 0 for individual coverage." required />
-      <TextInput size="sm" id="payment-total-premium" name="payment_total" labelText="Total payable (UGX)" type="number" min="0" max="999999999999.99" step="0.01" value={total} onChange={(event) => setTotal(event.target.value)} helperText="Enter the agreed total premium payable." required />
+      <FormattedNumberInput size="sm" id="payment-dependants" name="payment_dependants" labelText="Number of dependants to cover" decimals={0} maxDigits={10} maxValue={2147483647} invalid={Boolean(dependantError)} invalidText={dependantError} value={dependants} onValueChange={setDependants} helperText="Enter 0 for individual coverage." required />
+      <FormattedNumberInput size="sm" id="payment-total-premium" name="payment_total" labelText="Total payable (UGX)" maxDigits={12} value={total} onValueChange={setTotal} helperText="Enter the agreed total premium payable." required />
       <Select size="sm" id="payment-status" name="payment_status" labelText="Payment status" value={status} onChange={(event) => setStatus(event.target.value)} required>
         <SelectItem value="" text="Select payment status" />
         <SelectItem value="PAID" text="Full payment" />
@@ -66,7 +68,7 @@ export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: st
         <TextInput size="sm" id="payment-receipt" name="payment_receipt" labelText="Receipt number" maxLength={255} required />
         <TextInput size="sm" id="payment-reference" name="payment_reference" labelText="Payment reference (optional)" maxLength={255} />
         <TextInput size="sm" id="payment-date" name="payment_date" labelText="Payment date" type="datetime-local" defaultValue={localNow()} required />
-        <TextInput size="sm" id="payment-amount" name="payment_amount" labelText="Payment amount (UGX)" type="number" min="0" max={total === "" ? undefined : Number(total)} step="0.01" value={status === "PAID" ? total : amount} readOnly={status === "PAID"} onChange={(event) => setAmount(event.target.value)} helperText={premium === undefined ? "Select a package to load its premium." : `Base premium: UGX ${premium.toLocaleString()}.`} required />
+        <FormattedNumberInput size="sm" id="payment-amount" name="payment_amount" labelText="Payment amount (UGX)" maxDigits={12} maxValue={total === "" ? undefined : Number(total)} value={status === "PAID" ? total : amount} readOnly={status === "PAID"} onValueChange={setAmount} helperText={premium === undefined ? "Select a package to load its premium." : `Base premium: UGX ${formatAmount(premium)}.`} required />
         <TextInput size="sm" id="payment-payer" name="payment_payer" labelText="Paid by" defaultValue={payer} maxLength={255} required />
       </>}
     </div>

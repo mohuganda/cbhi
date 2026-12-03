@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// User represents an account that can access the CBHI system.
+// User represents an account that can access the CBHF system.
 type User struct {
 	OrganisationUnitName string      `json:"organisation_unit_name,omitempty"`
 	OrganisationUnitID   int64       `json:"organisation_unit_id,omitempty"`

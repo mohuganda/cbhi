@@ -1,16 +1,17 @@
 import { AccountPasswordModal } from "../components/admin/AccountPasswordModal";
+import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
-import { PageHeading } from "../components/layout/ListPage";
+import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
 import { AppLayout } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, InlineNotification, Search, Select, SelectItem } from "@carbon/react";
+import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
-  Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
-  Locked, OverflowMenuVertical, Password, Security,
+  Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
+  Locked, Logout, Menu, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
@@ -52,7 +53,7 @@ const membershipNavigation: NavigationItem[] = [
   { label: "Dashboard", icon: Dashboard },
   { label: "Members", icon: UserMultiple },
   { label: "Groups", icon: Group },
-  { label: "Administrative costs", icon: Folder },
+  { label: "Scheme Monthly Report", section: "Administrative costs", icon: Folder },
     //{ label: "Facilities", section: "Organisations", icon: Hospital },
   { label: "Schemes", icon: Plan },
   { label: "Services", icon: Hospital },
@@ -92,7 +93,6 @@ const sectionDescriptions: Record<string, string> = {
 type AdminUsersPageProps = { currentUser: AuthUser | null; initialSection?: string; initialMemberNumber?: string };
 
 export function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemberNumber }: AdminUsersPageProps) {
-  const [dashboardToolbarTarget, setDashboardToolbarTarget] = useState<HTMLDivElement | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [usersError, setUsersError] = useState("");
@@ -107,10 +107,10 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [requestedSection, setActiveSection] = useState(initialSection);
   const [memberNumber, setMemberNumber] = useState(initialMemberNumber ?? "");
   const [resettingPassword, setResettingPassword] = useState(false);
-  const [adminRailOpen, setAdminRailOpen] = useState(false);
-  const [selectedSystemID, setSelectedSystemID] = useState(systems[0].id);
-  const [systemMenuOpen, setSystemMenuOpen] = useState(true);
-  const selectedSystem = systems.find((system) => system.id === selectedSystemID) ?? systems[0];
+  const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem("cbhi.sidebar") !== "closed"; } catch { return true; } });
+  const toggleSidebar = () => setSidebarOpen((open) => { try { localStorage.setItem("cbhi.sidebar", open ? "closed" : "open"); } catch { /* storage unavailable */ } return !open; });
+  const selectedSystem = systems[0];
+  const sidebarToggle = <button type="button" className="admin-sidebar-toggle" aria-label={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} title={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} aria-expanded={sidebarOpen} onClick={toggleSidebar}><Menu size={20} /></button>;
   const roles = currentUser?.roles?.length ? currentUser.roles : [];
   const canAdminister = isSchemeAdministrator(roles);
   const activeSection = canAccessSection(requestedSection, roles) ? requestedSection : "Dashboard";
@@ -120,6 +120,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const canDisableUsers = canAdminister;
   const canManageRoles = canAdminister;
   const accountName = currentUser?.username ?? "Authenticated user";
+  const accountFullName = [currentUser?.first_name, currentUser?.last_name].filter((part) => part?.trim()).join(" ") || accountName;
   const accountInitials = accountName.split(/[._\s-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SA";
   const primaryRole = roles[0] ?? "No role assigned";
 
@@ -169,7 +170,8 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 
   const selectedUsers = users.filter((user) => selected.includes(user.id));
   const selectedUser = selectedUsers.length === 1 ? selectedUsers[0] : null;
-  const allVisibleSelected = visibleUsers.length > 0 && visibleUsers.every((user) => selected.includes(user.id));
+  const { pageItems: pageUsers, pager: usersPager } = usePagination(visibleUsers, `${sectionQuery}|${statusFilter}`);
+  const allVisibleSelected = pageUsers.length > 0 && pageUsers.every((user) => selected.includes(user.id));
 
   async function deleteSelectedUsers() {
     if (deletingUsers || !selectedUsers.length || !window.confirm(`Delete ${selectedUsers.length} selected user(s)? Records will be retained in the database.`)) return;
@@ -188,7 +190,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   }
 
   function toggleAll(checked: boolean) {
-    const ids = visibleUsers.map((user) => user.id);
+    const ids = pageUsers.map((user) => user.id);
     setSelected((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
   }
 
@@ -217,53 +219,42 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md"><UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); loadUsers(); }} /></RegistrationModal>
       <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
 </> : null}</>}
-      switcher={      <aside className="system-switcher" aria-label="Systems">
-        <button className="system-menu-toggle" aria-label={systemMenuOpen ? "Hide system menu" : "Show system menu"} title={systemMenuOpen ? "Hide system menu" : "Show system menu"} aria-expanded={systemMenuOpen} onClick={() => setSystemMenuOpen((open) => !open)}>{systemMenuOpen ? "«" : "»"}</button>
-        <nav>{systems.map((system) => <button key={system.id} className={selectedSystemID === system.id ? "active" : ""} aria-label={`Open ${system.name}`} title={system.description} onClick={() => { setSelectedSystemID(system.id); openSection("Members"); }}>{system.shortCode}</button>)}</nav>
-        <button className="system-add" aria-label="Add another system" title="Add another system" onClick={() => action("Additional systems can be configured here.")}><Add size={18} /></button>
-      </aside>
-}
-      sidebar={      <aside className={`admin-sidebar${systemMenuOpen ? "" : " collapsed"}`}>
-        <div className="admin-brand"><div><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
+      sidebar={      <aside className={`admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
+        <div className="admin-brand">{!sidebarOpen && sidebarToggle}<img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
-          {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
+          {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>
+        {administrationNavigation.slice(0, 2).some(({ label }) => canAccessSection(label, roles)) && <nav className="admin-nav admin-nav-administration" aria-label="Administration"><small className="rail-heading">Administration</small>
+          {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users") openSection("Users"); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
+        </nav>}
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
       </aside>
 
 }
-      topbar={        <header className={`admin-topbar${activeSection === "Dashboard" && !memberNumber ? " dashboard-topbar" : ""}`}>
-          {activeSection === "Dashboard" && !memberNumber && <div className="dashboard-topbar-slot" ref={setDashboardToolbarTarget} />}
-          {activeSection !== "Dashboard" && (<Search id="section-search
-          " labelText={`Search ${activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection}`} placeholder={`Search ${(activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection).toLowerCase()}`} value={sectionQuery} onChange={(event) => setSectionQuery(event.target.value)} size="md" />)}
-        </header>}
-      administration={      <aside className={`admin-utility-rail${adminRailOpen ? " expanded" : ""}`}>
-        <button className="utility-rail-toggle" aria-label={adminRailOpen ? "Collapse administration rail" : "Expand administration rail"} aria-expanded={adminRailOpen} onClick={() => setAdminRailOpen((open) => !open)}>{adminRailOpen ? "»" : "«"}</button>
-        <nav aria-label="System administration">
-          <button className="utility-rail-account" aria-label={`${accountName}, ${primaryRole}. Account options`} title={`${accountName} · ${primaryRole}`} popoverTarget="account-options">
-            <div className="admin-avatar" aria-hidden="true">{accountInitials}</div>
-            <div className="utility-rail-account-details" hidden={!adminRailOpen}><strong>{accountName}</strong><small>{primaryRole}</small></div>
-          </button>
-          <div id="account-options" popover="auto" className="account-popover" aria-label="Your account">
-            <div className="account-popover-profile"><div className="admin-avatar" aria-hidden="true">{accountInitials}</div><strong>{accountName}</strong><small>{primaryRole}</small></div>
-            <button onClick={() => { document.getElementById("account-options")?.hidePopover(); setResettingPassword(true); }}>Reset password</button>
-            <button onClick={() => { localStorage.removeItem("cbhi_access_token"); localStorage.removeItem("cbhi_user"); sessionStorage.removeItem("cbhi_access_token"); sessionStorage.removeItem("cbhi_user"); window.location.assign("/"); }}>Sign out</button>
+      topbar={        <header className="admin-topbar">
+          <div className="admin-topbar-spacer">{sidebarOpen && sidebarToggle}{!sidebarOpen && <div className="admin-topbar-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>}</div>
+          <div className="admin-account">
+            <button className="admin-account-button" aria-label={`${accountName}, ${primaryRole}. Account options`} aria-haspopup="menu" popoverTarget="account-options">
+              <span className="admin-avatar" aria-hidden="true">{accountInitials}</span>
+              <span className="admin-account-details"><strong>{accountName}</strong><small>{primaryRole}</small></span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+            <div id="account-options" popover="auto" className="account-popover" role="menu" aria-label="Your account">
+              <div className="account-popover-profile"><div className="admin-avatar" aria-hidden="true">{accountInitials}</div><div><strong>{accountFullName}</strong><small>{primaryRole}</small></div></div>
+              <button role="menuitem" onClick={() => { document.getElementById("account-options")?.hidePopover(); setResettingPassword(true); }}><Password size={16} />Reset password</button>
+              <button role="menuitem" className="account-signout" onClick={() => { localStorage.removeItem("cbhi_access_token"); localStorage.removeItem("cbhi_user"); sessionStorage.removeItem("cbhi_access_token"); sessionStorage.removeItem("cbhi_user"); window.location.assign("/"); }}><Logout size={16} />Log out</button>
+            </div>
           </div>
-          <hr />
-          <small>Admin</small>
-          {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <button key={item.label} className={targetSection === activeSection ? "active" : ""} title={!adminRailOpen ? item.label : undefined} onClick={() => { if (targetSection === "Users") { setActiveSection("Users"); setSectionQuery(""); } else action(`${item.label} is coming next.`); }}><Icon size={18} /><span>{item.label}</span></button>; })}
-          <hr />
-        </nav>
-      </aside>
-}
+        </header>}
     >
 
-        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} toolbarTarget={dashboardToolbarTarget} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} /></section><aside className="context-panel"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} /> : <div className="admin-content">
+        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : <div className="admin-content">
           <section className="users-pane">
             {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHF administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
             <PageHeading>
               <div><h1>Users</h1><p>{sectionDescriptions.Users}</p></div>
               <div className="users-heading-actions">
+                <TableSearch id="users-search" label="Search users" value={sectionQuery} onChange={setSectionQuery} />
                 <div className="filter-control"><Filter size={16} /><Select id="status-filter" labelText="Status filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="inactive" text="Inactive" /></Select></div>
                 {canCreateUsers && <Button className="diagram-primary-action" kind="primary" renderIcon={Add} size="md" onClick={() => setCreatingUser(true)}>Add user</Button>}
               </div>
@@ -272,36 +263,35 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
             {notice && <InlineNotification className="admin-notice" kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
             {usersError && <InlineNotification className="admin-notice" kind="error" lowContrast title="Could not load users" subtitle={usersError} onClose={() => setUsersError("")} />}
 
-            <div className="selection-toolbar user-actions-bar">
-              <Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} />{selected.length > 0 && <><strong>{selected.length} user{selected.length > 1 ? "s" : ""} selected</strong>
+            {selected.length > 0 && <div className="selection-toolbar user-actions-bar">
+              <strong>{selected.length} user{selected.length > 1 ? "s" : ""} selected</strong>
               {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setEditingUser(true)}>Edit</Button>}
               {canDisableUsers && <Button kind="ghost" size="sm" renderIcon={selectedUsers.every((user) => user.status === "Inactive") ? Security : Locked} onClick={() => setSelectedStatus(selectedUsers.every((user) => user.status === "Inactive") ? "Active" : "Inactive")}>{selectedUsers.every((user) => user.status === "Inactive") ? "Activate" : "Disable"}</Button>}
               {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Password} onClick={() => action(`Password reset instructions sent to ${selectedUser?.email}.`)}>Reset password</Button>}
               {selected.length === 1 && canManageRoles && <Button kind="ghost" size="sm" renderIcon={UserRole} onClick={() => setDetailTab("Roles")}>Manage roles</Button>}
               <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deletingUsers} onClick={() => void deleteSelectedUsers()}>{deletingUsers ? "Deleting…" : "Delete"}</Button>
               <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
-              </>}
-            </div>
+
+            </div>}
 
             <div className="users-table-wrap">
               <table className="users-table">
-                <thead><tr><th aria-label="Row selection" /><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead>
-                <tbody>{visibleUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
+                <thead><tr><th><Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
+                <tbody>{pageUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
                   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`user-${user.id}`} labelText={`Select ${user.name}`} hideLabel checked={selected.includes(user.id)} onChange={(_, data) => toggleUser(user.id, data.checked)} /></td>
-                  <td>{user.name}</td><td>{user.username}</td><td>{user.email}</td><td>{user.role}</td>
+                  <td title={user.name}>{user.name}</td><td title={user.username}>{user.username}</td><td title={user.email}>{user.email}</td><td title={user.role}>{user.role}</td>
                   <td><span className={`status ${user.status.toLowerCase()}`}>{user.status}</span></td><td>{user.lastLogin}</td>
-                  <td><button className="row-menu" aria-label={`Actions for ${user.name}`} onClick={(event) => { event.stopPropagation(); setSelected([user.id]); }}><OverflowMenuVertical size={18} /></button></td>
                 </tr>)}</tbody>
               </table>
               {loadingUsers && <div className="empty-table">Loading users from the database…</div>}
               {!loadingUsers && visibleUsers.length === 0 && <div className="empty-table">No users match your search and filters.</div>}
             </div>
 
-            <footer className="table-footer"><span>Showing 1 to {visibleUsers.length} of 1,248 users</span><div><span>25 per page</span><button disabled><ArrowLeft size={15} /></button><b>1</b><button>2</button><button>3</button><span>…</span><button>50</button><button><ArrowRight size={15} /></button></div></footer>
+            <div className="table-pager">{usersPager}</div>
             </>}
           </section>
 
-          <aside className="context-panel">
+          <aside className={`context-panel${selectedUser ? " open" : ""}`} aria-hidden={!selectedUser}>
             {selectedUser ? <>
               <header><h2>{selectedUser.name}</h2><button aria-label="Close details" onClick={() => setSelected([])}>×</button></header>
               <div className="user-summary"><span>{selectedUser.initials}</span><div><strong>{selectedUser.name}</strong><small className={`status ${selectedUser.status.toLowerCase()}`}>{selectedUser.status}</small><small>{selectedUser.role}</small></div></div>

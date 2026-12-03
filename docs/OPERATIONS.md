@@ -41,7 +41,7 @@ make init
 
 Edit `.env`. `make init` keeps an existing file and creates a new one with private
 permissions. The development file contains `POSTGRES_USER`, `POSTGRES_PASSWORD`,
-`POSTGRES_DB`, `JWT_SECRET`, `ACCESS_TOKEN_TTL`, `BACKEND_PORT`, and `FRONTEND_PORT`.
+`POSTGRES_DB`, `JWT_SECRET`, `ACCESS_TOKEN_TTL`, `NATIONALITIES`, `BACKEND_PORT`, and `FRONTEND_PORT`.
 Keep real credentials in ignored env files, never in example files or commits.
 
 Choose one database setup:
@@ -57,7 +57,7 @@ in the `development_postgres_data` named volume. Its development credentials are
 initialized on the first startup; changing `.env` later does not change database
 roles or passwords inside an existing volume.
 
-**The initial CBHI schema and historical migration SQL are absent from this
+**The initial CBHF schema and historical migration SQL are absent from this
 repository. Obtain the reviewed schema, migrations, required reference data,
 and initial administrator setup from the database maintainer. An empty PostgreSQL
 database passes the connection health check but cannot serve application data.**
@@ -66,7 +66,7 @@ For the optional development database, apply a reviewed SQL file with:
 
 ```sh
 make db-import SQL_FILE=/absolute/path/to/cbhi-schema.sql
-# Apply required migrations in their documented order using the same target.
+make migrate-up
 make db-shell
 make db-status
 ```
@@ -166,7 +166,7 @@ The smoke test creates an isolated temporary PostgreSQL instance, runs the API a
 frontend as non-root users with read-only filesystems, checks database connectivity,
 checks frontend routes, and verifies that an authenticated API endpoint returns
 401 through Nginx. It cleans up its own test containers and network. It does not
-connect to the application's configured database or test the missing CBHI schema.
+connect to the application's configured database or test the missing CBHF schema.
 Tests guarded by `CBHI_INTEGRATION_TESTS` or
 `CBHI_SOFT_DELETE_TEST_DATABASE_URL` need the relevant isolated database fixtures;
 the default unit and smoke tests do not establish production-schema compatibility.
@@ -311,11 +311,12 @@ and rollback to keep its deployment history consistent.
 
 Install Docker with Compose on the production host. If using this checkout's Make
 targets, also install Make; production targets do not require Go or Node.
-Provision the existing CBHI database schema, required migrations, reference data,
+Provision the existing CBHF database schema, required migrations, reference data,
 and initial account. Back up the database and verify a restore before changes.
 Production Compose creates a PostgreSQL instance with a non-superuser
 application role. Follow [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) for first
-startup, schema import, backups, and database maintenance. Schema migrations are manual.
+startup, schema import, backups, and database maintenance. Apply schema migrations
+with `make prod-migrate` after a backup; they never run when the API starts.
 
 ```sh
 make prod-init
@@ -332,7 +333,8 @@ Edit `.env.production` with:
 | `POSTGRES_PASSWORD` | PostgreSQL administrator password; generate a random hex value. |
 | `CBHI_DATABASE_PASSWORD` | Different random hex password for the non-superuser API role `cbhi`. |
 | `JWT_SECRET` | A unique random secret of at least 32 characters. Generate with `openssl rand -hex 32`. |
-| `ACCESS_TOKEN_TTL` | Positive duration; default is `15m`. |
+| `ACCESS_TOKEN_TTL` | Positive duration; default is `15m`. This is the idle timeout: the frontend renews the token through `POST /api/v1/auth/refresh` while the user is active, so users are signed out only after this long without activity. |
+| `NATIONALITIES` | Optional comma-separated member Nationality options; default is the East African Community states (`UGANDA,KENYA,TANZANIA,RWANDA,BURUNDI,SOUTH SUDAN,DEMOCRATIC REPUBLIC OF THE CONGO,SOMALIA`). Names are upper-cased; the API refuses to start if the list is empty, has blank or duplicate entries, uses characters other than letters, spaces, `.`, `'` or `-`, or omits `UGANDA`. Restart the backend after changing it. |
 | `FRONTEND_PORT` | HTTP port published on all IPv4 interfaces; default is `3000`. |
 
 Replace every `REPLACE_...` placeholder, protect the file (`chmod 600
@@ -408,10 +410,12 @@ docker compose --env-file .env.production -f compose.production.yaml ps
 ## 10. Upgrade, rollback, and stop
 
 Before upgrading, back up and rehearse restoring the production database through
-the database provider or maintainer's tools. Review any required schema migrations
-and compatibility with the current and new application versions. Apply reviewed
-production migrations through your database change process; `make db-import`
-is exclusively for the optional development database.
+the database provider or maintainer's tools. Review any new migrations in
+`backend/migrations` and their compatibility with the current and new application
+versions. After setting the new `IMAGE_TAG`, run `make prod-migrate` (it uses the
+new image, which contains the migrations) and check the result with
+`make prod-migrate-version`. `make db-import` is exclusively for the optional
+development database.
 
 Set `IMAGE_TAG` in `.env.production` to the new published version, then run
 `make prod-deploy` and verify the public workflows. To roll back the application,

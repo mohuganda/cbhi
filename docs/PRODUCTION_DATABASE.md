@@ -50,7 +50,7 @@ docker compose --env-file /opt/cbhi/.env.production \
   -f /opt/cbhi/bootstrap/compose.production.yaml up -d --wait database
 ```
 
-Only PostgreSQL starts. **The initial CBHI schema, historical migrations,
+Only PostgreSQL starts. **The initial CBHF schema, historical migrations,
 reference data, and initial admin account are still missing from this repository.**
 Obtain the reviewed SQL or dump from the database maintainer before starting the app.
 

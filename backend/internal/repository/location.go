@@ -295,3 +295,4 @@ func normalizeSearchFilter(value *string) *string {
 	}
 	return &normalized
 }
+
