@@ -73,9 +73,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleMember("GET /api/v1/members/{id}/registration-details", false, h.GetMemberRegistrationDetails)
 	handleMember("GET /api/v1/members/{id}/dependants", false, h.ListMemberDependants)
 	handleMember("PUT /api/v1/members/{id}", false, h.UpdateMember)
-	// Group types and organisations are national reference data: every user
-	// can read them for forms, only scheme administrators can add to them
-	// (deleting them already required the role).
+	// National reference data: everyone reads it, only scheme administrators add to it.
 	handleSchemeAdmin("POST /api/v1/group-types", h.CreateGroupType)
 	handleProtected("GET /api/v1/group-types", h.ListGroupTypes)
 	handleProtected("POST /api/v1/groups", h.RegisterGroup)
