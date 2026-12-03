@@ -11,9 +11,7 @@ type EncounterAccessChecker interface {
 	CanAccessEncounter(context.Context, int64, int64) (bool, error)
 }
 
-// RequireEncounterAccess protects /encounters/{id}/... routes before any
-// lookup or mutation. An encounter outside the caller's scope is reported as
-// not found, so other organisations' encounters are not revealed.
+// RequireEncounterAccess returns 404 for an encounter outside the caller's scope.
 func RequireEncounterAccess(checker EncounterAccessChecker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

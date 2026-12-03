@@ -99,9 +99,7 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 			if !reflect.DeepEqual(ids, tc.want) {
 				t.Fatalf("got %v want %v", ids, tc.want)
 			}
-			// Encounters follow their member: 31 is member 1's, 32 member 2's,
-			// 33 member 3's (inactive unit), 34 is deleted and 35 belongs to
-			// member 7's inactive enrolment.
+			// Encounter 31 is member 1's, 32 member 2's, 33 member 3's, 34 deleted, 35 inactive.
 			for encounter, member := range map[int64]int64{31: 1, 32: 2, 33: 3, 34: 0, 35: 7} {
 				want := false
 				for _, visibleID := range tc.want {
