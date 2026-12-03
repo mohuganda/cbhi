@@ -55,8 +55,7 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
 	if overpayment {
 		return ErrEnrollmentOverpayment
 	}
-	// The premium row that prices this enrolment also caps how many dependants
-	// it may cover; 0 means the package covers the principal only.
+	// The premium row also caps covered dependants (0 = principal only).
 	if p.DependantsCovered > maxDependants {
 		return ErrTooManyCoveredDependants
 	}

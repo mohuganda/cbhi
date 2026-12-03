@@ -125,8 +125,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	if count != 2 {
 		t.Fatal("failed payments left invoices behind")
 	}
-	// Entered totals are saved independently of package price (see Task 57);
-	// covered dependants may go up to the package maximum (5 here).
+	// Covered dependants may go up to the package maximum (5 here).
 	for _, tc := range []struct {
 		member     int64
 		dependants int
@@ -148,8 +147,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 			t.Fatalf("incorrect count billing: count=%d response=%d total=%s", stored, result.DependantsCovered, total)
 		}
 	}
-	// Covering more dependants than the package allows is rejected, and the
-	// failed enrolment leaves nothing behind.
+	// Over the maximum is rejected and leaves nothing behind.
 	over := payment("too-many-dependants", "100000")
 	over.DependantsCovered = 6
 	if _, err := enroll(8, over); !errors.Is(err, repository.ErrTooManyCoveredDependants) {
