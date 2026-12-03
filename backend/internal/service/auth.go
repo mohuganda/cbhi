@@ -16,7 +16,7 @@ var ErrAuthenticationFailed = errors.New("invalid username/email or password")
 type AuthRepository interface {
 	ListActivePrivilegeCodes(context.Context, int64) ([]string, error)
 	FindUserByIdentifier(context.Context, string) (*model.User, error)
-	ListActiveRoleNames(context.Context, int64) ([]string, error)
+	ListActiveRoleCodes(context.Context, int64) ([]string, error)
 }
 
 type AuthService struct {
@@ -44,7 +44,7 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 		bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
 		return nil, ErrAuthenticationFailed
 	}
-	roles, err := s.users.ListActiveRoleNames(ctx, user.ID)
+	roles, err := s.users.ListActiveRoleCodes(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("load user roles: %w", err)
 	}
@@ -82,7 +82,7 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 	if user.ID != principal.UserID || !user.IsActive || !strings.EqualFold(user.Status, "active") {
 		return nil, ErrAuthenticationFailed
 	}
-	roles, err := s.users.ListActiveRoleNames(ctx, user.ID)
+	roles, err := s.users.ListActiveRoleCodes(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("load user roles: %w", err)
 	}

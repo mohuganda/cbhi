@@ -31,7 +31,7 @@ func (s *authRepositoryStub) ListActivePrivilegeCodes(_ context.Context, userID 
 func (s *authRepositoryStub) FindUserByIdentifier(context.Context, string) (*model.User, error) {
 	return s.user, nil
 }
-func (s *authRepositoryStub) ListActiveRoleNames(context.Context, int64) ([]string, error) {
+func (s *authRepositoryStub) ListActiveRoleCodes(context.Context, int64) ([]string, error) {
 	return s.roles, nil
 }
 

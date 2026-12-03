@@ -69,15 +69,17 @@ func (r *AuthRepository) ListActivePrivilegeCodes(ctx context.Context, userID in
 	return codes, nil
 }
 
-func (r *AuthRepository) ListActiveRoleNames(ctx context.Context, userID int64) ([]string, error) {
+// ListActiveRoleCodes returns the stable codes of the user's current roles.
+// These are carried in access tokens and used for authorization checks.
+func (r *AuthRepository) ListActiveRoleCodes(ctx context.Context, userID int64) ([]string, error) {
 	const query = `
-		SELECT DISTINCT role.role_name
+		SELECT DISTINCT role.role_code
 		FROM user_role
 		JOIN role ON role.id = user_role.role_id
 		WHERE role.is_current=TRUE AND user_role.user_id = $1
 			AND user_role.effective_start_date <= CURRENT_TIMESTAMP
 			AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP)
-		ORDER BY role.role_name`
+		ORDER BY role.role_code`
 	rows, err := r.db.Query(ctx, query, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list active user roles: %w", err)
