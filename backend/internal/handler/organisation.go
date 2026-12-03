@@ -53,9 +53,12 @@ func (h *Handler) CreateOrganisation(w http.ResponseWriter, r *http.Request) {
 	}
 	request.Code = strings.TrimSpace(request.Code)
 	request.Name = strings.TrimSpace(request.Name)
-	request.CreatedBy = strings.TrimSpace(request.CreatedBy)
-	if request.Code == "" || request.Name == "" || request.TypeID <= 0 || request.CreatedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "code, name, type_id and created_by are required"})
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
+		return
+	}
+	if request.Code == "" || request.Name == "" || request.TypeID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "code, name and type_id are required"})
 		return
 	}
 	var registrationDate *time.Time
