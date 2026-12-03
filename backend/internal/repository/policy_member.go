@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,6 +15,7 @@ var ErrPolicyMemberAlreadyExists = errors.New("member is already enrolled in thi
 var ErrInvalidPrincipalPolicyMember = errors.New("selected principal is not a principal member of this policy")
 var ErrPolicyMemberNotFound = errors.New("policy member enrollment not found")
 var ErrPrincipalHasDependants = errors.New("principal has linked dependants and cannot be demoted or moved to another policy")
+var ErrExpiryBeforeEnrolmentStart = errors.New("expiry_date cannot precede the enrolment start date")
 
 type PolicyMemberRepository struct{ db DBTX }
 
@@ -168,14 +170,20 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	var currentPolicyID int64
 	var hasDependants, counted bool
 	var currentPrincipalID *int64
+	var startDate time.Time
 	if err := tx.QueryRow(ctx, `SELECT policy_id, EXISTS (
 		SELECT 1 FROM policy_member dependant
 		WHERE dependant.is_current=TRUE AND dependant.principal_policy_member_id = policy_member.id
-	), principal_policy_member_id, (`+countedDependant+`)
-	FROM policy_member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, item.ID).Scan(&currentPolicyID, &hasDependants, &currentPrincipalID, &counted); errors.Is(err, pgx.ErrNoRows) {
+	), principal_policy_member_id, (`+countedDependant+`), effective_date
+	FROM policy_member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, item.ID).Scan(&currentPolicyID, &hasDependants, &currentPrincipalID, &counted, &startDate); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyMemberNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
+	}
+	// The start date is never changed by an update (Task 61), so the expiry
+	// date is checked against the stored one.
+	if item.ExpiryDate != nil && item.ExpiryDate.Before(startDate) {
+		return nil, ErrExpiryBeforeEnrolmentStart
 	}
 	if hasDependants && (!item.IsPrincipal || item.PolicyID != currentPolicyID) {
 		return nil, ErrPrincipalHasDependants
@@ -204,13 +212,13 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	}
 	created := &model.PolicyMember{}
 	err = tx.QueryRow(ctx, `UPDATE policy_member SET relationship_type = $2,
-		principal_policy_member_id = $3, is_principal = $4, effective_date = $5,
-		expiry_date = $6, status = $7, policy_id = $8, updated_by = $9,
+		principal_policy_member_id = $3, is_principal = $4,
+		expiry_date = $5, status = $6, policy_id = $7, updated_by = $8,
 		updated_at = CURRENT_TIMESTAMP WHERE is_current=TRUE AND id = $1
 	RETURNING id, member_id, relationship_type, principal_policy_member_id,
 		is_principal, effective_date, expiry_date, status, policy_id, created_at,
 		created_by, dependants_covered`, item.ID, item.RelationshipType, item.PrincipalPolicyMemberID,
-		item.IsPrincipal, item.EffectiveDate, item.ExpiryDate, item.Status,
+		item.IsPrincipal, item.ExpiryDate, item.Status,
 		item.PolicyID, updatedBy).Scan(&created.ID, &created.MemberID,
 		&created.RelationshipType, &created.PrincipalPolicyMemberID,
 		&created.IsPrincipal, &created.EffectiveDate, &created.ExpiryDate,

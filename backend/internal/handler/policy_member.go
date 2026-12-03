@@ -53,18 +53,15 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "principal_policy_member_id and relationship_type are required for a non-principal member"})
 		return
 	}
-	effectiveDate, err := parseDate(request.EffectiveDate)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "effective_date must use YYYY-MM-DD"})
-		return
-	}
+	// Enrolments start today; any effective_date in the request is ignored.
+	effectiveDate := enrolmentStartDate()
 	expiryDate, err := parseOptionalDate(request.ExpiryDate)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date must use YYYY-MM-DD"})
 		return
 	}
 	if expiryDate != nil && expiryDate.Before(effectiveDate) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede effective_date"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede the enrolment start date (today)"})
 		return
 	}
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
@@ -161,28 +158,22 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "principal_policy_member_id and relationship_type are required for a non-principal member"})
 		return
 	}
-	effectiveDate, err := parseDate(request.EffectiveDate)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "effective_date must use YYYY-MM-DD"})
-		return
-	}
+	// The start date of an existing enrolment cannot be changed; any
+	// effective_date in the request is ignored. The repository checks the
+	// expiry date against the stored start date.
 	expiryDate, err := parseOptionalDate(request.ExpiryDate)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date must use YYYY-MM-DD"})
 		return
 	}
-	if expiryDate != nil && expiryDate.Before(effectiveDate) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede effective_date"})
-		return
-	}
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
-	updated, err := h.policyMembers.Update(r.Context(), &model.PolicyMember{ID: id, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID}, request.UpdatedBy)
+	updated, err := h.policyMembers.Update(r.Context(), &model.PolicyMember{ID: id, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID}, request.UpdatedBy)
 	switch {
 	case errors.Is(err, repository.ErrPolicyMemberAlreadyExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-	case errors.Is(err, repository.ErrInvalidPrincipalPolicyMember):
+	case errors.Is(err, repository.ErrInvalidPrincipalPolicyMember), errors.Is(err, repository.ErrExpiryBeforeEnrolmentStart):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, repository.ErrPolicyMemberNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})

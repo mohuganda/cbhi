@@ -246,14 +246,11 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_enrollment principal and relationship type are required for a dependant"})
 			return
 		}
-		effectiveDate, parseErr := parseDate(enrollment.EffectiveDate)
-		if parseErr != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_enrollment.effective_date must use YYYY-MM-DD"})
-			return
-		}
+		// Enrolments start today; any effective_date in the request is ignored.
+		effectiveDate := enrolmentStartDate()
 		expiryDate, parseErr := parseOptionalDate(enrollment.ExpiryDate)
 		if parseErr != nil || (expiryDate != nil && expiryDate.Before(effectiveDate)) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_enrollment.expiry_date must use YYYY-MM-DD and not precede effective_date"})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_enrollment.expiry_date must use YYYY-MM-DD and not precede the enrolment start date (today)"})
 			return
 		}
 		if !h.requireEnrollmentPolicy(w, r, enrollment.PolicyID) {

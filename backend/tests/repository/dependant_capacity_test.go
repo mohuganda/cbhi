@@ -109,4 +109,19 @@ func TestDependantEnrolmentsFitPrincipalCover(t *testing.T) {
 	if err := update(pending.ID, 100, "active"); err != nil {
 		t.Fatalf("activating into a freed place: %v", err)
 	}
+	// Task 61: an update keeps the stored start date, whatever is sent, and
+	// checks the expiry date against it.
+	if _, err := repo.Update(ctx, &model.PolicyMember{ID: 201, PolicyID: 1, PrincipalPolicyMemberID: ptrInt64(200), RelationshipType: &relationship, EffectiveDate: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Status: "active"}, "test"); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	var start string
+	if err := tx.QueryRow(ctx, `SELECT effective_date::text FROM policy_member WHERE id=201`).Scan(&start); err != nil || start != "2026-01-01" {
+		t.Fatalf("start date = %q (%v), want it unchanged at 2026-01-01", start, err)
+	}
+	beforeStart := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	if _, err := repo.Update(ctx, &model.PolicyMember{ID: 201, PolicyID: 1, PrincipalPolicyMemberID: ptrInt64(200), RelationshipType: &relationship, ExpiryDate: &beforeStart, Status: "active"}, "test"); !errors.Is(err, repository.ErrExpiryBeforeEnrolmentStart) {
+		t.Fatalf("expiry before the stored start: %v", err)
+	}
 }
+
+func ptrInt64(value int64) *int64 { return &value }
