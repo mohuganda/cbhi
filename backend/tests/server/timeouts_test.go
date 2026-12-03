@@ -18,8 +18,7 @@ func TestServerSetsConnectionTimeouts(t *testing.T) {
 		"WriteTimeout":      app.WriteTimeout,
 		"IdleTimeout":       app.IdleTimeout,
 	} {
-		// A zero value means "no timeout" in net/http: a stalled client could
-		// hold the connection and its goroutine forever.
+		// Zero means no timeout in net/http.
 		if got <= 0 {
 			t.Errorf("%s is %v; every connection timeout must be set", name, got)
 		}
@@ -27,8 +26,7 @@ func TestServerSetsConnectionTimeouts(t *testing.T) {
 	if app.ReadHeaderTimeout > app.ReadTimeout {
 		t.Errorf("ReadHeaderTimeout %v exceeds ReadTimeout %v", app.ReadHeaderTimeout, app.ReadTimeout)
 	}
-	// The frontend nginx gives up after proxy_read_timeout 60s; finishing
-	// later only wastes work on a response nobody receives.
+	// Matches the nginx proxy_read_timeout.
 	if app.WriteTimeout > 60*time.Second {
 		t.Errorf("WriteTimeout %v exceeds the nginx proxy_read_timeout of 60s", app.WriteTimeout)
 	}
