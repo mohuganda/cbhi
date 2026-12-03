@@ -40,6 +40,20 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET of at least 32 characters}
       ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
       NATIONALITIES: ${NATIONALITIES:-}
+      # Browsers reach the API through the frontend nginx on the Compose network,
+      # which sets X-Real-IP. Trust Docker's private ranges so each browser gets
+      # its own bucket instead of all sharing the nginx container's address.
+      # Empty values fall back to the API defaults; see docs/OPERATIONS.md.
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-}
+      RATE_LIMIT_IP_RATE: ${RATE_LIMIT_IP_RATE:-}
+      RATE_LIMIT_IP_BURST: ${RATE_LIMIT_IP_BURST:-}
+      RATE_LIMIT_USER_RATE: ${RATE_LIMIT_USER_RATE:-}
+      RATE_LIMIT_USER_BURST: ${RATE_LIMIT_USER_BURST:-}
+      RATE_LIMIT_LOGIN_IP_RATE: ${RATE_LIMIT_LOGIN_IP_RATE:-}
+      RATE_LIMIT_LOGIN_IP_BURST: ${RATE_LIMIT_LOGIN_IP_BURST:-}
+      RATE_LIMIT_LOGIN_ACCOUNT_RATE: ${RATE_LIMIT_LOGIN_ACCOUNT_RATE:-}
+      RATE_LIMIT_LOGIN_ACCOUNT_BURST: ${RATE_LIMIT_LOGIN_ACCOUNT_BURST:-}
+      RATE_LIMIT_TRUSTED_PROXIES: ${RATE_LIMIT_TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
     restart: unless-stopped
     depends_on:
       database:
