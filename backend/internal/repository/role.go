@@ -67,6 +67,10 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 		return fmt.Errorf("begin role replacement: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	checkAdministrators, err := guardAdministrators(ctx, tx)
+	if err != nil {
+		return err
+	}
 	var userID int64
 	if err := tx.QueryRow(ctx, `SELECT id FROM "user" WHERE is_current=TRUE AND uuid = $1`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {
 		return ErrUserNotFound
@@ -91,6 +95,9 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 			return fmt.Errorf("insert user role: %w", err)
 		}
 	}
+	if err := checkAdministrators(); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit role replacement: %w", err)
 	}
@@ -107,6 +114,10 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 		return fmt.Errorf("begin role assignment: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	checkAdministrators, err := guardAdministrators(ctx, tx)
+	if err != nil {
+		return err
+	}
 	var userID, roleID int64
 	if err := tx.QueryRow(ctx, `SELECT id FROM "user" WHERE is_current=TRUE AND uuid = $1`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {
 		return ErrUserNotFound
@@ -123,6 +134,9 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO user_role (user_id, role_id, effective_start_date, is_primary, assigned_at, assigned_by) VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, CURRENT_TIMESTAMP, $3)`, userID, roleID, assignedBy); err != nil {
 		return fmt.Errorf("assign primary role: %w", err)
+	}
+	if err := checkAdministrators(); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit role assignment: %w", err)

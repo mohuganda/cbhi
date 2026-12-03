@@ -131,6 +131,9 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role_name and assigned_by are required"})
 		return
 	}
+	if rejectSelf(w, r, uuid, "you cannot change your own roles") {
+		return
+	}
 	if !h.requireManageableUser(w, r, uuid) {
 		return
 	}
@@ -139,6 +142,9 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role not found"})
+		return
+	} else if errors.Is(err, repository.ErrLastAdministrator) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	} else if err != nil {
 		slog.Error("assign user role", "error", err)
@@ -165,6 +171,9 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "at least one role and assigned_by are required"})
 		return
 	}
+	if rejectSelf(w, r, uuid, "you cannot change your own roles") {
+		return
+	}
 	if !h.requireManageableUser(w, r, uuid) {
 		return
 	}
@@ -173,6 +182,9 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "one or more roles were not found"})
+		return
+	} else if errors.Is(err, repository.ErrLastAdministrator) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	} else if err != nil {
 		slog.Error("replace user roles", "error", err)
@@ -287,6 +299,9 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
+	if deactivates(request.Status, request.IsActive) && rejectSelf(w, r, uuid, "you cannot deactivate your own account") {
+		return
+	}
 	// The target user must be inside the administrator's scope, whether or not
 	// the organisation is being changed.
 	if !h.requireManageableUser(w, r, uuid) {
@@ -331,6 +346,10 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return
+	}
+	if errors.Is(err, repository.ErrLastAdministrator) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
 	if err != nil {
