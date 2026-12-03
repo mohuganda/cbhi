@@ -264,4 +264,6 @@ func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyM
 
 type anyMember struct{}
 
-func (anyMember) CanAccessMember(context.Context, int64, int64, string) (bool, error) { return true, nil }
+func (anyMember) CanAccessMember(context.Context, int64, int64, string) (bool, error) {
+	return true, nil
+}
