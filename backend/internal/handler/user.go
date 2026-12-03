@@ -127,8 +127,12 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
-	if request.RoleName == "" || request.AssignedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role_name and assigned_by are required"})
+	var ok bool
+	if request.AssignedBy, ok = actor(w, r); !ok {
+		return
+	}
+	if request.RoleName == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role_name is required"})
 		return
 	}
 	if !h.requireManageableUser(w, r, uuid) {
@@ -161,8 +165,12 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
-	if len(request.RoleNames) == 0 || request.AssignedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "at least one role and assigned_by are required"})
+	var ok bool
+	if request.AssignedBy, ok = actor(w, r); !ok {
+		return
+	}
+	if len(request.RoleNames) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "at least one role is required"})
 		return
 	}
 	if !h.requireManageableUser(w, r, uuid) {
@@ -287,11 +295,14 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
+	updatedBy, ok := actor(w, r)
+	if !ok {
+		return
+	}
 	// The target user must be in scope.
 	if !h.requireManageableUser(w, r, uuid) {
 		return
 	}
-	updatedBy := request.UpdatedBy
 	var unitID int64
 	if request.OrganisationUnitID != nil {
 		if *request.OrganisationUnitID <= 0 {

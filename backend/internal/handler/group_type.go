@@ -31,6 +31,10 @@ func (h *Handler) CreateGroupType(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
+		return
+	}
 
 	created, err := h.groupTypes.Create(r.Context(), &model.GroupType{
 		TypeCode: request.TypeCode, TypeName: request.TypeName,
