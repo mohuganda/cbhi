@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ var ErrPolicyMemberAlreadyExists = errors.New("member is already enrolled in thi
 var ErrInvalidPrincipalPolicyMember = errors.New("selected principal is not a principal member of this policy")
 var ErrPolicyMemberNotFound = errors.New("policy member enrollment not found")
 var ErrPrincipalHasDependants = errors.New("principal has linked dependants and cannot be demoted or moved to another policy")
+var ErrDependantLimitReached = errors.New("the principal's premium covers no more dependants")
 var ErrExpiryBeforeEnrolmentStart = errors.New("expiry_date cannot precede the enrolment start date")
 
 type PolicyMemberRepository struct{ db DBTX }
@@ -200,9 +202,7 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		if !valid {
 			return nil, ErrInvalidPrincipalPolicyMember
 		}
-		// A dependant that already uses a place under this principal keeps it,
-		// even if the principal is over its limit from before this rule. Moving
-		// to another principal, or becoming active again, needs a free place.
+		// A dependant already counted under this principal keeps its place.
 		alreadyCounted := counted && currentPrincipalID != nil && *currentPrincipalID == *item.PrincipalPolicyMemberID
 		if isActiveStatus(item.Status) && !alreadyCounted {
 			if err := reserveDependantPlace(ctx, tx, *item.PrincipalPolicyMemberID, item.ID); err != nil {
@@ -254,4 +254,36 @@ func (r *PolicyMemberRepository) ListRelationshipTypes(ctx context.Context) ([]m
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+// countedDependant matches a dependant enrolment that uses one of its
+// principal's dependants_covered places.
+const countedDependant = `is_current=TRUE AND is_principal=FALSE AND LOWER(status)='active'
+	AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE)`
+
+// reserveDependantPlace returns ErrDependantLimitReached when the principal
+// enrolment's dependants_covered places are all taken (excluding excludeID).
+// It locks the principal row, so it must run in the dependant's transaction.
+func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeID int64) error {
+	var covered, enrolled int
+	err := tx.QueryRow(ctx, `SELECT dependants_covered FROM policy_member
+		WHERE is_current=TRUE AND is_principal=TRUE AND id = $1 FOR UPDATE`, principalID).Scan(&covered)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalidPrincipalPolicyMember
+	}
+	if err != nil {
+		return fmt.Errorf("lock principal enrollment: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM policy_member
+		WHERE `+countedDependant+` AND principal_policy_member_id = $1 AND id <> $2`, principalID, excludeID).Scan(&enrolled); err != nil {
+		return fmt.Errorf("count principal dependants: %w", err)
+	}
+	if enrolled >= covered {
+		return fmt.Errorf("%w (%d of %d enrolled); review the principal's enrollment and dependants", ErrDependantLimitReached, enrolled, covered)
+	}
+	return nil
+}
+
+func isActiveStatus(status string) bool {
+	return strings.EqualFold(strings.TrimSpace(status), "active")
 }
