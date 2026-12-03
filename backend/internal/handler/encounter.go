@@ -34,9 +34,12 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 	}
 	request.MemberNumber = strings.TrimSpace(request.MemberNumber)
 	request.EncounterType = strings.ToUpper(strings.TrimSpace(request.EncounterType))
-	request.CreatedBy = strings.TrimSpace(request.CreatedBy)
-	if request.MemberNumber == "" || request.PolicyID <= 0 || request.EncounterType == "" || request.CreatedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_number, policy_id, encounter_type and created_by are required"})
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
+		return
+	}
+	if request.MemberNumber == "" || request.PolicyID <= 0 || request.EncounterType == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_number, policy_id and encounter_type are required"})
 		return
 	}
 	// The member must be in the caller's scope.

@@ -116,9 +116,12 @@ func (h *Handler) RecordServiceUtilization(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
-	request.CreatedBy = strings.TrimSpace(request.CreatedBy)
-	if request.PolicyServiceID <= 0 || request.Quantity <= 0 || request.CreatedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_service_id, positive quantity and created_by are required"})
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
+		return
+	}
+	if request.PolicyServiceID <= 0 || request.Quantity <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_service_id and a positive quantity are required"})
 		return
 	}
 	item, err := h.encounterUtilization.RecordUtilization(r.Context(), &model.RecordUtilization{EncounterID: id, PolicyServiceID: request.PolicyServiceID, Quantity: request.Quantity, AuthorizationNumber: trimNullable(request.AuthorizationNumber), Notes: trimNullable(request.Notes), CreatedBy: request.CreatedBy})
@@ -151,9 +154,13 @@ func (h *Handler) UpdateEncounterStatus(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
-	request.Status, request.UpdatedBy = strings.ToUpper(strings.TrimSpace(request.Status)), strings.TrimSpace(request.UpdatedBy)
-	if (request.Status != "COMPLETED" && request.Status != "CANCELLED") || request.UpdatedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be COMPLETED or CANCELLED and updated_by is required"})
+	var ok bool
+	if request.UpdatedBy, ok = actor(w, r); !ok {
+		return
+	}
+	request.Status = strings.ToUpper(strings.TrimSpace(request.Status))
+	if request.Status != "COMPLETED" && request.Status != "CANCELLED" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be COMPLETED or CANCELLED"})
 		return
 	}
 	item, err := h.encounterUtilization.SetStatus(r.Context(), id, request.Status, request.UpdatedBy)
