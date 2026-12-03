@@ -35,9 +35,7 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		return nil, fmt.Errorf("begin policy enrollment transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// Before anything is written: a member who is not current used to fail at
-	// the final member update with a 500 (Task 64), and deceased or inactive
-	// members could be enrolled (Task 65).
+	// Check the member before anything is written.
 	if err := checkEnrolableMember(ctx, tx, item.MemberID); err != nil {
 		return nil, err
 	}
@@ -295,4 +293,30 @@ func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeI
 
 func isActiveStatus(status string) bool {
 	return strings.EqualFold(strings.TrimSpace(status), "active")
+}
+
+var (
+	ErrEnrolmentMemberInactive = errors.New("member is not active and cannot be enrolled")
+	ErrEnrolmentMemberDeceased = errors.New("member is deceased and cannot be enrolled")
+)
+
+// checkEnrolableMember locks the member and requires them current, alive and active.
+func checkEnrolableMember(ctx context.Context, tx pgx.Tx, memberID int64) error {
+	var active, deceased bool
+	err := tx.QueryRow(ctx, `SELECT LOWER(status) = 'active', COALESCE(deceased, FALSE)
+		FROM member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, memberID).Scan(&active, &deceased)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMemberNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("check enrolled member: %w", err)
+	}
+	// Deceased first: it explains an inactive status.
+	if deceased {
+		return ErrEnrolmentMemberDeceased
+	}
+	if !active {
+		return ErrEnrolmentMemberInactive
+	}
+	return nil
 }
