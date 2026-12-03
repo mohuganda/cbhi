@@ -167,9 +167,16 @@ frontend as non-root users with read-only filesystems, checks database connectiv
 checks frontend routes, and verifies that an authenticated API endpoint returns
 401 through Nginx. It cleans up its own test containers and network. It does not
 connect to the application's configured database or test the missing CBHF schema.
-Tests guarded by `CBHI_INTEGRATION_TESTS` or
-`CBHI_SOFT_DELETE_TEST_DATABASE_URL` need the relevant isolated database fixtures;
-the default unit and smoke tests do not establish production-schema compatibility.
+Database integration tests run only with `CBHI_INTEGRATION_TESTS=1` and a
+`DATABASE_URL` pointing at a database loaded from `db/cbhi.sql` with migrations
+applied (`make migrate-up`). They build their fixtures in temporary tables inside a
+transaction that is rolled back, so they leave the database unchanged:
+
+```sh
+cd backend && CBHI_INTEGRATION_TESTS=1 DATABASE_URL=postgres://... go test ./tests/...
+```
+
+The default unit and smoke tests do not establish production-schema compatibility.
 
 The repository currently tracks some generated frontend files, including test
 output and TypeScript build metadata. After native tests/builds, review `git status`
