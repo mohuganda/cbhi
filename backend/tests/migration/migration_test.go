@@ -97,7 +97,11 @@ func migrationSchema(t *testing.T) string {
 	if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %[1]s;
 		CREATE TABLE %[1]s."user" (id bigint PRIMARY KEY);
 		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY);
-		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);`, schema)); err != nil {
+		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);
+		-- The data migrations from #52 read and change real scheme and provider
+		-- columns, so these copy their structure from the loaded schema.
+		CREATE TABLE %[1]s.scheme (LIKE public.scheme INCLUDING ALL);
+		CREATE TABLE %[1]s.provider (LIKE public.provider INCLUDING ALL);`, schema)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -138,15 +142,17 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261020000001") {
+	if err != nil || !strings.Contains(out, "version: 20261201000002") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
-	// Running the legacy migrations again over their own changes must succeed,
-	// as it does on databases where they were applied by hand.
+	// Running the two legacy migrations (from before golang-migrate) again over
+	// their own changes must succeed, as it does on databases where they were
+	// applied by hand. Later migrations only ever run once, so they are not
+	// re-applied here.
 	if _, err := run(t, nil, databaseURL, "force", "-1"); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(t, nil, databaseURL, "up"); err != nil {
+	if out, err := run(t, nil, databaseURL, "up", "2"); err != nil {
 		t.Fatalf("re-applying legacy migrations: %v\n%s", err, out)
 	}
 }
