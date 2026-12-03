@@ -28,8 +28,7 @@ func TestDependantEnrolmentsFitPrincipalCover(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Principal 100 covers 2 dependants, principal 200 covers none but already
-	// has a dependant enrolled before this rule (as in the seed data).
+	// Principal 100 covers 2; principal 200 covers none but already has one.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE);
@@ -90,8 +89,7 @@ func TestDependantEnrolmentsFitPrincipalCover(t *testing.T) {
 	if err := update(first.ID, 100, "active"); err != nil {
 		t.Fatalf("editing a counted dependant: %v", err)
 	}
-	// Existing over-limit dependants keep their place and can be edited, but
-	// the principal cannot take more.
+	// Existing over-limit dependants stay editable; no new ones.
 	if err := update(201, 200, "active"); err != nil {
 		t.Fatalf("editing an existing over-limit dependant: %v", err)
 	}

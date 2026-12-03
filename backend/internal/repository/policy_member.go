@@ -256,14 +256,11 @@ func (r *PolicyMemberRepository) ListRelationshipTypes(ctx context.Context) ([]m
 	return items, rows.Err()
 }
 
-// countedDependant matches a dependant enrolment that uses one of its
-// principal's dependants_covered places.
+// countedDependant matches a dependant using one of its principal's covered places.
 const countedDependant = `is_current=TRUE AND is_principal=FALSE AND LOWER(status)='active'
 	AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE)`
 
-// reserveDependantPlace returns ErrDependantLimitReached when the principal
-// enrolment's dependants_covered places are all taken (excluding excludeID).
-// It locks the principal row, so it must run in the dependant's transaction.
+// reserveDependantPlace locks the principal and fails when its covered places are taken.
 func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeID int64) error {
 	var covered, enrolled int
 	err := tx.QueryRow(ctx, `SELECT dependants_covered FROM policy_member
