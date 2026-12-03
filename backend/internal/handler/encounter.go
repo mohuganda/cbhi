@@ -43,10 +43,7 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAccessibleMember(w, r, 0, request.MemberNumber) {
 		return
 	}
-	// The encounter is booked to a provider of the package's scheme
-	// organisation, so the package must be in scope too. Otherwise a member
-	// enrolled in another organisation's scheme could have an encounter
-	// started there.
+	// The package must be in scope too: the encounter is booked to its scheme's provider.
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
