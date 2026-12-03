@@ -10,8 +10,7 @@ const (
 	IdempotencyStatusCompleted  = "COMPLETED"
 )
 
-// IdempotencyRequest identifies a request made with an Idempotency-Key header.
-// Keys are scoped to the authenticated user, so two users may use the same key.
+// IdempotencyRequest identifies a request made with an Idempotency-Key; keys are per user.
 type IdempotencyRequest struct {
 	UserID      int64
 	Key         string
@@ -54,15 +53,8 @@ const (
 	IdempotencyMismatch
 )
 
-// DecideIdempotency decides what to do with a request whose key already has a
-// stored record. A nil record means the key is unused.
-//
-//   - An expired record no longer binds the key, so the request runs as new.
-//   - A key reused for a different method, path or body is rejected, even while
-//     the first request is still running, so a key never covers two requests.
-//   - A completed record is replayed.
-//   - A running request blocks retries until its lock lapses. A lapsed lock means
-//     the first attempt crashed before finishing, so the retry takes over.
+// DecideIdempotency: expired or missing records run as new, a reused key for a different
+// request is rejected, completed records replay, and running ones block until their lock lapses.
 func DecideIdempotency(existing *IdempotencyRecord, req IdempotencyRequest, now time.Time) IdempotencyOutcome {
 	if existing == nil || !existing.ExpiresAt.After(now) {
 		return IdempotencyExecute
@@ -79,9 +71,7 @@ func DecideIdempotency(existing *IdempotencyRecord, req IdempotencyRequest, now 
 	return IdempotencyExecute
 }
 
-// ShouldStoreIdempotentResponse reports whether a response is final and may be
-// replayed. Server errors and responses that may change on retry (expired
-// access, timeouts, rate limits) release the key so the client can try again.
+// ShouldStoreIdempotentResponse is false for responses that may change on retry.
 func ShouldStoreIdempotentResponse(status int) bool {
 	switch {
 	case status >= 500:

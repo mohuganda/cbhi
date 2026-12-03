@@ -12,8 +12,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// ErrIdempotencyLockLost means the lock on a key was taken over by a retry
-// after it lapsed, so this request may no longer record or release the key.
+// ErrIdempotencyLockLost means a retry took over the key after the lock lapsed.
 var ErrIdempotencyLockLost = errors.New("idempotency key lock was lost")
 
 type IdempotencyRepository struct{ db DBTX }
@@ -22,16 +21,13 @@ func NewIdempotencyRepository(db DBTX) *IdempotencyRepository {
 	return &IdempotencyRepository{db: db}
 }
 
-// Begin claims the key for req, or reports how an earlier use of it should be
-// handled. The claim and the check run in one transaction, so concurrent
-// requests with the same key cannot both execute.
+// Begin claims the key for req, or reports how an earlier use of it should be handled.
 func (r *IdempotencyRepository) Begin(ctx context.Context, req model.IdempotencyRequest, now time.Time) (model.IdempotencyOutcome, *model.StoredResponse, error) {
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {
 		return 0, nil, errors.New("begin idempotent request: database does not support transactions")
 	}
-	// A record can be removed by expiry cleanup between the insert and the
-	// select, so a second attempt is made before giving up.
+	// Retry once in case cleanup removed the record between insert and select.
 	for attempt := 0; attempt < 2; attempt++ {
 		outcome, response, retry, err := r.begin(ctx, beginner, req, now)
 		if err != nil || !retry {
@@ -110,8 +106,7 @@ func (r *IdempotencyRepository) begin(ctx context.Context, beginner transactionB
 	return model.IdempotencyExecute, nil, false, nil
 }
 
-// Complete stores the final response for replay. It only succeeds while the
-// caller still holds the lock identified by lockToken.
+// Complete stores the response for replay while the caller still holds the lock.
 func (r *IdempotencyRepository) Complete(ctx context.Context, userID int64, key, lockToken string, response model.StoredResponse, now time.Time) error {
 	headers, err := json.Marshal(response.Headers)
 	if err != nil {

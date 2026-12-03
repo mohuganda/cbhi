@@ -18,8 +18,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
-// memoryStore mirrors the database store: one record per user and key, claimed
-// atomically, with completion and release guarded by the lock token.
+// memoryStore mirrors the database store.
 type memoryStore struct {
 	mu       sync.Mutex
 	records  map[string]*memoryRecord

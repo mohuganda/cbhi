@@ -26,8 +26,7 @@ const (
 	DefaultIdempotencyMaxBody = 1 << 20
 )
 
-// replayedHeaders are the response headers stored and sent again on replay.
-// Other headers are produced per request and are not part of the result.
+// replayedHeaders are the response headers stored and replayed.
 var replayedHeaders = []string{"Content-Type", "Content-Disposition", "Location"}
 
 type IdempotencyStore interface {
@@ -39,21 +38,15 @@ type IdempotencyStore interface {
 type IdempotencyOptions struct {
 	// TTL is how long a completed response is kept for replay.
 	TTL time.Duration
-	// Lease is how long a running request holds the key before a retry may
-	// assume it crashed and take over.
+	// Lease is how long a running request holds the key before a retry may take over.
 	Lease time.Duration
 	// MaxBody is the largest request body accepted with an Idempotency-Key.
 	MaxBody int64
 	Now     func() time.Time
 }
 
-// Idempotency makes unsafe requests (POST, PUT, PATCH, DELETE) safe to retry
-// when the client sends an Idempotency-Key header. The first request with a key
-// runs normally and its response is stored; a retry with the same key and the
-// same request receives the stored response instead of running again.
-//
-// It must run after authentication: keys are scoped to the authenticated user.
-// Requests without the header, safe methods and anonymous requests pass through.
+// Idempotency replays the stored response for a retried unsafe request with the same
+// Idempotency-Key. It must run after authentication, since keys are per user.
 func Idempotency(store IdempotencyStore, options IdempotencyOptions) func(http.Handler) http.Handler {
 	if options.TTL <= 0 {
 		options.TTL = DefaultIdempotencyTTL
@@ -120,8 +113,7 @@ func Idempotency(store IdempotencyStore, options IdempotencyOptions) func(http.H
 
 			outcome, stored, err := store.Begin(r.Context(), req, now)
 			if err != nil {
-				// Without the key record the request cannot be protected from running
-				// twice, so it is refused rather than run unprotected.
+				// Refuse rather than run unprotected.
 				slog.Error("begin idempotent request", "error", err)
 				w.Header().Set("Retry-After", "1")
 				writeIdempotencyError(w, http.StatusServiceUnavailable, "request could not be processed; retry with the same Idempotency-Key")
@@ -146,8 +138,7 @@ func Idempotency(store IdempotencyStore, options IdempotencyOptions) func(http.H
 				if finished {
 					return
 				}
-				// The handler panicked or exited early. Free the key so the request
-				// can be retried, then let the recovery middleware handle the panic.
+				// The handler panicked: free the key so the request can be retried.
 				value := recover()
 				releaseKey(store, req)
 				if value != nil {
@@ -158,8 +149,7 @@ func Idempotency(store IdempotencyStore, options IdempotencyOptions) func(http.H
 			finished = true
 
 			status := recorder.statusCode()
-			// The response may already be on its way to a client that has gone,
-			// so storing it must not depend on the request context.
+			// Store even if the client has gone.
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 			defer cancel()
 			if !model.ShouldStoreIdempotentResponse(status) {
@@ -173,8 +163,7 @@ func Idempotency(store IdempotencyStore, options IdempotencyOptions) func(http.H
 				}
 			}
 			if err := store.Complete(ctx, req.UserID, req.Key, req.LockToken, response, options.Now()); err != nil {
-				// The request has run. Keeping the key locked makes retries wait for
-				// the lease to lapse instead of running it again straight away.
+				// Keep the key locked so retries wait for the lease instead of running again.
 				slog.Error("store idempotent response", "error", err, "method", req.Method, "path", req.Path)
 			}
 		})
@@ -224,8 +213,7 @@ func validIdempotencyKey(key string) bool {
 	return true
 }
 
-// requestFingerprint identifies a request by method, path and body. JSON bodies
-// are compared by content, so key order and whitespace do not matter.
+// requestFingerprint hashes method, path and body; JSON bodies are compared by content.
 func requestFingerprint(method, path, contentType string, body []byte) string {
 	hash := sha256.New()
 	hash.Write([]byte(method))
