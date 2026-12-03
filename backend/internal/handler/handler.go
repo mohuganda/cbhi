@@ -211,8 +211,8 @@ func NewWithEligibilityDeterminer(eligibility EligibilityDeterminer) *Handler {
 	return &Handler{eligibility: eligibility}
 }
 
-func NewWithEncounterStarterAndMemberAccess(encounters EncounterStarter, access middleware.MemberAccessChecker) *Handler {
-	return &Handler{encounters: encounters, memberAccess: access}
+func NewWithEncounterStarterAndMemberAccess(encounters EncounterStarter, access middleware.MemberAccessChecker, policies PolicyManager) *Handler {
+	return &Handler{encounters: encounters, memberAccess: access, policies: policies}
 }
 
 func NewWithEncounterStarter(encounters EncounterStarter) *Handler {
