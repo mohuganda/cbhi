@@ -43,7 +43,7 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, repository.ErrEncounterAlreadyExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-	case errors.Is(err, repository.ErrNoActivePolicyEnrollment), errors.Is(err, repository.ErrEncounterProviderNotFound):
+	case errors.Is(err, repository.ErrNoActivePolicyEnrollment), errors.Is(err, repository.ErrEncounterProviderNotFound), errors.Is(err, repository.ErrPremiumUnpaid):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 	case err != nil:
 		slog.Error("start encounter", "member_number", request.MemberNumber, "error", err)

@@ -47,8 +47,10 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 		return result, nil
 	}
 
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT policy.id, policy.policy_code,
-		policy.name, policy.effective_date, policy.expiry_date
+	// Each active enrolment is listed with whether its premium is paid; only
+	// paid enrolments give cover.
+	rows, err := r.db.Query(ctx, `SELECT policy.id, policy.policy_code,
+		policy.name, policy.effective_date, policy.expiry_date, bool_or(`+paidCover("policy_member")+`)
 		FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
  JOIN scheme ON scheme.id=policy.scheme_id AND scheme.is_current=TRUE
@@ -59,16 +61,23 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active'
 			AND policy.effective_date <= $2
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= $2)
+		GROUP BY policy.id, policy.policy_code, policy.name, policy.effective_date, policy.expiry_date
 		ORDER BY policy.effective_date DESC, policy.id DESC`, result.MemberID, asOf)
 	if err != nil {
 		return nil, fmt.Errorf("find active policies: %w", err)
 	}
 	defer rows.Close()
+	unpaid := 0
 	for rows.Next() {
 		var policy model.EligiblePolicy
+		var paid bool
 		policy.Services = make([]model.EligiblePolicyService, 0)
-		if err := rows.Scan(&policy.ID, &policy.PolicyCode, &policy.Name, &policy.EffectiveDate, &policy.ExpiryDate); err != nil {
+		if err := rows.Scan(&policy.ID, &policy.PolicyCode, &policy.Name, &policy.EffectiveDate, &policy.ExpiryDate, &paid); err != nil {
 			return nil, fmt.Errorf("scan active policy: %w", err)
+		}
+		if !paid {
+			unpaid++
+			continue
 		}
 		result.Policies = append(result.Policies, policy)
 	}
@@ -77,6 +86,9 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 	}
 	if len(result.Policies) == 0 {
 		result.Reason = "NO_ACTIVE_POLICY"
+		if unpaid > 0 {
+			result.Reason = "PREMIUM_UNPAID"
+		}
 		return result, nil
 	}
 
@@ -110,6 +122,7 @@ func (r *EligibilityRepository) servicesForPolicy(ctx context.Context, memberID,
 			AND policy_member.effective_date <= $3
 			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= $3)
 			AND policy_member.effective_date + policy_service.waiting_period_days <= $3
+			AND `+paidCover("policy_member")+`
 		ORDER BY service.service_name, service.id`, memberID, policyID, asOf)
 	if err != nil {
 		return nil, fmt.Errorf("list entitled services: %w", err)

@@ -238,6 +238,11 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_enrollment.policy_id and status are required"})
 			return
 		}
+		var validStatus bool
+		if enrollment.Status, validStatus = normaliseEnrolmentStatus(enrollment.Status); !validStatus {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_enrollment." + enrolmentStatusError})
+			return
+		}
 		// Only a living, active member can be enrolled (Task 65).
 		if boolValue(request.Deceased, false) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a deceased member cannot be enrolled"})

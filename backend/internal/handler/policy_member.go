@@ -46,6 +46,11 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_id, policy_id, status and created_by are required"})
 		return
 	}
+	var validStatus bool
+	if request.Status, validStatus = normaliseEnrolmentStatus(request.Status); !validStatus {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": enrolmentStatusError})
+		return
+	}
 	if boolValue(request.IsPrincipal, false) {
 		request.RelationshipType = nil
 		request.PrincipalPolicyMemberID = nil
@@ -151,6 +156,11 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 	request.UpdatedBy = strings.TrimSpace(request.UpdatedBy)
 	if request.PolicyID <= 0 || request.Status == "" || request.UpdatedBy == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_id, status and updated_by are required"})
+		return
+	}
+	var validStatus bool
+	if request.Status, validStatus = normaliseEnrolmentStatus(request.Status); !validStatus {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": enrolmentStatusError})
 		return
 	}
 	isPrincipal := boolValue(request.IsPrincipal, false)
