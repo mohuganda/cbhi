@@ -92,7 +92,9 @@ export function OrganisationHierarchyPicker({ units, selectedID, onSelect, loadi
         {descendants.length > 0
           ? <button type="button" className="organisation-hierarchy-toggle" aria-label={`${isExpanded ? "Collapse" : "Expand"} ${unit.org_unit_name}`} aria-expanded={isExpanded} disabled={!!query.trim()} onClick={() => toggle(unit.id, isExpanded)}><span aria-hidden="true">{isExpanded ? "▾" : "▸"}</span></button>
           : <span className="organisation-hierarchy-leaf" />}
-        <label><input type="checkbox" checked={selectedID === unit.id} onChange={() => onSelect(selectedID === unit.id ? null : unit.id)} /><span>{unit.org_unit_name}</span></label>
+        {unit.selectable === false
+          ? <span>{unit.org_unit_name}</span>
+          : <label><input type="checkbox" checked={selectedID === unit.id} onChange={() => onSelect(selectedID === unit.id ? null : unit.id)} /><span>{unit.org_unit_name}</span></label>}
       </div>
       {descendants.length > 0 && isExpanded && <ul>{descendants.map((child) => branch(child, path, depth + 1))}</ul>}
     </li>;
