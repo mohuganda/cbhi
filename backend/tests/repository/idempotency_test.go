@@ -17,9 +17,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
-// idempotencyPool applies the real migration inside a throwaway schema and
-// returns a pool whose connections use it, so concurrent claims are exercised
-// across separate database sessions.
+// idempotencyPool applies the migration in a throwaway schema, shared by several sessions.
 func idempotencyPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {

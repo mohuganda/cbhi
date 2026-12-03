@@ -73,12 +73,10 @@ function returnToLogin() {
 const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_ATTEMPTS = 3;
-// Statuses after which a request sent with an Idempotency-Key is safe to resend:
-// the server either did not run it, or will replay the original response.
+// Statuses after which a keyed request is safe to resend.
 const RETRYABLE_STATUSES = new Set([409, 502, 503, 504]);
 
-// crypto.randomUUID is only available on HTTPS and localhost, so fall back to
-// getRandomValues when the app is served over plain HTTP.
+// crypto.randomUUID needs HTTPS or localhost.
 export function newIdempotencyKey(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -94,8 +92,7 @@ function retryDelay(response: Response | null, attempt: number): number {
   return 300 * 2 ** (attempt - 1);
 }
 
-// Sends the request, resending it with the same Idempotency-Key after a
-// network failure or a retryable status so that it runs at most once.
+// Resends with the same Idempotency-Key after a network failure or retryable status.
 async function sendWithRetries(path: string, init: RequestInit, headers: Headers): Promise<Response> {
   const idempotent = headers.has(IDEMPOTENCY_KEY_HEADER);
   for (let attempt = 1; ; attempt++) {

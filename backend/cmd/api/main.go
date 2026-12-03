@@ -61,8 +61,7 @@ func main() {
 	}
 }
 
-// removeExpiredIdempotencyKeys deletes idempotency records past their retention
-// period. Expired records are already ignored, so this only reclaims space.
+// removeExpiredIdempotencyKeys reclaims space; expired records are already ignored.
 func removeExpiredIdempotencyKeys(ctx context.Context, keys *repository.IdempotencyRepository) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
