@@ -7,17 +7,8 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// AccessibleOrganisationUnits is the single organisation scope for every
-// query. Prefix a query with it (user ID as $1) and join the "accessible"
-// CTE to limit rows to the units the user may see:
-//
-//   - the user's current, active organisation assignments,
-//   - every active unit, when the user holds a current IMIS Administrator role
-//     (overall system administration has national scope), and
-//   - all active descendants of those units.
-//
-// UNION deduplicates overlapping assignments and terminates even if parent
-// links contain a cycle.
+// AccessibleOrganisationUnits (user ID as $1) defines "accessible": the user's active units and
+// their descendants, or every active unit for an IMIS Administrator.
 const AccessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
