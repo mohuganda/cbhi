@@ -135,6 +135,7 @@ test('administrative costs are reachable from the application navigation', () =>
  const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:null,initialSection:'Administrative costs'}));
  assert.match(html,/Administrative costs/);
  assert.match(html,/Saved financial records/);
+ assert.match(html,/Select all/);
  assert.match(html,/Add costs/);
  assert.ok(!html.includes('name="month"'));
 });
@@ -145,17 +146,18 @@ test('financial cost editor prepopulates saved records', () => {
  for(const text of ['Edit costs','value="123.45"','value="Transport"','value="75"','value="Partner"','value="500"','value="Medicine donation"']) assert.ok(html.includes(text),text);
 });
 
-test('financial record rows align multiple revenues without repeating costs or actions', () => {
+test('financial record rows align multiple revenues without repeating costs or the record selection', () => {
  const cost={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
- const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onEdit:()=>{},onDelete:()=>{}}));
+ const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onToggle:()=>{}}));
  assert.match(html,/rowspan="2"/i);
  for(const text of ['123.45','Transport','0.00','Grants','In kind','Other: Partner','500.00','Premiums','Clients','1,000.00']) assert.ok(html.includes(text),text);
  assert.equal((html.match(/123\.45/g) ?? []).length,1);
- assert.equal((html.match(/>Edit</g) ?? []).length,1);
+ assert.equal((html.match(/type="checkbox"/g) ?? []).length,1);
+ assert.doesNotMatch(html,/>Edit<|>Delete</);
 });
 test('legacy financial records display missing costs and revenues without inventing zero amounts', () => {
  const cost={id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31'};
- const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onEdit:()=>{},onDelete:()=>{}}));
+ const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onToggle:()=>{}}));
  assert.ok(html.includes('Not recorded'));assert.equal((html.match(/0\.00/g) ?? []).length,1);
 });
 
@@ -182,7 +184,7 @@ test('multiple cost entries appear in the editor, table and CSV before their amo
  const form=renderToStaticMarkup(h(FinancialCostForm,{record:cost,onSaved:()=>{},onCancel:()=>{}}));
  for(const text of ['name="cost-type-0"','name="cost-amount-0"','name="cost-type-1"','name="cost-amount-1"','Add cost entry']) assert.ok(form.includes(text),text);
  assert.ok(form.indexOf('name="cost-type-0"') < form.indexOf('name="cost-amount-0"'));
- const rows=renderToStaticMarkup(h(FinancialRecordRows,{cost,onEdit:()=>{},onDelete:()=>{}}));
+ const rows=renderToStaticMarkup(h(FinancialRecordRows,{cost,onToggle:()=>{}}));
  for(const text of ['Airtime','30.00','Transport','40.00']) assert.ok(rows.includes(text),text);
  const csv=financialRecordsCSV([cost]);
  assert.ok(csv.includes('"Airtime","30.00"')); assert.ok(csv.includes('"Transport","40.00"'));
@@ -206,7 +208,7 @@ test('other administrative costs show their saved description in the editor, his
  assert.match(edit, /name="cost-description-0"[^>]*value="Office supplies"/);
  const create = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
  assert.doesNotMatch(create, /name="cost-description-0"/);
- const rows = renderToStaticMarkup(h(FinancialRecordRows,{cost:record,onEdit:()=>{},onDelete:()=>{}}));
+ const rows = renderToStaticMarkup(h(FinancialRecordRows,{cost:record,onToggle:()=>{}}));
  assert.match(rows, /Other: Office supplies/);
  assert.match(financialRecordsCSV([record]), /"Other: Office supplies","25.00"/);
 });

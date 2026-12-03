@@ -1,5 +1,6 @@
+import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { RegistrationForm } from "../layout/Registration";
-import { FormActions, FormNavigation, FormSection, RegistrationHeader } from "../layout/Registration";
+import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, MultiSelect, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Gift, Information, Plan as Security } from "@carbon/icons-react";
@@ -12,7 +13,7 @@ function currentLocalDate() {
 }
 
 export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, scheme }: { scheme?: Pick<SchemeRecord, "id" | "name">; initial?: PackageDetails; createdBy: string; onClose: () => void; onCreated: () => void }) {
-  const [schemes, setSchemes] = useState<Pick<SchemeRecord, "id" | "name">[]>(scheme ? [scheme] : []); const [loading, setLoading] = useState(!scheme); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [activeSection, setActiveSection] = useState("package-information");
+  const [schemes, setSchemes] = useState<Pick<SchemeRecord, "id" | "name">[]>(scheme ? [scheme] : []); const [loading, setLoading] = useState(!scheme); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
   const [catalog, setCatalog] = useState<ServiceOption[]>([]);
   const [selectedServices, setSelectedServices] = useState<ServiceOption[]>([]);
   const [schemeID, setSchemeID] = useState(scheme ? String(scheme.id) : initial ? String(initial.scheme_id) : "");
@@ -39,9 +40,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
     const premiums = [{ premium_amount: Number(value("premium")), payment_frequency: value("frequency"), status: "ACTIVE" }];
     const save = initial ? (payload: Record<string, unknown>) => updatePackage(initial.id, payload) : registerPolicy;
     await save({ services, premiums, policy_code: value("policy_code"), name: value("name"), description: value("description") || null, scheme_id: scheme?.id ?? Number(schemeID), effective_date: effectiveDate, expiry_date: expiryDate || null, status: "ACTIVE", created_by: createdBy }); onCreated(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Package registration failed."); } finally { setSaving(false); } }
-  const steps = [["package-information", "Package information"], ["package-premiums", "Premium"]];
   return <div className="member-create-panel entity-registration-panel"><RegistrationHeader eyebrow={<> Package management </>} title={initial ? "Edit package" : "Create package"} description={<> Define the package, included services, and premium. </>} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not create package" subtitle={error} onClose={() => setError("")} />}<RegistrationForm className=" entity-registration-form" onSubmit={submit}>
-    <FormNavigation steps={steps} activeSection={activeSection} onSelect={setActiveSection} label="Package form sections" />
     <div className="member-form-sections">
       <FormSection id="package-information" title="Package information" icon={<Gift size={19} />}>
         <div className="member-section-grid package-heading-grid">
@@ -58,7 +57,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
       </FormSection>
       <FormSection id="package-premiums" title="Premium" icon={<Information size={19} />}>
           <div className="member-section-grid package-premium-grid">
-          <TextInput size="sm" id={`premium`} name={`premium`} labelText="Premium amount" type="number" min={0} max="9999999999999.99" step="0.01" defaultValue={initial?.premiums?.[0]?.premium_amount} required />
+          <FormattedNumberInput size="sm" id="premium" name="premium" labelText="Premium amount" defaultValue={initial?.premiums?.[0]?.premium_amount} required />
           <Select size="sm" id={`frequency`} name={`frequency`} labelText="Payment frequency" defaultValue={initial?.premiums?.[0]?.payment_frequency ?? "ANNUALLY"} required><SelectItem value="MONTHLY" text="Monthly" /><SelectItem value="QUARTERLY" text="Quarterly" /><SelectItem value="SEMI_ANNUALLY" text="Semi-annually" /><SelectItem value="ANNUALLY" text="Annually" /></Select>
         </div>
       </FormSection></div>

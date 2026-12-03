@@ -1,3 +1,4 @@
+import { TableSearch } from "../layout/ListPage";
 import { useMemo, useState } from "react";
 import { Button, InlineNotification, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Checkmark, Code, Renew } from "@carbon/icons-react";
@@ -46,7 +47,7 @@ const allEndpoints: Endpoint[] = [
   { method: "POST", path: "/api/v1/group-members", name: "Assign group member", group: "Groups", description: "Assign an existing member to a registered group.", body: { group_number: "GRP-0001", member_number: "CBHI-0001", member_role: "member", join_date: "2026-08-17", is_current: true, created_by: "portal" } },
 ];
 
-export function OperationsConsole({ searchQuery, canAdminister = false }: { searchQuery: string; canAdminister?: boolean }) {
+export function OperationsConsole({ searchQuery, onSearchChange, canAdminister = false }: { searchQuery: string; onSearchChange: (value: string) => void; canAdminister?: boolean }) {
   const endpoints = useMemo(() => allEndpoints.filter((endpoint) => canAdminister || (!endpoint.adminOnly && !["Schemes", "Packages", "Services", "Users"].includes(endpoint.group))), [canAdminister]);
   const [selectedIndex, setSelectedIndex] = useState(1);
   const selected = endpoints[selectedIndex];
@@ -101,7 +102,7 @@ export function OperationsConsole({ searchQuery, canAdminister = false }: { sear
   }
 
   return <div className="operations-console">
-    <header className="operations-heading"><div><p className="eyebrow">Authenticated API</p><h1>Operations</h1><p>Run supported CBHF transactions using your current session.</p></div><span><Code size={18} />{endpoints.length} endpoints</span></header>
+    <header className="operations-heading"><div><p className="eyebrow">Authenticated API</p><h1>Operations</h1><p>Run supported CBHF transactions using your current session.</p></div><div className="users-heading-actions"><TableSearch id="operations-search" label="Search operations" value={searchQuery} onChange={onSearchChange} /><span><Code size={18} />{endpoints.length} endpoints</span></div></header>
     <div className="operations-layout">
       <aside className="endpoint-catalog" aria-label="Available endpoints">
         {groups.map((group) => matchingEndpoints.some(({ endpoint }) => endpoint.group === group) && <section key={group}><h2>{group}</h2>{matchingEndpoints.map(({ endpoint, index }) => endpoint.group === group && <button key={`${endpoint.method}-${endpoint.path}`} className={selectedIndex === index ? "active" : ""} onClick={() => chooseEndpoint(index)}><b className={endpoint.method.toLowerCase()}>{endpoint.method}</b><span><strong>{endpoint.name}</strong><small>{endpoint.path}</small></span></button>)}</section>)}

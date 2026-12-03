@@ -133,3 +133,11 @@
 .performance-dashboard .overview-dashboard-content * {
   font-family: "IBM Plex Sans", sans-serif;
 }
+/* Start the dashboard top-bar tools and content at the same left edge as the tables on other pages. */
+.admin-topbar.dashboard-topbar { padding-left: 24px; padding-right: 24px; }
+.dashboard-page.performance-dashboard { padding-left: 24px; padding-right: 24px; }
+
+/* Tile definitions: readable size on hover and focus */
+.performance-dashboard .performance-definition { width: 280px; padding: 12px 14px; font-family: "IBM Plex Sans", sans-serif; font-size: 13px; line-height: 1.45; }
+.performance-dashboard .performance-definition > strong { display: block; font-size: 14px; font-weight: 600; }
+.performance-dashboard .performance-definition p { margin-top: 6px; font-family: inherit; font-size: 13px; line-height: 1.5; color: #e8eef6; }

@@ -45,6 +45,8 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
   const [principals, setPrincipals] = useState<PrincipalPolicyMember[]>([]);
   const [loadingPrincipals, setLoadingPrincipals] = useState(false);
   const [enrollNow, setEnrollNow] = useState(false);
+  // The member's package is outside the packages this user may manage, so it is shown read-only and left unchanged on save.
+  const [enrollmentLocked, setEnrollmentLocked] = useState(false);
   const [principal, setPrincipal] = useState(true);
   const [selectedPackage, setSelectedPackage] = useState("");
   const [selectedPrincipal, setSelectedPrincipal] = useState("");
@@ -73,6 +75,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
       setSelectedPackage(String(current.policy_id)); setSelectedPrincipal(current.principal_policy_member_id ? String(current.principal_policy_member_id) : "");
       setRelationship(current.relationship_type ? String(current.relationship_type) : ""); setEnrollmentStatus(current.status.toLowerCase());
       setEffectiveDate(current.effective_date.slice(0, 10)); setExpiryDate(current.expiry_date?.slice(0, 10) ?? "");
+      if (!policyItems.some((item) => item.id === current.policy_id)) { setEnrollmentLocked(true); return; }
       loadPrincipals(current.policy_id);
     }).catch((cause: Error) => setEnrollmentError(cause.message));
   }, [member.id]);
@@ -101,7 +104,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     if (value("date_of_birth") > today) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
     if (deceased && value("date_of_death") && value("date_of_death") > today) validationErrors.date_of_death = "Date of death cannot be in the future.";
     if (deceased && value("date_of_death") && value("date_of_birth") && value("date_of_death") < value("date_of_birth")) validationErrors.date_of_death = "Date of death cannot be before the date of birth.";
-    if (enrollNow && expiryDate && expiryDate < effectiveDate) validationErrors.expiry_date = "End date cannot be before the start date.";
+    if (enrollNow && !enrollmentLocked && expiryDate && expiryDate < effectiveDate) validationErrors.expiry_date = "End date cannot be before the start date.";
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
     setSaving(true);
@@ -121,7 +124,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
         address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: addressType },
         group_assignment: { group_number: affiliation === "group" ? groupNumber : "" },
       });
-      if (enrollNow) {
+      if (enrollNow && !enrollmentLocked) {
         const policyEnrollment = { policy_id: Number(selectedPackage), relationship_type: principal ? null : Number(relationship), principal_policy_member_id: principal ? null : Number(selectedPrincipal), is_principal: principal, effective_date: effectiveDate, expiry_date: expiryDate || null, status: enrollmentStatus };
         try {
           if (enrollment) await updatePolicyMember(enrollment.id, { ...policyEnrollment, updated_by: updatedBy });
@@ -189,9 +192,16 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
       {enrollmentError && <InlineNotification className="member-section-notification" kind="error" lowContrast title="Could not save package enrollment" subtitle={enrollmentError} onClose={() => setEnrollmentError("")} />}
       <div className="member-enrollment-options">
         {!enrollment && <Checkbox id="edit-member-enroll" labelText="Enroll on package" checked={enrollNow} onChange={(_, data) => setEnrollNow(data.checked)} />}
-        {enrollNow && <Checkbox id="edit-member-principal" labelText="Principal member" checked={principal} onChange={(_, data) => setPrincipal(data.checked)} />}
+        {enrollNow && !enrollmentLocked && <Checkbox id="edit-member-principal" labelText="Principal member" checked={principal} onChange={(_, data) => setPrincipal(data.checked)} />}
       </div>
-      {enrollNow && <>
+      {enrollmentLocked && enrollment && <>
+      <InlineNotification className="member-section-notification" kind="info" lowContrast hideCloseButton title="Enrollment can't be changed here" subtitle={`${enrollment.policy_code} (${enrollment.scheme_name}) isn't one of the packages your account manages. Saving updates the member details only.`} />
+      <TextInput id="edit-enrollment-package-locked" labelText="Package" value={`${enrollment.policy_code} — ${enrollment.scheme_name}`} readOnly />
+      <TextInput id="edit-enrollment-role-locked" labelText="Membership" value={enrollment.is_principal ? "Principal member" : "Dependant"} readOnly />
+      <TextInput id="edit-enrollment-start-locked" labelText="Start date" value={effectiveDate} readOnly />
+      <TextInput id="edit-enrollment-end-locked" labelText="End date" value={expiryDate || "No end date"} readOnly />
+      </>}
+      {enrollNow && !enrollmentLocked && <>
       <div className="member-section-grid enrollment-payment-grid">
       <Select id="edit-enrollment-package" name="policy_id" labelText="Package" value={selectedPackage} onChange={(event) => choosePackage(event.target.value)} required><SelectItem value="" text={packages.length ? "Select package" : "No active packages available"} />{packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.policy_code} — ${item.name}`} />)}</Select>
       <TextInput id="edit-enrollment-effective-date" name="effective_date" type="date" labelText="Start date" value={effectiveDate} readOnly required />
@@ -208,6 +218,6 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     <Checkbox id="edit-member-deceased" labelText="Member is deceased" checked={deceased} onChange={(_, data) => setDeceased(data.checked)} />
     {deceased && <TextInput id="edit-member-date-of-death" name="date_of_death" type="date" labelText="Date of death" max={today} defaultValue={member.date_of_death?.slice(0, 10) ?? ""} invalid={Boolean(fieldErrors.date_of_death)} invalidText={fieldErrors.date_of_death} onChange={() => clearFieldError("date_of_death")} />}
     </div></FormSection></div>
-    <FormActions id="edit-review-confirm">{onAddDependant && <Button type="button" kind="secondary" className="member-add-dependant" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Save} disabled={saving || loadingDetails || (enrollNow && (!selectedPackage || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))))}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
+    <FormActions id="edit-review-confirm">{onAddDependant && <Button type="button" kind="secondary" className="member-add-dependant" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Save} disabled={saving || loadingDetails || (enrollNow && !enrollmentLocked && (!selectedPackage || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))))}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
   </form></div>;
 }

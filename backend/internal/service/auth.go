@@ -50,6 +50,7 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 	principal := model.Principal{
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
+		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
 	}
 	token, err := s.tokens.Issue(principal)
 	if err != nil {
@@ -82,6 +83,7 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 	refreshed := model.Principal{
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
+		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
 	}
 	token, err := s.tokens.Issue(refreshed)
 	if err != nil {
@@ -91,6 +93,13 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 		AccessToken: token, TokenType: "Bearer",
 		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: refreshed,
 	}, nil
+}
+
+func stringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return strings.TrimSpace(*value)
 }
 
 func formatUUID(value [16]byte) string {

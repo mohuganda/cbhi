@@ -12,7 +12,7 @@ export function CoPaymentsReport({ units, start, end, scope, revision, reportRef
   const [rows, setRows] = useState<CoPaymentRow[]>([]);
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [updated, setUpdated] = useState<Date | null>(null);
-  const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(25);
+  const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError(""); setRows([]);
     getCoPayments(start, end, controller.signal).then(data => { if (!controller.signal.aborted) { setRows(data); setUpdated(new Date()); } })
@@ -43,7 +43,7 @@ export function CoPaymentsReport({ units, start, end, scope, revision, reportRef
             {!records.length && <TableRow><TableCell colSpan={headers.length}>No co-payment records match these filters.</TableCell></TableRow>}
           </TableBody>
         </Table>
-      </div><Pagination page={page} pageSize={pageSize} pageSizes={[10, 25, 50, 100]} totalItems={records.length} itemsPerPageText="Rows per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} /></TableContainer>
+      </div><Pagination page={page} pageSize={pageSize} pageSizes={[10, 20, 30, 40, 50]} totalItems={records.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} /></TableContainer>
     </>}
   </section>;
 }
