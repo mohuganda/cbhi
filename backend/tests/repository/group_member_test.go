@@ -28,9 +28,7 @@ func TestGroupMemberAssignIgnoresSoftDeletedMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Assign reads only id, number, status, deceased and is_current from group
-	// and member, so those fixtures stay minimal; group_member keeps the real
-	// columns and keys.
+	// Minimal group and member fixtures; group_member keeps the real columns.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE "group"(id bigint, group_number text, status text DEFAULT 'active', is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE member(id bigint, number text UNIQUE, is_current boolean, status text DEFAULT 'active', deceased boolean DEFAULT FALSE);
  CREATE TEMP TABLE group_member (LIKE public.group_member INCLUDING ALL);
