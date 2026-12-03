@@ -37,6 +37,7 @@ type FinancialRevenue struct {
 }
 
 type FinancialCost struct {
-	Type   string   `json:"type"`
-	Amount *float64 `json:"amount"`
+	Description string   `json:"description,omitempty"`
+	Type        string   `json:"type"`
+	Amount      *float64 `json:"amount"`
 }

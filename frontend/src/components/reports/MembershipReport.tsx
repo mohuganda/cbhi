@@ -34,7 +34,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
 }) {
   const [rows, setRows] = useState<MembershipRow[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(10);
   const [updated, setUpdated] = useState<Date | null>(null);
   const match = useMemo(() => hierarchyMatcher(units), [units]);
   useEffect(() => {
@@ -67,7 +67,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
             </TableBody>
           </Table>
         </div>
-        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 25, 50, 100]} totalItems={filtered.length} itemsPerPageText="Rows per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
+        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 20, 30, 40, 50]} totalItems={filtered.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
       </TableContainer>
     </>}
   </section>;

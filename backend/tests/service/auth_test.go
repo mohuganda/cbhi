@@ -30,8 +30,9 @@ func TestAuthServiceLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	firstName, lastName := "Isaac", "Akileng"
 	repository := &authRepositoryStub{
-		user:  &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}, Username: "admin", PasswordHash: string(hash), Status: "active", IsActive: true},
+		user:  &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}, Username: "admin", FirstName: &firstName, LastName: &lastName, PasswordHash: string(hash), Status: "active", IsActive: true},
 		roles: []string{"Administrator"},
 	}
 	auth := service.NewAuthService(repository, service.NewTokenManager("01234567890123456789012345678901", 15*time.Minute))
@@ -42,6 +43,9 @@ func TestAuthServiceLogin(t *testing.T) {
 	}
 	if result.AccessToken == "" || result.User.UserID != 7 || len(result.User.Roles) != 1 {
 		t.Fatalf("unexpected login result: %#v", result)
+	}
+	if result.User.FirstName != "Isaac" || result.User.LastName != "Akileng" {
+		t.Fatalf("expected display names in login result, got %q %q", result.User.FirstName, result.User.LastName)
 	}
 }
 

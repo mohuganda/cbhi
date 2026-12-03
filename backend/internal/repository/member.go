@@ -93,7 +93,12 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`
 		SELECT `+memberColumns+`,
 			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE AND g.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
-            affiliation.scheme_name, affiliation.organisation_name
+            affiliation.scheme_name, affiliation.organisation_name,
+			EXISTS (SELECT 1 FROM policy_member pm
+				JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
+				JOIN scheme s ON s.id=p.scheme_id AND s.is_current=TRUE
+				WHERE pm.member_id=member.id AND pm.is_current=TRUE
+					AND pm.is_principal=TRUE AND LOWER(pm.status)='active') AS is_principal
         FROM member
         `+memberAffiliation+`
 		WHERE member.is_current = TRUE
@@ -395,7 +400,7 @@ func scanMemberWithRegistration(row rowScanner) (*model.Member, error) {
 		&member.LevelOfEducation, &member.PhotoURL, &member.BiometricID,
 		&member.Status, &member.IsCurrent, &member.LocationID, &member.CreatedAt,
 		&member.CreatedBy, &member.UpdatedBy, &member.UpdatedAt, &member.Nationality, &member.GroupName,
-		&member.SchemeName, &member.OrganisationName,
+		&member.SchemeName, &member.OrganisationName, &member.IsPrincipal,
 	); err != nil {
 		return nil, err
 	}

@@ -43,12 +43,12 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <img className="login-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" />
           <div>
             <strong>CBHF</strong>
-            <span>Ministry of Health</span>
+            <span>Community Based Health Financing</span>
           </div>
         </div>
 
         <div className="intro-copy">
-          <p className="intro-kicker">Community health, connected</p>
+          <p className="intro-kicker">COMMUNITY POWERED HEALTHCARE</p>
           <h1>Health services<br />closer to you.</h1>
           <p>
             A secure platform for community health financing and better access to care.
@@ -66,7 +66,10 @@ export function LoginPage({ onLogin }: LoginPageProps) {
         <div className="login-card">
           <div className="mobile-brand">
             <img className="login-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" />
-            <strong>CBHF</strong>
+            <div>
+              <strong>CBHF</strong>
+              <span>Community Based Health Financing</span>
+            </div>
           </div>
           <p className="login-eyebrow">Welcome back</p>
           <h2>Sign in to your account</h2>
@@ -88,9 +91,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               id="identifier"
               autoComplete="username"
               autoFocus
-              labelText="Username or email"
+              labelText="Username"
               name="identifier"
-              placeholder="Enter your username or email"
+              placeholder="Enter your username"
               required
               size="lg"
               value={identifier}

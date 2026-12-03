@@ -1,5 +1,5 @@
 import { RegistrationForm } from "../layout/Registration";
-import { FormActions, FormNavigation, FormSection, RegistrationHeader } from "../layout/Registration";
+import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Hospital, Plan as Security } from "@carbon/icons-react";
@@ -9,7 +9,7 @@ import { registerScheme, updateScheme, type SchemeRecord } from "../../api/resou
 import { listSchemeOrganisationUnits, type OrganisationUnit } from "../../api/users";
 
 export function SchemeCreatePanel({ createdBy, onClose, onCreated, initial }: { initial?: SchemeRecord; createdBy: number; onClose: () => void; onCreated: () => void }) {
-  const [organisations, setOrganisations] = useState<OrganisationUnit[]>([]); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [activeSection, setActiveSection] = useState("scheme-information");
+  const [organisations, setOrganisations] = useState<OrganisationUnit[]>([]); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
   const [selectedUnit, setSelectedUnit] = useState<number | null>(initial?.organisation_id ?? null);
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
   const [unitsError, setUnitsError] = useState("");
@@ -37,9 +37,7 @@ export function SchemeCreatePanel({ createdBy, onClose, onCreated, initial }: { 
   const roots = organisations.filter((unit) => unit.parent_id == null || !unitIDs.has(unit.parent_id));
   const assignedFacility = !loading && !unitsError && roots.length === 1 && roots[0].hierarchy_level === 6 && selectedUnit === roots[0].id ? roots[0] : null;
   const showFacilityPicker = !loading && !unitsError && !assignedFacility;
-  const steps = [...(showFacilityPicker ? [["scheme-facility", "Facility"]] : []), ["scheme-information", "Scheme information"]];
   return <div className="member-create-panel entity-registration-panel"><RegistrationHeader eyebrow={<> Scheme management </>} title={initial ? "Edit scheme" : "Register scheme"} description={assignedFacility ? "Capture scheme information." : "Capture facility and scheme information."} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not save scheme" subtitle={error} onClose={() => setError("")} />}<RegistrationForm className=" entity-registration-form" onSubmit={submit}>
-    <FormNavigation steps={steps} activeSection={!showFacilityPicker && activeSection === "scheme-facility" ? "scheme-information" : activeSection} onSelect={setActiveSection} label="Scheme form sections" />
     <div className="member-form-sections">
       {loading && <InlineLoading description="Loading assigned facility…" />}
       {unitsError && <><InlineNotification kind="error" lowContrast title="Could not load facilities" subtitle={unitsError} hideCloseButton /><Button kind="ghost" size="sm" onClick={loadUnits}>Retry</Button></>}

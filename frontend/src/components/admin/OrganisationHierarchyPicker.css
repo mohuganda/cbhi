@@ -42,3 +42,7 @@
 .organisation-hierarchy-picker p { font-size: .75rem; line-height: 1.5; padding: .5rem; }
 .organisation-hierarchy-picker p.organisation-hierarchy-help { color: #525252; padding: .375rem 0 0; }
 @media (max-width: 480px) { .organisation-hierarchy-panel { padding: .75rem; } .organisation-hierarchy-row { font-size: .875rem; } }
+/* Same label and field size as the registration form fields. */
+.organisation-hierarchy-picker legend { margin-bottom: 4px; color: #302a26; font-size: 9px; font-weight: 600; }
+.organisation-hierarchy-heading { height: 32px; padding: 0 10px; align-items: center; font-size: 11px; }
+.organisation-hierarchy-picker .organisation-hierarchy-help { margin: 4px 0 0; padding: 0; color: #6f6963; font-size: 9px; }

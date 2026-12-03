@@ -133,8 +133,13 @@ func validateFinancialDetails(d *model.FinancialDetails, _ string) error {
 			return errors.New("Enter between 1 and 100 cost entries")
 		}
 		for _, entry := range d.Costs {
-			if !validType(entry.Type) {
-				return errors.New("Select Airtime, Transport or Mobilization as the cost type")
+			if entry.Type == "Other" {
+				description := strings.TrimSpace(entry.Description)
+				if description == "" || len([]rune(description)) > 250 {
+					return errors.New("Specify the other cost in 250 characters or fewer")
+				}
+			} else if !validType(entry.Type) {
+				return errors.New("Select Airtime, Transport, Mobilization or Other as the cost type")
 			}
 			if !validAmount(entry.Amount) {
 				return errors.New("Enter a valid cost amount in UGX with at most two decimal places")
@@ -146,8 +151,8 @@ func validateFinancialDetails(d *model.FinancialDetails, _ string) error {
 	if !validAmount(d.HRCost) {
 		return errors.New("HR costs must be non-negative UGX amounts with at most two decimal places")
 	}
-	if len(d.Revenues) == 0 || len(d.Revenues) > 100 {
-		return errors.New("Enter between 1 and 100 revenue entries")
+	if len(d.Revenues) > 100 {
+		return errors.New("Enter no more than 100 revenue entries")
 	}
 	for _, r := range d.Revenues {
 		switch r.Type {
