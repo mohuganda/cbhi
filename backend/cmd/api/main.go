@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -12,13 +13,19 @@ import (
 
 	"github.com/moh-uganda/cbhi/backend/internal/config"
 	"github.com/moh-uganda/cbhi/backend/internal/database"
+	"github.com/moh-uganda/cbhi/backend/internal/migration"
 	"github.com/moh-uganda/cbhi/backend/internal/server"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
+	"github.com/moh-uganda/cbhi/backend/migrations"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		os.Exit(runMigrate(ctx, os.Args[2:]))
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -49,4 +56,19 @@ func main() {
 	if err := api.Shutdown(shutdownCtx); err != nil {
 		slog.Error("shutdown API", "error", err)
 	}
+}
+
+// runMigrate handles `api migrate ...`. It needs only DATABASE_URL, so schema
+// changes can be applied before the rest of the configuration is in place.
+func runMigrate(ctx context.Context, args []string) int {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		fmt.Fprintln(os.Stderr, "DATABASE_URL is required")
+		return 1
+	}
+	if err := migration.Run(ctx, migrations.Files, databaseURL, args, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }

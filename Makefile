@@ -22,15 +22,21 @@ RUN_ID ?=
 SERVICE ?=
 BACKUP_FILE ?= backups/development.dump
 SQL_FILE ?=
+NAME ?=
+STEPS ?=
+MIGRATION_VERSION ?=
+MIGRATIONS_DIR = backend/migrations
 DEV_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml $(if $(filter local,$(DEV_DATABASE)),-f compose.database.yaml,)
 DB_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml -f compose.database.yaml
 PROD_COMPOSE = $(DOCKER) compose --env-file "$(PROD_ENV)" -f compose.production.yaml
+MIGRATE_DEV = $(DEV_COMPOSE) run --rm --no-TTY backend go run ./cmd/api migrate
+MIGRATE_PROD = $(PROD_COMPOSE) run --rm --no-TTY backend api migrate
 
-.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import test backend-test frontend-test release-test deploy-test deploy-smoke vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download deploy deploy-status deploy-watch
+.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import migrate-create migrate-up migrate-down migrate-goto migrate-version migrate-force prod-migrate prod-migrate-version test backend-test frontend-test release-test deploy-test deploy-smoke vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download deploy deploy-status deploy-watch
 
 help: ## Show available commands and configurable variables
 	@awk 'BEGIN {FS = ":.*## "; print "CBHF commands:"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
-	@printf '\nVariables: DEV_ENV DEV_DATABASE PROD_ENV REPO REF BUMP VERSION RUN_ID SERVICE BACKUP_FILE SQL_FILE\nSee docs/OPERATIONS.md for the complete workflow.\n'
+	@printf '\nVariables: DEV_ENV DEV_DATABASE PROD_ENV REPO REF BUMP VERSION RUN_ID SERVICE BACKUP_FILE SQL_FILE NAME STEPS MIGRATION_VERSION\nSee docs/OPERATIONS.md for the complete workflow.\n'
 
 doctor: ## Check local development tools
 	@command -v $(DOCKER) >/dev/null && $(DOCKER) compose version
@@ -87,6 +93,33 @@ db-backup: ## Back up the optional development database (never overwrite a file)
 db-import: ## Apply a maintainer-supplied SQL file to the optional DEVELOPMENT database
 	@test -n "$(SQL_FILE)" && test -f "$(SQL_FILE)" || { echo 'Set SQL_FILE to a reviewed schema or migration SQL file.'; exit 1; }
 	$(DB_COMPOSE) exec -T database sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$(SQL_FILE)"
+
+migrate-create: ## Create an empty up/down migration pair: NAME=lower_snake_case_description
+	@[[ "$(NAME)" =~ ^[a-z0-9_]+$$ ]] || { echo 'Set NAME to a lower_snake_case description, e.g. NAME=add_member_email'; exit 1; }
+	@version=$$(date -u +%Y%m%d%H%M%S); \
+	if compgen -G "$(MIGRATIONS_DIR)/$${version}_*.sql" >/dev/null; then echo "Migration version $$version already exists; run the command again."; exit 1; fi; \
+	up="$(MIGRATIONS_DIR)/$${version}_$(NAME).up.sql"; down="$(MIGRATIONS_DIR)/$${version}_$(NAME).down.sql"; \
+	printf -- '-- %s: describe the schema change. The file runs in one transaction.\n\n' "$(NAME)" > "$$up"; \
+	printf -- '-- %s: reverse every change made by the matching .up.sql file.\n\n' "$(NAME)" > "$$down"; \
+	printf 'Created %s\nCreated %s\n' "$$up" "$$down"
+
+migrate-up: ## Apply pending migrations to the development database (optionally STEPS=N)
+	$(MIGRATE_DEV) up $(STEPS)
+
+migrate-down: ## Roll back the last STEPS=N migrations on the development database
+	@[[ "$(STEPS)" =~ ^[1-9][0-9]*$$ ]] || { echo 'Set STEPS to the number of migrations to roll back, e.g. STEPS=1'; exit 1; }
+	$(MIGRATE_DEV) down $(STEPS)
+
+migrate-goto: ## Migrate the development database up or down to MIGRATION_VERSION=...
+	@test -n "$(MIGRATION_VERSION)" || { echo 'Set MIGRATION_VERSION to a migration version.'; exit 1; }
+	$(MIGRATE_DEV) goto $(MIGRATION_VERSION)
+
+migrate-version: ## Show the development database migration version
+	$(MIGRATE_DEV) version
+
+migrate-force: ## After fixing a failed migration by hand, set MIGRATION_VERSION=... on development
+	@test -n "$(MIGRATION_VERSION)" || { echo 'Set MIGRATION_VERSION to the version the schema now matches.'; exit 1; }
+	$(MIGRATE_DEV) force $(MIGRATION_VERSION)
 
 test: backend-test frontend-test release-test deploy-test ## Run all existing unit tests
 
@@ -149,6 +182,12 @@ prod-db-shell: ## Open psql as the non-superuser application role
 prod-db-import: ## Import reviewed production SQL (SQL_FILE=...), without dropping data
 	@test -n "$(SQL_FILE)" && test -f "$(SQL_FILE)" || { echo 'Set SQL_FILE to the reviewed production schema or migration.'; exit 1; }
 	$(PROD_COMPOSE) exec -T database sh -c 'exec psql -v ON_ERROR_STOP=1 -U cbhi -d "$$POSTGRES_DB"' < "$(SQL_FILE)"
+
+prod-migrate: prod-config ## Apply pending migrations to production (run prod-db-backup first)
+	$(MIGRATE_PROD) up
+
+prod-migrate-version: prod-config ## Show the production database migration version
+	$(MIGRATE_PROD) version
 
 prod-db-backup: ## Back up production PostgreSQL; choose a new BACKUP_FILE destination
 	@test "$(BACKUP_FILE)" != backups/development.dump || { echo 'Set BACKUP_FILE to a production backup destination.'; exit 1; }

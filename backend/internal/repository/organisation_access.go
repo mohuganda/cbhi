@@ -40,22 +40,35 @@ const AccessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
 ) `
 
 type OrganisationUnit struct {
-	ID       int64  `json:"id"`
-	UID      string `json:"org_unit_uid"`
-	Name     string `json:"org_unit_name"`
-	Level    int    `json:"hierarchy_level"`
-	ParentID *int64 `json:"parent_id"`
+	ID         int64  `json:"id"`
+	UID        string `json:"org_unit_uid"`
+	Name       string `json:"org_unit_name"`
+	Level      int    `json:"hierarchy_level"`
+	ParentID   *int64 `json:"parent_id"`
+	Selectable bool   `json:"selectable"`
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, AccessibleOrganisationUnits)
+	return r.listUnits(ctx, userID, AccessibleOrganisationUnits, true)
 }
 
-func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string) ([]OrganisationUnit, error) {
+func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
 	rows, err := r.db.Query(ctx, scope+`
- SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id
- FROM organisation_unit_hierrachy unit JOIN accessible ON accessible.id = unit.id
- ORDER BY unit.hierarchy_level, unit.org_unit_name, unit.id`, userID)
+ , scoped_units AS (
+  SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id,
+   (NOT $2::boolean OR EXISTS (
+    SELECT 1 FROM provider p WHERE p.organisation_unit_id = unit.id
+   )) AS selectable
+  FROM organisation_unit_hierrachy unit JOIN accessible ON accessible.id = unit.id
+ ), visible_units(id, parent_id) AS (
+  SELECT id, parent_id FROM scoped_units WHERE selectable
+  UNION
+  SELECT parent.id, parent.parent_id
+  FROM scoped_units parent JOIN visible_units child ON child.parent_id = parent.id
+ )
+ SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id, unit.selectable
+ FROM scoped_units unit JOIN visible_units visible ON visible.id = unit.id
+ ORDER BY unit.hierarchy_level, unit.org_unit_name, unit.id`, userID, providersOnly)
 	if err != nil {
 		return nil, fmt.Errorf("list accessible organisation units: %w", err)
 	}
@@ -63,7 +76,7 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 	units := make([]OrganisationUnit, 0)
 	for rows.Next() {
 		var unit OrganisationUnit
-		if err := rows.Scan(&unit.ID, &unit.UID, &unit.Name, &unit.Level, &unit.ParentID); err != nil {
+		if err := rows.Scan(&unit.ID, &unit.UID, &unit.Name, &unit.Level, &unit.ParentID, &unit.Selectable); err != nil {
 			return nil, err
 		}
 		units = append(units, unit)
