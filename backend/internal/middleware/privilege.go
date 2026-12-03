@@ -12,10 +12,7 @@ type PrivilegeLoader interface {
 	ListActivePrivilegeCodes(context.Context, int64) ([]string, error)
 }
 
-// RequirePrivilege allows a request when the authenticated user currently
-// holds at least one of codes. Privileges are loaded from the database on
-// every request rather than read from the token, so a revoked role or
-// privilege grant stops working immediately. It must run after Authenticate.
+// RequirePrivilege allows users holding any of codes, loaded per request; run after Authenticate.
 func RequirePrivilege(loader PrivilegeLoader, codes ...string) func(http.Handler) http.Handler {
 	required := make([]string, 0, len(codes))
 	for _, code := range codes {

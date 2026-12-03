@@ -32,10 +32,7 @@ func (r *AuthRepository) FindUserByIdentifier(ctx context.Context, identifier st
 	return user, nil
 }
 
-// ListActivePrivilegeCodes returns the distinct codes of the privileges the
-// user currently holds: through role assignments that are in effect, on
-// current roles, with role-privilege grants that are in effect, for active
-// privileges.
+// ListActivePrivilegeCodes returns the user's privileges from current roles and grants in effect.
 func (r *AuthRepository) ListActivePrivilegeCodes(ctx context.Context, userID int64) ([]string, error) {
 	const query = `
 		SELECT DISTINCT privilege.privilege_code
