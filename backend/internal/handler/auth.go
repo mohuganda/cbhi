@@ -49,8 +49,7 @@ func (h *Handler) CurrentUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return
 	}
-	// Privileges are not in the token, so they are loaded on every call and a
-	// revoked privilege is gone on the next one.
+	// Privileges are loaded on every call; they are not in the token.
 	if h.privileges == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "privilege lookup is unavailable"})
 		return

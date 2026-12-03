@@ -57,8 +57,7 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 	if err != nil {
 		return nil, err
 	}
-	// Loaded after the token is issued: privileges are returned to the client
-	// but never carried in the token.
+	// Privileges are returned but never put in the token.
 	if principal.Privileges, err = s.users.ListActivePrivilegeCodes(ctx, user.ID); err != nil {
 		return nil, fmt.Errorf("load user privileges: %w", err)
 	}
@@ -95,8 +94,7 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 	if err != nil {
 		return nil, err
 	}
-	// Loaded after the token is issued: privileges are returned to the client
-	// but never carried in the token.
+	// Privileges are returned but never put in the token.
 	if refreshed.Privileges, err = s.users.ListActivePrivilegeCodes(ctx, user.ID); err != nil {
 		return nil, fmt.Errorf("load user privileges: %w", err)
 	}
