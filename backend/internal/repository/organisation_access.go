@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
 // UNION deduplicates overlapping memberships and terminates even if parent links cycle.
@@ -19,7 +20,7 @@ const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM organisation_unit_hierrachy unit
  WHERE unit.is_current=TRUE AND unit.status = 'ACTIVE' AND EXISTS (
  SELECT 1 FROM user_role assignment JOIN role ON role.id = assignment.role_id
- WHERE role.is_current=TRUE AND assignment.user_id = $1 AND LOWER(role.role_name) = 'imis administrator'
+ WHERE role.is_current=TRUE AND assignment.user_id = $1 AND role.role_code = '` + model.RoleIMISAdministrator + `'
  AND assignment.effective_start_date <= CURRENT_TIMESTAMP
  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
  )
