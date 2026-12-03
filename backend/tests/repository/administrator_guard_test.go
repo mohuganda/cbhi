@@ -28,8 +28,7 @@ func TestLastAdministratorCannotBeRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Users 1 and 2 are Scheme Administrators, 3 is the only IMIS Administrator,
-	// 4 is a clerk, and 5 is an inactive Scheme Administrator who doesn't count.
+	// Users 1, 2 Scheme Administrators; 3 the only IMIS Administrator; 4 a clerk; 5 inactive.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE "user"(LIKE public."user" INCLUDING ALL);
  CREATE TEMP TABLE role(LIKE public.role INCLUDING ALL);
  CREATE TEMP TABLE user_role(LIKE public.user_role INCLUDING ALL);
@@ -67,8 +66,7 @@ func TestLastAdministratorCannotBeRemoved(t *testing.T) {
 	if err := roles.ReplaceActive(ctx, uuid(1), []string{"Clerk"}, "test"); err != nil {
 		t.Fatalf("removing one of two administrators: %v", err)
 	}
-	// The other is now the last active one (user 5 is inactive): every way of
-	// removing them is refused and changes nothing.
+	// User 2 is now the last active one: every removal is refused.
 	if err := roles.ReplaceActive(ctx, uuid(2), []string{"Clerk"}, "test"); !errors.Is(err, repository.ErrLastAdministrator) {
 		t.Fatalf("replace roles of the last administrator: %v", err)
 	}

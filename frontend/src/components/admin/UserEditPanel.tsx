@@ -10,9 +10,7 @@ import { listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, repl
 
 export type EditableUser = { organisationUnitID?: number; uuid: string; username: string; firstName: string; middleName: string; lastName: string; email: string; phoneNumber: string; gender: string; rawStatus: string; isActive: boolean; roles: string[]; roleAssignments?: RoleAssignment[] };
 
-// isSelf: the signed-in administrator is editing their own account. The API
-// refuses changes to your own roles and deactivating yourself, so those fields
-// are locked and left unchanged on save.
+// isSelf locks roles and status: the API refuses changing your own.
 export function UserEditPanel({ user, updatedBy, onClose, onUpdated, isSelf = false }: { user: EditableUser; updatedBy: string; onClose: () => void; onUpdated: () => void; isSelf?: boolean }) {
   const [activeSection, setActiveSection] = useState("edit-user-account");
   const [saving, setSaving] = useState(false);

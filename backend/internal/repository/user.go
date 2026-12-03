@@ -201,8 +201,7 @@ func (r *UserRepository) List(ctx context.Context) ([]model.User, error) {
 // Update changes account and profile fields. Password hashes and creation audit
 // fields are deliberately left unchanged.
 func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.User, error) {
-	// The update runs in a transaction so that deactivating a user can be
-	// checked against removing the last administrator.
+	// A transaction, so deactivation can be checked against the last administrator.
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {
 		return nil, errors.New("user update requires transactions")
