@@ -36,6 +36,7 @@ type Member struct {
 	SchemeName              string      `json:"scheme_name,omitempty"`
 	OrganisationName        string      `json:"organisation_name,omitempty"`
 	RelationshipToPrincipal string      `json:"relationship_to_principal,omitempty"`
+	IsPrincipal             bool        `json:"is_principal"`
 }
 
 type MemberAddress struct {

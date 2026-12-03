@@ -1,2 +1,3 @@
 .entity-registration-form .member-section-grid > .cds--form-item:has(#priced-description),
 .entity-registration-form .member-section-grid > .cds--form-item:has(#priced-remarks) { grid-column: 1 / -1; }
+.member-registration-modal .entity-registration-form #priced-service-section { overflow: visible; z-index: 2; }
