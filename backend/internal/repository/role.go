@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
@@ -303,4 +305,17 @@ func guardAdministrators(ctx context.Context, tx pgx.Tx) (func() error, error) {
 		}
 		return nil
 	}, nil
+}
+
+// setAuditActor gives the access audit triggers the authenticated user for this transaction.
+func setAuditActor(ctx context.Context, tx pgx.Tx) error {
+	principal, ok := middleware.PrincipalFromContext(ctx)
+	if !ok {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('cbhi.actor_user_id', $1, true), set_config('cbhi.actor_username', $2, true)`,
+		strconv.FormatInt(principal.UserID, 10), principal.Username); err != nil {
+		return fmt.Errorf("set audit actor: %w", err)
+	}
+	return nil
 }

@@ -22,8 +22,7 @@ func (auditorToken) Verify(string) (model.Principal, error) {
 	return model.Principal{UserID: 7777, Username: "auditor"}, nil
 }
 
-// authenticatedContext returns a context carrying the auditor principal, as
-// the API's middleware would set it.
+// authenticatedContext returns a context carrying the auditor principal.
 func authenticatedContext(t *testing.T) context.Context {
 	t.Helper()
 	var ctx context.Context
@@ -36,9 +35,7 @@ func authenticatedContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// Opt-in PostgreSQL test against the migrated schema. The audit triggers live
-// on the real tables, so fixtures are written there inside a transaction that
-// is rolled back.
+// Triggers live on the real tables, so fixtures go there in a rolled-back transaction.
 func TestAccessChangesAreAudited(t *testing.T) {
 	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
 		t.Skip("set CBHI_INTEGRATION_TESTS=1")
@@ -79,8 +76,7 @@ func TestAccessChangesAreAudited(t *testing.T) {
 		t.Fatalf("seed insert actor = %q %v, want the database login", actor, actorID)
 	}
 
-	// A role change through the API records the authenticated user, with the
-	// ended assignment's before/after and the new assignment.
+	// An API role change records the user, the ended assignment and the new one.
 	if err := repository.NewRoleRepository(tx).ReplaceActive(authenticatedContext(t), userUUID, []string{"Audit Test B"}, "auditor"); err != nil {
 		t.Fatal(err)
 	}
