@@ -182,8 +182,7 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
 	}
-	// The start date is never changed by an update (Task 61), so the expiry
-	// date is checked against the stored one.
+	// Updates never change the start date; check expiry against the stored one.
 	if item.ExpiryDate != nil && item.ExpiryDate.Before(startDate) {
 		return nil, ErrExpiryBeforeEnrolmentStart
 	}

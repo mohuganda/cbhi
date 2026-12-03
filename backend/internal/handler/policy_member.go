@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -158,9 +159,7 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "principal_policy_member_id and relationship_type are required for a non-principal member"})
 		return
 	}
-	// The start date of an existing enrolment cannot be changed; any
-	// effective_date in the request is ignored. The repository checks the
-	// expiry date against the stored start date.
+	// The start date cannot change; the repository checks expiry against it.
 	expiryDate, err := parseOptionalDate(request.ExpiryDate)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date must use YYYY-MM-DD"})
@@ -195,4 +194,12 @@ func (h *Handler) ListRelationshipTypes(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, items)
+}
+
+var eastAfricaTime = time.FixedZone("EAT", 3*60*60)
+
+// enrolmentStartDate is today in Uganda (EAT); client effective dates are ignored.
+func enrolmentStartDate() time.Time {
+	year, month, day := time.Now().In(eastAfricaTime).Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
