@@ -41,10 +41,10 @@ func TestStartEncounter(t *testing.T) {
 	t.Parallel()
 	stub := &encounterStarterStub{item: &model.ServiceEncounter{ID: 1, EncounterNumber: "ENC-001", ProviderID: 9, ProviderName: "Kampala Clinic", Status: "IN_PROGRESS"}}
 	h := handler.NewWithEncounterStarterAndMemberAccess(stub, &memberAccessStub{allowed: true}, &packageScopeStub{allowed: true})
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"outpatient","notes":"Initial visit","created_by":"admin"}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"outpatient","notes":"Initial visit","created_by":"forged"}`))
 	response := httptest.NewRecorder()
-	authenticated(h.StartEncounter, response, request)
-	if response.Code != http.StatusCreated || stub.input == nil || stub.input.MemberNumber != "CBHI-001" || stub.input.PolicyID != 4 || stub.input.EncounterType != "OUTPATIENT" {
+	serveAs("admin", h.StartEncounter, response, request)
+	if response.Code != http.StatusCreated || stub.input == nil || stub.input.MemberNumber != "CBHI-001" || stub.input.PolicyID != 4 || stub.input.EncounterType != "OUTPATIENT" || stub.input.CreatedBy != "admin" {
 		t.Fatalf("unexpected response: %d %s input=%#v", response.Code, response.Body.String(), stub.input)
 	}
 	if !strings.Contains(response.Body.String(), `"encounter_number":"ENC-001"`) || !strings.Contains(response.Body.String(), `"provider_name":"Kampala Clinic"`) {
@@ -57,7 +57,7 @@ func TestStartEncounterRejectsInactiveEnrollment(t *testing.T) {
 	h := handler.NewWithEncounterStarterAndMemberAccess(&encounterStarterStub{err: repository.ErrNoActivePolicyEnrollment}, &memberAccessStub{allowed: true}, &packageScopeStub{allowed: true})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 	response := httptest.NewRecorder()
-	authenticated(h.StartEncounter, response, request)
+	serveAs("admin", h.StartEncounter, response, request)
 	if response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d: %s", response.Code, response.Body.String())
 	}
@@ -68,7 +68,7 @@ func TestStartEncounterRejectsDuplicateForToday(t *testing.T) {
 	h := handler.NewWithEncounterStarterAndMemberAccess(&encounterStarterStub{err: repository.ErrEncounterAlreadyExists}, &memberAccessStub{allowed: true}, &packageScopeStub{allowed: true})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 	response := httptest.NewRecorder()
-	authenticated(h.StartEncounter, response, request)
+	serveAs("admin", h.StartEncounter, response, request)
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "already has an encounter") {
 		t.Fatalf("expected duplicate conflict, got %d: %s", response.Code, response.Body.String())
 	}
@@ -91,7 +91,7 @@ func TestStartEncounterRequiresMemberAccess(t *testing.T) {
 			h := handler.NewWithEncounterStarterAndMemberAccess(stub, tc.access, &packageScopeStub{allowed: true})
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":" CBHI-OTHER ","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 			response := httptest.NewRecorder()
-			authenticated(h.StartEncounter, response, request)
+			serveAs("admin", h.StartEncounter, response, request)
 			if response.Code != tc.want || (stub.input != nil) != tc.started {
 				t.Fatalf("status %d started %v, want %d started %v: %s", response.Code, stub.input != nil, tc.want, tc.started, response.Body.String())
 			}
@@ -110,7 +110,7 @@ func TestStartEncounterWithoutAccessCheckerFailsClosed(t *testing.T) {
 	h := handler.NewWithEncounterStarter(stub)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 	response := httptest.NewRecorder()
-	authenticated(h.StartEncounter, response, request)
+	serveAs("admin", h.StartEncounter, response, request)
 	if response.Code != http.StatusServiceUnavailable || stub.input != nil {
 		t.Fatalf("status %d started %v; want 503 and no encounter", response.Code, stub.input != nil)
 	}
@@ -133,7 +133,7 @@ func TestStartEncounterRequiresPackageInScope(t *testing.T) {
 			h := handler.NewWithEncounterStarterAndMemberAccess(stub, &memberAccessStub{allowed: true}, tc.scope)
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 			response := httptest.NewRecorder()
-			authenticated(h.StartEncounter, response, request)
+			serveAs("admin", h.StartEncounter, response, request)
 			if response.Code != tc.want || (stub.input != nil) != tc.started {
 				t.Fatalf("status %d started %v, want %d started %v: %s", response.Code, stub.input != nil, tc.want, tc.started, response.Body.String())
 			}
@@ -149,7 +149,7 @@ func TestStartEncounterChecksMemberBeforePackage(t *testing.T) {
 	h := handler.NewWithEncounterStarterAndMemberAccess(&encounterStarterStub{}, &memberAccessStub{allowed: false}, scope)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-OTHER","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 	response := httptest.NewRecorder()
-	authenticated(h.StartEncounter, response, request)
+	serveAs("admin", h.StartEncounter, response, request)
 	if response.Code != http.StatusBadRequest || scope.policy != 0 {
 		t.Fatalf("status %d package checked %v; an out-of-scope member must be rejected first", response.Code, scope.policy != 0)
 	}
@@ -160,8 +160,21 @@ func TestStartEncounterWithoutPackageCheckerFailsClosed(t *testing.T) {
 	h := handler.NewWithEncounterStarterAndMemberAccess(stub, &memberAccessStub{allowed: true}, nil)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 	response := httptest.NewRecorder()
-	authenticated(h.StartEncounter, response, request)
+	serveAs("admin", h.StartEncounter, response, request)
 	if response.Code != http.StatusServiceUnavailable || stub.input != nil {
 		t.Fatalf("status %d started %v; want 503 and no encounter", response.Code, stub.input != nil)
+	}
+}
+
+func TestStartEncounterRequiresAuthenticatedActor(t *testing.T) {
+	t.Parallel()
+	stub := &encounterStarterStub{}
+	h := handler.NewWithEncounterStarter(stub)
+	// A body naming a creator is not enough: the actor comes only from the token.
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
+	response := httptest.NewRecorder()
+	h.StartEncounter(response, request)
+	if response.Code != http.StatusUnauthorized || stub.input != nil {
+		t.Fatalf("got %d with input %#v, want 401 and no encounter", response.Code, stub.input)
 	}
 }
