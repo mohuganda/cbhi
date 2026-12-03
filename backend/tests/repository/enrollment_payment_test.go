@@ -88,6 +88,10 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 			t.Fatal("failed payment left enrollment or member number behind")
 		}
 	}
+	// The principal's premium must cover a dependant place (Task 59).
+	if _, err := tx.Exec(ctx, `UPDATE policy_member SET dependants_covered=1 WHERE id=$1`, principal.ID); err != nil {
+		t.Fatal(err)
+	}
 	relationship := int64(1)
 	_, err = repo.Enroll(ctx, &model.PolicyMember{MemberID: 5, PolicyID: 1, PrincipalPolicyMemberID: &principal.ID, RelationshipType: &relationship, EffectiveDate: date, Status: "active", CreatedBy: "authenticated-user"})
 	if err != nil {
