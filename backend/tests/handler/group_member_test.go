@@ -109,8 +109,7 @@ func TestAssignGroupMemberCurrentFlagAndExitDate(t *testing.T) {
 	}
 }
 
-// Group and member registration create memberships through the same parser,
-// so they apply the same rules.
+// Registrations use the same parser, so the same rules apply.
 func TestRegistrationMembershipsRejectNonCurrentOrPastExit(t *testing.T) {
 	for _, member := range []string{`"is_current":false`, `"exit_date":"2000-01-02"`} {
 		groupRegistrar := &groupRegistrarStub{}

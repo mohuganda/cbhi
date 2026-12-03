@@ -80,8 +80,7 @@ func parseGroupMemberAssignment(request assignGroupMemberRequest, defaultCreated
 	if err != nil {
 		return nil, fmt.Errorf("exit_date must use YYYY-MM-DD")
 	}
-	// is_current is the soft-delete flag, so a new membership is always
-	// current. An explicit false would create an already-deleted row.
+	// is_current is the soft-delete flag; new memberships are always current.
 	if request.IsCurrent != nil && !*request.IsCurrent {
 		return nil, fmt.Errorf("is_current cannot be false; new group memberships are always current")
 	}
@@ -102,8 +101,7 @@ func parseGroupMemberAssignment(request assignGroupMemberRequest, defaultCreated
 	}, nil
 }
 
-// currentDate is today's date at midnight UTC, comparable with dates from
-// parseDate.
+// currentDate is today at midnight UTC, comparable with parseDate.
 func currentDate() time.Time {
 	year, month, day := time.Now().Date()
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
