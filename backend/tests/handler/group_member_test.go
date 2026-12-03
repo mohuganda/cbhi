@@ -76,3 +76,62 @@ func TestAssignGroupMemberRejectsInactiveGroupOrMember(t *testing.T) {
 		})
 	}
 }
+
+func TestAssignGroupMemberCurrentFlagAndExitDate(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		extra   string
+		want    int
+		message string
+	}{
+		{"omitted is_current defaults to current", ``, http.StatusCreated, ""},
+		{"explicit true is accepted", `,"is_current":true`, http.StatusCreated, ""},
+		{"false is rejected", `,"is_current":false`, http.StatusBadRequest, "is_current cannot be false"},
+		{"future exit date is accepted", `,"exit_date":"2099-12-31"`, http.StatusCreated, ""},
+		{"past exit date is rejected", `,"exit_date":"2000-01-02"`, http.StatusBadRequest, "exit_date cannot be in the past"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assigner := &groupMemberAssignerStub{}
+			h := handler.NewWithGroupMemberAssigner(assigner)
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/group-members", strings.NewReader(`{"group_number":"GRP-001","member_number":"MEM-001","join_date":"2000-01-01","created_by":"admin"`+tc.extra+`}`))
+			response := httptest.NewRecorder()
+			h.AssignGroupMember(response, request)
+			if response.Code != tc.want || !strings.Contains(response.Body.String(), tc.message) {
+				t.Fatalf("got %d %s, want %d %q", response.Code, response.Body.String(), tc.want, tc.message)
+			}
+			if tc.want == http.StatusCreated && !assigner.assignment.GroupMember.IsCurrent {
+				t.Fatal("a new membership must be current")
+			}
+			if tc.want != http.StatusCreated && assigner.assignment != nil {
+				t.Fatal("a rejected request must not reach the repository")
+			}
+		})
+	}
+}
+
+// Group and member registration create memberships through the same parser,
+// so they apply the same rules.
+func TestRegistrationMembershipsRejectNonCurrentOrPastExit(t *testing.T) {
+	for _, member := range []string{`"is_current":false`, `"exit_date":"2000-01-02"`} {
+		groupRegistrar := &groupRegistrarStub{}
+		response := httptest.NewRecorder()
+		handler.NewWithGroupRegistrar(groupRegistrar).RegisterGroup(response, httptest.NewRequest(http.MethodPost, "/api/v1/groups", strings.NewReader(`{
+			"group_number":"GRP-001","group_name":"Bukoto Traders","group_type":"Community Group","registration_date":"2026-08-14",
+			"status":"active","created_by":"admin",
+			"address":{"country":"Uganda","status":"active","effective_start_date":"2026-08-14T10:00:00+03:00"},
+			"members":[{"member_number":"MEM-001","join_date":"2000-01-01",`+member+`}]}`)))
+		if response.Code != http.StatusBadRequest || groupRegistrar.registration != nil {
+			t.Fatalf("group registration with %s: got %d %s", member, response.Code, response.Body.String())
+		}
+
+		memberRegistrar := &memberRegistrarStub{}
+		response = httptest.NewRecorder()
+		handler.NewWithMemberRegistrar(memberRegistrar).RegisterMember(response, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(`{
+			"first_name":"Jane","last_name":"Doe","date_of_birth":"1995-04-20","status":"active","created_by":"admin",
+			"address":{"address_type_code":"HOME","status":"active","effective_start_date":"2026-08-13T10:00:00+03:00"},
+			"group_assignment":{"group_number":"GRP-001","join_date":"2000-01-01",`+member+`}}`)))
+		if response.Code != http.StatusBadRequest || memberRegistrar.registration != nil {
+			t.Fatalf("member registration with %s: got %d %s", member, response.Code, response.Body.String())
+		}
+	}
+}

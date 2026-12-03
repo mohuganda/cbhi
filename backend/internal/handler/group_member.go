@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
@@ -79,6 +80,14 @@ func parseGroupMemberAssignment(request assignGroupMemberRequest, defaultCreated
 	if err != nil {
 		return nil, fmt.Errorf("exit_date must use YYYY-MM-DD")
 	}
+	// is_current is the soft-delete flag, so a new membership is always
+	// current. An explicit false would create an already-deleted row.
+	if request.IsCurrent != nil && !*request.IsCurrent {
+		return nil, fmt.Errorf("is_current cannot be false; new group memberships are always current")
+	}
+	if exitDate != nil && exitDate.Before(currentDate()) {
+		return nil, fmt.Errorf("exit_date cannot be in the past for a current group membership")
+	}
 	createdBy := request.CreatedBy
 	if createdBy == "" {
 		createdBy = defaultCreatedBy
@@ -88,7 +97,14 @@ func parseGroupMemberAssignment(request assignGroupMemberRequest, defaultCreated
 		GroupMember: model.GroupMember{
 			MemberRole: request.MemberRole, MembershipNumber: request.MembershipNumber,
 			JoinDate: joinDate, ExitDate: exitDate,
-			IsCurrent: boolValue(request.IsCurrent, true), CreatedBy: createdBy,
+			IsCurrent: true, CreatedBy: createdBy,
 		},
 	}, nil
+}
+
+// currentDate is today's date at midnight UTC, comparable with dates from
+// parseDate.
+func currentDate() time.Time {
+	year, month, day := time.Now().Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }

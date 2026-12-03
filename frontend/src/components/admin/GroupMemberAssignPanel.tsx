@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
+import { Button, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
 import { Close, Group } from "@carbon/icons-react";
 import { assignGroupMember, listGroups } from "../../api/resources";
 import type { GroupRecord, MemberRecord } from "../../api/resources";
@@ -10,7 +10,6 @@ export function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned 
   const [groups, setGroups] = useState<GroupRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [current, setCurrent] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => { listGroups().then((items) => setGroups(items.filter((item) => item.is_current && item.status.toLowerCase() === "active"))).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false)); }, []);
@@ -20,8 +19,9 @@ export function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned 
     const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim();
     const joinDate = value("join_date"); const exitDate = value("exit_date");
     if (exitDate && exitDate < joinDate) { setError("Exit date cannot precede join date."); setSaving(false); return; }
+    if (exitDate && exitDate < today) { setError("Exit date cannot be in the past."); setSaving(false); return; }
     try {
-      await assignGroupMember({ group_number: value("group_number"), member_id: member.id, member_number: member.number || "", member_role: value("member_role") || null, membership_number: value("membership_number") || null, join_date: joinDate, exit_date: exitDate || null, is_current: current, created_by: createdBy });
+      await assignGroupMember({ group_number: value("group_number"), member_id: member.id, member_number: member.number || "", member_role: value("member_role") || null, membership_number: value("membership_number") || null, join_date: joinDate, exit_date: exitDate || null, created_by: createdBy });
       onAssigned();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not assign member to group."); }
     finally { setSaving(false); }
@@ -32,8 +32,7 @@ export function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned 
     <Select id="assignment-member-role" name="member_role" labelText="Member role" defaultValue="member"><SelectItem value="member" text="Member" /><SelectItem value="leader" text="Group leader" /><SelectItem value="secretary" text="Secretary" /><SelectItem value="treasurer" text="Treasurer" /></Select>
     <TextInput id="assignment-membership-number" name="membership_number" labelText="Group membership number" />
     <TextInput id="assignment-join-date" name="join_date" type="date" labelText="Join date" defaultValue={today} required />
-    <TextInput id="assignment-exit-date" name="exit_date" type="date" labelText="Exit date" />
-    <Checkbox id="assignment-current" labelText="Current group membership" checked={current} onChange={(_, data) => setCurrent(data.checked)} />
+    <TextInput id="assignment-exit-date" name="exit_date" type="date" labelText="Exit date" min={today} />
     <Button type="submit" renderIcon={Group} disabled={saving || loading || groups.length === 0}>{saving ? "Assigning…" : "Assign to group"}</Button>
   </form></div>;
 }
