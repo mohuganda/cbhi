@@ -33,7 +33,9 @@ func (r *GroupMemberRepository) Assign(ctx context.Context, assignment *model.Gr
 	}
 
 	var memberID int64
-	memberLookup := r.db.QueryRow(ctx, `SELECT id FROM member WHERE is_current=TRUE AND id = $1 OR ($1 <= 0 AND number = $2)`, assignment.MemberID, assignment.MemberNumber)
+	// The parentheses matter: without them AND binds tighter than OR, and a
+	// lookup by member number would also match soft-deleted members.
+	memberLookup := r.db.QueryRow(ctx, `SELECT id FROM member WHERE is_current=TRUE AND (id = $1 OR ($1 <= 0 AND number = $2))`, assignment.MemberID, assignment.MemberNumber)
 	if err := memberLookup.Scan(&memberID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupMemberNotFound
 	} else if err != nil {
