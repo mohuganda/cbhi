@@ -336,6 +336,12 @@ Edit `.env.production` with:
 | `ACCESS_TOKEN_TTL` | Positive duration; default is `15m`. This is the idle timeout: the frontend renews the token through `POST /api/v1/auth/refresh` while the user is active, so users are signed out only after this long without activity. |
 | `NATIONALITIES` | Optional comma-separated member Nationality options; default is the East African Community states (`UGANDA,KENYA,TANZANIA,RWANDA,BURUNDI,SOUTH SUDAN,DEMOCRATIC REPUBLIC OF THE CONGO,SOMALIA`). Names are upper-cased; the API refuses to start if the list is empty, has blank or duplicate entries, uses characters other than letters, spaces, `.`, `'` or `-`, or omits `UGANDA`. Restart the backend after changing it. |
 | `FRONTEND_PORT` | HTTP port published on all IPv4 interfaces; default is `3000`. |
+| `RATE_LIMIT_ENABLED` | Optional; default `true`. Set `false` to disable all API rate limiting. |
+| `RATE_LIMIT_TRUSTED_PROXIES` | Comma-separated IPs or CIDR prefixes whose `X-Real-IP` header identifies the client. Production Compose defaults to Docker's private ranges (`172.16.0.0/12,192.168.0.0/16,10.0.0.0/8`) so the bundled nginx can forward browser addresses. If you place another reverse proxy or load balancer in front of nginx, configure nginx's `real_ip` module so `X-Real-IP` carries the true client address. |
+| `RATE_LIMIT_IP_RATE` / `RATE_LIMIT_IP_BURST` | Every API request per client IP, except `/health`. Default `30/s`, burst `120`. Raise these for facilities where many users share one public IP. |
+| `RATE_LIMIT_USER_RATE` / `RATE_LIMIT_USER_BURST` | Authenticated requests per user, checked before the account lookup. Default `15/s`, burst `60`. |
+| `RATE_LIMIT_LOGIN_IP_RATE` / `RATE_LIMIT_LOGIN_IP_BURST` | `POST /api/v1/auth/login` attempts per client IP. Default `120/h`, burst `30`. |
+| `RATE_LIMIT_LOGIN_ACCOUNT_RATE` / `RATE_LIMIT_LOGIN_ACCOUNT_BURST` | Failed logins per account (username or email, case-insensitive) from any IP. Successful logins are not charged. Default `10/h`, burst `5`: five quick failures, then one attempt every six minutes. |
 
 Replace every `REPLACE_...` placeholder, protect the file (`chmod 600
 .env.production`), and keep it out of source control. `prod-config` checks Compose
