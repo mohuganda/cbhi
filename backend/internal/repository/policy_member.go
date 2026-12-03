@@ -156,8 +156,7 @@ func (r *PolicyMemberRepository) ListByMember(ctx context.Context, memberID int6
 	return items, rows.Err()
 }
 
-// Locate returns the member and current package of a current enrolment, so
-// callers can check access before changing it.
+// Locate returns the member and current package of a current enrolment.
 func (r *PolicyMemberRepository) Locate(ctx context.Context, id int64) (memberID, policyID int64, err error) {
 	err = r.db.QueryRow(ctx, `SELECT member_id, policy_id FROM policy_member WHERE is_current=TRUE AND id = $1`, id).Scan(&memberID, &policyID)
 	if errors.Is(err, pgx.ErrNoRows) {

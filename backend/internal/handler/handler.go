@@ -319,6 +319,11 @@ func (anyMember) CanAccessMember(context.Context, int64, int64, string) (bool, e
 	return true, nil
 }
 
+// anyEnrolment locates every enrolment as member 1 on package 1.
+type anyEnrolment struct{}
+
+func (anyEnrolment) Locate(context.Context, int64) (int64, int64, error) { return 1, 1, nil }
+
 type anyUser struct{}
 
 func (anyUser) CanAccessUser(context.Context, int64, pgtype.UUID) (bool, error)  { return true, nil }
@@ -366,5 +371,5 @@ func NewWithPrivilegeLister(privileges PrivilegeLister) *Handler {
 
 // NewWithPolicyMemberEnrollment is for enrolment tests that don't exercise member scope.
 func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
-	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: anyMember{}}
+	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: anyMember{}, policyMemberLocator: anyEnrolment{}}
 }
