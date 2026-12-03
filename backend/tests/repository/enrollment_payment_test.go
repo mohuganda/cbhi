@@ -29,15 +29,15 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp);
- CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text);
- CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint);
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE relationship_type(id bigint,code text,description text);
  CREATE TEMP TABLE policy_member(LIKE public.policy_member INCLUDING ALL);
  CREATE TEMP TABLE policy_premium(LIKE public.policy_premium INCLUDING ALL);
  CREATE TEMP TABLE premium_invoice(LIKE public.premium_invoice INCLUDING ALL);
  CREATE TEMP TABLE premium_payment(LIKE public.premium_payment INCLUDING ALL);
- INSERT INTO member VALUES(1,NULL,NULL,NULL),(2,NULL,NULL,NULL),(3,NULL,NULL,NULL),(4,NULL,NULL,NULL),(5,NULL,NULL,NULL),(6,NULL,NULL,NULL),(7,NULL,NULL,NULL);
+ INSERT INTO member VALUES(1,NULL,NULL,NULL),(2,NULL,NULL,NULL),(3,NULL,NULL,NULL),(4,NULL,NULL,NULL),(5,NULL,NULL,NULL),(6,NULL,NULL,NULL),(7,NULL,NULL,NULL),(8,NULL,NULL,NULL);
  INSERT INTO scheme VALUES(1,'PAY'); INSERT INTO policy VALUES(1,1);
  INSERT INTO relationship_type VALUES(1,'CHILD','Child');
  ALTER TABLE member ADD COLUMN status text DEFAULT 'active', ADD COLUMN deceased boolean DEFAULT FALSE;
@@ -130,12 +130,12 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	if count != 2 {
 		t.Fatal("failed payments left invoices behind")
 	}
-	// Entered totals are saved independently of package price and dependant count.
+	// Covered dependants may go up to the package maximum (5 here).
 	for _, tc := range []struct {
 		member     int64
 		dependants int
 		amount     string
-	}{{2, 1, "175000"}, {3, 8, "250000"}} {
+	}{{2, 1, "175000"}, {3, 5, "250000"}} {
 		p := payment("count-"+tc.amount, tc.amount)
 		p.DependantsCovered = tc.dependants
 		p.TotalAmountPayable = json.Number(tc.amount)
@@ -151,6 +151,20 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 		if stored != tc.dependants || result.DependantsCovered != tc.dependants || total != tc.amount+".00" {
 			t.Fatalf("incorrect count billing: count=%d response=%d total=%s", stored, result.DependantsCovered, total)
 		}
+	}
+	// Over the maximum is rejected and leaves nothing behind.
+	over := payment("too-many-dependants", "100000")
+	over.DependantsCovered = 6
+	if _, err := enroll(8, over); !errors.Is(err, repository.ErrTooManyCoveredDependants) {
+		t.Fatalf("dependants above max_dependants: %v", err)
+	}
+	var leftover int
+	var leftoverNumber *string
+	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM policy_member WHERE member_id=8),number FROM member WHERE id=8`).Scan(&leftover, &leftoverNumber); err != nil {
+		t.Fatal(err)
+	}
+	if leftover != 0 || leftoverNumber != nil {
+		t.Fatal("rejected dependant count left an enrollment or member number behind")
 	}
 	p := payment("negative-dependants", "100000")
 	p.DependantsCovered = -1
