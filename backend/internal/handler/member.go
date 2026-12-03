@@ -144,7 +144,16 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.db != nil && (request.Address != nil || request.GroupAssignment != nil) {
-		if err := h.updateMemberRegistrationDetails(r, id, request.Address, request.GroupAssignment, updatedBy); err != nil {
+		err := h.updateMemberRegistrationDetails(r, id, request.Address, request.GroupAssignment, updatedBy)
+		if errors.Is(err, repository.ErrGroupNotFound) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "group not found"})
+			return
+		}
+		if errors.Is(err, repository.ErrGroupInactive) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return
+		}
+		if err != nil {
 			slog.Error("update member registration details", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "member updated, but registration details could not be updated"})
 			return

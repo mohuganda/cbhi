@@ -97,7 +97,9 @@ func migrationSchema(t *testing.T) string {
 	if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %[1]s;
 		CREATE TABLE %[1]s."user" (id bigint PRIMARY KEY);
 		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY);
-		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);`, schema)); err != nil {
+		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);
+		CREATE TABLE %[1]s.group_member (id bigint PRIMARY KEY, group_id bigint, member_id bigint, join_date date, exit_date date,
+			is_current boolean, updated_by text, updated_at timestamp);`, schema)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -138,7 +140,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261020000001") {
+	if err != nil || !strings.Contains(out, "version: 20261203130000") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Running the legacy migrations again over their own changes must succeed,

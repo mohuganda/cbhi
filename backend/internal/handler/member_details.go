@@ -3,6 +3,9 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"strings"
+
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
 type memberAddressDetails struct {
@@ -27,18 +30,7 @@ func (h *Handler) updateMemberRegistrationDetails(r *http.Request, memberID int6
 		}
 	}
 	if group != nil {
-		if group.GroupNumber == "" {
-			_, err := h.db.Exec(r.Context(), `UPDATE group_member SET is_current=FALSE, updated_by=$2, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, updatedBy)
-			return err
-		}
-		tag, err := h.db.Exec(r.Context(), `UPDATE group_member SET group_id=(SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), updated_by=$3, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, group.GroupNumber, updatedBy)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			_, err = h.db.Exec(r.Context(), `INSERT INTO group_member (group_id, member_id, member_role, join_date, is_current, created_by) VALUES ((SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), $1, 'member', CURRENT_DATE, TRUE, $3)`, memberID, group.GroupNumber, updatedBy)
-		}
-		return err
+		return repository.NewGroupMemberRepository(h.db).MoveToGroup(r.Context(), memberID, strings.TrimSpace(group.GroupNumber), updatedBy)
 	}
 	return nil
 }

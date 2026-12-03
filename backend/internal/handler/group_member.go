@@ -60,7 +60,7 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, repository.ErrGroupInactive), errors.Is(err, repository.ErrGroupMemberInactive), errors.Is(err, repository.ErrGroupMemberDeceased):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return
-	case errors.Is(err, repository.ErrGroupMemberAlreadyExists):
+	case errors.Is(err, repository.ErrGroupMemberAlreadyExists), errors.Is(err, repository.ErrAlreadyInGroup):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	case err != nil:

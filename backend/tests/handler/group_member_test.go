@@ -64,6 +64,7 @@ func TestAssignGroupMemberRejectsInactiveGroupOrMember(t *testing.T) {
 		{repository.ErrGroupMemberDeceased, http.StatusUnprocessableEntity, "member is deceased"},
 		{repository.ErrGroupNotFound, http.StatusBadRequest, "group not found"},
 		{repository.ErrGroupMemberNotFound, http.StatusBadRequest, "member not found"},
+		{repository.ErrAlreadyInGroup, http.StatusConflict, "already in this group"},
 	} {
 		t.Run(tc.message, func(t *testing.T) {
 			h := handler.NewWithGroupMemberAssigner(&groupMemberAssignerStub{err: tc.err})
