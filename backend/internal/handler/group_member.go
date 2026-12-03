@@ -38,6 +38,10 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
+		return
+	}
 
 	assignment, err := parseGroupMemberAssignment(request, request.CreatedBy)
 	if err != nil {
@@ -71,7 +75,8 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, created)
 }
 
-func parseGroupMemberAssignment(request assignGroupMemberRequest, defaultCreatedBy string) (*model.GroupMemberAssignment, error) {
+// parseGroupMemberAssignment records the assignment under createdBy, the authenticated user.
+func parseGroupMemberAssignment(request assignGroupMemberRequest, createdBy string) (*model.GroupMemberAssignment, error) {
 	joinDate, err := parseDate(request.JoinDate)
 	if err != nil {
 		return nil, fmt.Errorf("join_date must use YYYY-MM-DD")
@@ -86,10 +91,6 @@ func parseGroupMemberAssignment(request assignGroupMemberRequest, defaultCreated
 	}
 	if exitDate != nil && exitDate.Before(currentDate()) {
 		return nil, fmt.Errorf("exit_date cannot be in the past for a current group membership")
-	}
-	createdBy := request.CreatedBy
-	if createdBy == "" {
-		createdBy = defaultCreatedBy
 	}
 	return &model.GroupMemberAssignment{
 		GroupNumber: request.GroupNumber, MemberID: request.MemberID, MemberNumber: request.MemberNumber,

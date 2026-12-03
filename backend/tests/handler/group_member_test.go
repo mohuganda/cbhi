@@ -37,10 +37,10 @@ func TestAssignGroupMember(t *testing.T) {
 		"member_role":"Chairperson",
 		"membership_number":"GM-001",
 		"join_date":"2026-08-14",
-		"created_by":"admin"
+		"created_by":"forged"
 	}`))
 	response := httptest.NewRecorder()
-	h.AssignGroupMember(response, request)
+	serveAs("admin", h.AssignGroupMember, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
@@ -50,6 +50,9 @@ func TestAssignGroupMember(t *testing.T) {
 	}
 	if !assigner.assignment.GroupMember.IsCurrent {
 		t.Fatal("expected is_current to default to true")
+	}
+	if assigner.assignment.GroupMember.CreatedBy != "admin" {
+		t.Fatalf("created_by = %q, want authenticated admin", assigner.assignment.GroupMember.CreatedBy)
 	}
 }
 
@@ -69,7 +72,7 @@ func TestAssignGroupMemberRejectsInactiveGroupOrMember(t *testing.T) {
 			h := handler.NewWithGroupMemberAssigner(&groupMemberAssignerStub{err: tc.err})
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/group-members", strings.NewReader(`{"group_number":"GRP-001","member_number":"MEM-001","join_date":"2026-08-14","created_by":"admin"}`))
 			response := httptest.NewRecorder()
-			h.AssignGroupMember(response, request)
+			serveAs("admin", h.AssignGroupMember, response, request)
 			if response.Code != tc.want || !strings.Contains(response.Body.String(), tc.message) {
 				t.Fatalf("got %d %s, want %d %q", response.Code, response.Body.String(), tc.want, tc.message)
 			}
@@ -95,7 +98,7 @@ func TestAssignGroupMemberCurrentFlagAndExitDate(t *testing.T) {
 			h := handler.NewWithGroupMemberAssigner(assigner)
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/group-members", strings.NewReader(`{"group_number":"GRP-001","member_number":"MEM-001","join_date":"2000-01-01","created_by":"admin"`+tc.extra+`}`))
 			response := httptest.NewRecorder()
-			h.AssignGroupMember(response, request)
+			serveAs("admin", h.AssignGroupMember, response, request)
 			if response.Code != tc.want || !strings.Contains(response.Body.String(), tc.message) {
 				t.Fatalf("got %d %s, want %d %q", response.Code, response.Body.String(), tc.want, tc.message)
 			}
@@ -114,7 +117,7 @@ func TestRegistrationMembershipsRejectNonCurrentOrPastExit(t *testing.T) {
 	for _, member := range []string{`"is_current":false`, `"exit_date":"2000-01-02"`} {
 		groupRegistrar := &groupRegistrarStub{}
 		response := httptest.NewRecorder()
-		handler.NewWithGroupRegistrar(groupRegistrar).RegisterGroup(response, httptest.NewRequest(http.MethodPost, "/api/v1/groups", strings.NewReader(`{
+		serveAs("admin", handler.NewWithGroupRegistrar(groupRegistrar).RegisterGroup, response, httptest.NewRequest(http.MethodPost, "/api/v1/groups", strings.NewReader(`{
 			"group_number":"GRP-001","group_name":"Bukoto Traders","group_type":"Community Group","registration_date":"2026-08-14",
 			"status":"active","created_by":"admin",
 			"address":{"country":"Uganda","status":"active","effective_start_date":"2026-08-14T10:00:00+03:00"},
@@ -125,7 +128,7 @@ func TestRegistrationMembershipsRejectNonCurrentOrPastExit(t *testing.T) {
 
 		memberRegistrar := &memberRegistrarStub{}
 		response = httptest.NewRecorder()
-		handler.NewWithMemberRegistrar(memberRegistrar).RegisterMember(response, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(`{
+		serveAs("admin", handler.NewWithMemberRegistrar(memberRegistrar).RegisterMember, response, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(`{
 			"first_name":"Jane","last_name":"Doe","date_of_birth":"1995-04-20","status":"active","created_by":"admin",
 			"address":{"address_type_code":"HOME","status":"active","effective_start_date":"2026-08-13T10:00:00+03:00"},
 			"group_assignment":{"group_number":"GRP-001","join_date":"2000-01-01",`+member+`}}`)))

@@ -333,6 +333,11 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			if !valid {
 				return nil, ErrInvalidPrincipalPolicyMember
 			}
+			if isActiveStatus(enrollment.Status) {
+				if err := reserveDependantPlace(ctx, tx, *enrollment.PrincipalPolicyMemberID, 0); err != nil {
+					return nil, err
+				}
+			}
 		}
 		var policyMemberID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO policy_member (
