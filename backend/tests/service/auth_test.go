@@ -164,8 +164,7 @@ func TestAuthServiceRefreshRejectsInactiveOrMismatchedAccount(t *testing.T) {
 	}
 }
 
-// Login and refresh return the user's privileges, but the token does not carry
-// them, so revoking one takes effect on the next GET /auth/me.
+// Privileges are returned but not carried in the token.
 func TestAuthServiceReturnsPrivilegesOutsideTheToken(t *testing.T) {
 	t.Parallel()
 	hash, err := bcrypt.GenerateFromPassword([]byte("correct-password"), bcrypt.MinCost)

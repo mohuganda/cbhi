@@ -249,8 +249,7 @@ type PrivilegeLister interface {
 	ListActivePrivilegeCodes(context.Context, int64) ([]string, error)
 }
 
-// NewWithPrivilegeLister builds a handler whose GET /auth/me loads privileges
-// from the given source.
+// NewWithPrivilegeLister is for /auth/me tests.
 func NewWithPrivilegeLister(privileges PrivilegeLister) *Handler {
 	return &Handler{privileges: privileges}
 }
