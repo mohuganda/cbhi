@@ -28,9 +28,7 @@ func TestOnlyPaidEnrolmentsGiveCover(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Principals: 10 paid (dependant 11), 20 unpaid (dependant 21), 30 with no
-	// invoice (enrolled before payments), 40 paid then a partly paid renewal,
-	// 50 waived.
+	// Principals: 10 paid, 20 unpaid (dependants 11, 21), 30 no invoice, 40 partly paid renewal, 50 waived.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,first_name text,last_name text,status text DEFAULT 'active',is_current boolean DEFAULT TRUE,deceased boolean DEFAULT FALSE);
  CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,is_current boolean DEFAULT TRUE,organisation_unit_id bigint);
  CREATE TEMP TABLE policy(id bigint PRIMARY KEY,policy_code text,name text,scheme_id bigint,effective_date date,expiry_date date,status text DEFAULT 'active',is_current boolean DEFAULT TRUE);
@@ -92,8 +90,7 @@ func TestOnlyPaidEnrolmentsGiveCover(t *testing.T) {
 	if err := start("UNPAID-D"); !errors.Is(err, repository.ErrPremiumUnpaid) {
 		t.Fatalf("unpaid dependant: %v, want ErrPremiumUnpaid", err)
 	}
-	// A paid enrolment gets past the payment check (this fixture has no
-	// provider, so it stops there).
+	// A paid enrolment passes the payment check (no provider in this fixture).
 	if err := start("PAID-D"); errors.Is(err, repository.ErrPremiumUnpaid) || errors.Is(err, repository.ErrNoActivePolicyEnrollment) {
 		t.Fatalf("paid dependant stopped at the enrolment check: %v", err)
 	}

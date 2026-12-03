@@ -47,8 +47,7 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 		return result, nil
 	}
 
-	// Each active enrolment is listed with whether its premium is paid; only
-	// paid enrolments give cover.
+	// Only paid enrolments give cover.
 	rows, err := r.db.Query(ctx, `SELECT policy.id, policy.policy_code,
 		policy.name, policy.effective_date, policy.expiry_date, bool_or(`+paidCover("policy_member")+`)
 		FROM policy_member
@@ -143,4 +142,13 @@ func (r *EligibilityRepository) servicesForPolicy(ctx context.Context, memberID,
 		return nil, fmt.Errorf("iterate entitled services: %w", err)
 	}
 	return items, nil
+}
+
+// paidCover is true when the principal's latest invoice is PAID or WAIVED, or it has no invoice.
+func paidCover(pm string) string {
+	principal := "COALESCE(" + pm + ".principal_policy_member_id, " + pm + ".id)"
+	return `(NOT EXISTS (SELECT 1 FROM premium_invoice cover_invoice WHERE cover_invoice.principal_policy_member_id = ` + principal + `)
+	OR (SELECT UPPER(latest_invoice.status) FROM premium_invoice latest_invoice
+		WHERE latest_invoice.principal_policy_member_id = ` + principal + `
+		ORDER BY latest_invoice.billing_period_start DESC, latest_invoice.id DESC LIMIT 1) IN ('PAID', 'WAIVED'))`
 }
