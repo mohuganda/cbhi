@@ -302,8 +302,7 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	if deactivates(request.Status, request.IsActive) && rejectSelf(w, r, uuid, "you cannot deactivate your own account") {
 		return
 	}
-	// The target user must be inside the administrator's scope, whether or not
-	// the organisation is being changed.
+	// The target user must be in scope.
 	if !h.requireManageableUser(w, r, uuid) {
 		return
 	}
@@ -358,4 +357,28 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// requireManageableUser writes 404 for a user outside the administrator's scope.
+func (h *Handler) requireManageableUser(w http.ResponseWriter, r *http.Request, uuid pgtype.UUID) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.userScope == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "user access check is unavailable"})
+		return false
+	}
+	allowed, err := h.userScope.CanManageUser(r.Context(), principal.UserID, uuid)
+	if err != nil {
+		slog.Error("check user management access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify user access"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return false
+	}
+	return true
 }
