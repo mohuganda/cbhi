@@ -4,20 +4,20 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
-// This test is self-contained: it uses only temporary tables and rolls back all
-// fixtures. It can run against an empty, isolated PostgreSQL database.
+// This test is self-contained: it uses only temporary tables, which shadow the
+// real tables, and rolls back all fixtures. The is_current column mirrors the
+// soft-delete flag every table has in db/cbhi.sql.
 func TestSoftDeletePostgres(t *testing.T) {
-	url := os.Getenv("CBHI_SOFT_DELETE_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("set CBHI_SOFT_DELETE_TEST_DATABASE_URL for isolated PostgreSQL tests")
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
 	}
+	url := os.Getenv("DATABASE_URL")
 	ctx := context.Background()
 	db, err := pgx.Connect(ctx, url)
 	if err != nil {
@@ -46,7 +46,9 @@ func TestSoftDeletePostgres(t *testing.T) {
    code text DEFAULT 'MATCH', country text DEFAULT 'Uganda', sub_region text, district text, county text, subcounty text,
    division text, parish text, village text, scheme_code text, name text, scheme_type text, description text,
    start_date date, end_date date, is_active boolean DEFAULT TRUE, policy_code text, effective_date date, expiry_date date,
-   premium_amount numeric, payment_frequency text, max_dependants integer
+   premium_amount numeric, payment_frequency text, max_dependants integer,
+   total_members integer, male_members integer, female_members integer,
+   is_current boolean NOT NULL DEFAULT TRUE
   )`)
 		if err != nil {
 			t.Fatal(err)
@@ -60,17 +62,6 @@ func TestSoftDeletePostgres(t *testing.T) {
  INSERT INTO user_organization VALUES(7,1,'ACTIVE',CURRENT_DATE,NULL),(1,1,'ACTIVE',CURRENT_DATE,NULL),(2,2,'ACTIVE',CURRENT_DATE,NULL)`)
 	if err != nil {
 		t.Fatal(err)
-	}
-	migration, err := os.ReadFile("../../migrations/20260924_soft_delete.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sql := strings.ReplaceAll(strings.ReplaceAll(string(migration), "BEGIN;", ""), "COMMIT;", "")
-	// Repeat to verify the migration is safe to apply more than once.
-	for range 2 {
-		if _, err = tx.Exec(ctx, sql); err != nil {
-			t.Fatal(err)
-		}
 	}
 	global := map[string]bool{"groups": true, "group-types": true, "organisations": true, "organisation-types": true, "locations": true, "services": true, "roles": true, "relationship-types": true}
 	for resource, table := range targets {
