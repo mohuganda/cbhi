@@ -40,6 +40,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
  INSERT INTO member VALUES(1,NULL,NULL,NULL),(2,NULL,NULL,NULL),(3,NULL,NULL,NULL),(4,NULL,NULL,NULL),(5,NULL,NULL,NULL),(6,NULL,NULL,NULL),(7,NULL,NULL,NULL);
  INSERT INTO scheme VALUES(1,'PAY'); INSERT INTO policy VALUES(1,1);
  INSERT INTO relationship_type VALUES(1,'CHILD','Child');
+ ALTER TABLE member ADD COLUMN status text DEFAULT 'active', ADD COLUMN deceased boolean DEFAULT FALSE;
  INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,status,created_by)
  VALUES(1,100000,'MONTHLY','2026-01-01','ACTIVE','test');
  UPDATE policy_premium SET max_dependants=5;`)

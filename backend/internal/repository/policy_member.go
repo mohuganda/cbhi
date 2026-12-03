@@ -33,6 +33,12 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		return nil, fmt.Errorf("begin policy enrollment transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Before anything is written: a member who is not current used to fail at
+	// the final member update with a 500 (Task 64), and deceased or inactive
+	// members could be enrolled (Task 65).
+	if err := checkEnrolableMember(ctx, tx, item.MemberID); err != nil {
+		return nil, err
+	}
 
 	var schemeCode string
 	if err := tx.QueryRow(ctx, `SELECT scheme.scheme_code
@@ -171,14 +177,22 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	var hasDependants, counted bool
 	var currentPrincipalID *int64
 	var startDate time.Time
+	var memberID int64
 	if err := tx.QueryRow(ctx, `SELECT policy_id, EXISTS (
 		SELECT 1 FROM policy_member dependant
 		WHERE dependant.is_current=TRUE AND dependant.principal_policy_member_id = policy_member.id
-	), principal_policy_member_id, (`+countedDependant+`), effective_date
-	FROM policy_member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, item.ID).Scan(&currentPolicyID, &hasDependants, &currentPrincipalID, &counted, &startDate); errors.Is(err, pgx.ErrNoRows) {
+	), principal_policy_member_id, (`+countedDependant+`), effective_date, member_id
+	FROM policy_member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, item.ID).Scan(&currentPolicyID, &hasDependants, &currentPrincipalID, &counted, &startDate, &memberID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyMemberNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
+	}
+	// Making an enrolment active needs a member who can hold cover (Task 65);
+	// other edits, such as deactivating it, remain possible.
+	if isActiveStatus(item.Status) {
+		if err := checkEnrolableMember(ctx, tx, memberID); err != nil {
+			return nil, err
+		}
 	}
 	// The start date is never changed by an update (Task 61), so the expiry
 	// date is checked against the stored one.

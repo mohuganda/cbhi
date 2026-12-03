@@ -90,6 +90,9 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	if writeEnrolmentMemberError(w, err) {
+		return
+	}
 	if err != nil {
 		slog.Error("enroll policy member", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to enroll member in policy"})
@@ -170,6 +173,9 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := h.policyMembers.Update(r.Context(), &model.PolicyMember{ID: id, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID}, request.UpdatedBy)
+	if writeEnrolmentMemberError(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, repository.ErrPolicyMemberAlreadyExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -195,4 +201,18 @@ func (h *Handler) ListRelationshipTypes(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, items)
+}
+
+// writeEnrolmentMemberError reports a member who cannot be enrolled: 404 when
+// the member is not current, 422 when deceased or inactive.
+func writeEnrolmentMemberError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, repository.ErrMemberNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "member not found"})
+	case errors.Is(err, repository.ErrEnrolmentMemberDeceased), errors.Is(err, repository.ErrEnrolmentMemberInactive):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+	default:
+		return false
+	}
+	return true
 }

@@ -30,7 +30,7 @@ func TestDependantEnrolmentsFitPrincipalCover(t *testing.T) {
 	defer tx.Rollback(ctx)
 	// Principal 100 covers 2 dependants, principal 200 covers none but already
 	// has a dependant enrolled before this rule (as in the seed data).
-	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE);
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE,status text DEFAULT 'active',deceased boolean DEFAULT FALSE);
  CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE relationship_type(id bigint,code text,description text);
