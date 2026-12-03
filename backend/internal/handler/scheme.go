@@ -80,6 +80,8 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 		writeBodyError(w, err, "request body must contain one JSON object")
 		return
 	}
+	// created_by records the authenticated user's ID; a submitted value is ignored.
+	request.CreatedBy = &principal.UserID
 	request.SchemeCode = strings.TrimSpace(request.SchemeCode)
 	request.Name = strings.TrimSpace(request.Name)
 	request.SchemeType = strings.TrimSpace(request.SchemeType)
