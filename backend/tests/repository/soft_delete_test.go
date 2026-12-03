@@ -10,9 +10,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
-// This test is self-contained: it uses only temporary tables, which shadow the
-// real tables, and rolls back all fixtures. The is_current column mirrors the
-// soft-delete flag every table has in db/cbhi.sql.
+// Uses temporary tables that shadow the real ones, rolled back at the end.
 func TestSoftDeletePostgres(t *testing.T) {
 	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
 		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
