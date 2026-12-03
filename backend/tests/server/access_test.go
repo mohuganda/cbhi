@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/moh-uganda/cbhi/backend/internal/config"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/server"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -14,7 +15,7 @@ import (
 
 func TestConfigurationRoutesRequireSchemeAdministrator(t *testing.T) {
 	tokens := service.NewTokenManager("01234567890123456789012345678901", time.Minute)
-	app := server.New(":0", nil, tokens, []string{"UGANDA"})
+	app := server.New(":0", nil, tokens, []string{"UGANDA"}, config.RateLimits{})
 	routes := []string{
 		"DELETE /api/v1/users/test", "DELETE /api/v1/schemes/1", "DELETE /api/v1/policies/1", "DELETE /api/v1/locations/1", "DELETE /api/v1/provider-services/1",
 		"GET /api/v1/users", "POST /api/v1/users", "PUT /api/v1/users/test",
@@ -58,7 +59,7 @@ func TestSchemeAdministratorRequiresCurrentAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := server.New(":0", nil, tokens, []string{"UGANDA"})
+	app := server.New(":0", nil, tokens, []string{"UGANDA"}, config.RateLimits{})
 	// Even a valid administrator token must pass the persisted account check.
 	for _, path := range []string{"/api/v1/schemes", "/api/v1/policies", "/api/v1/provider-services", "/api/v1/users"} {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{"))
