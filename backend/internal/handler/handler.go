@@ -257,7 +257,11 @@ func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
 }
 
-// NewWithPolicyMemberEnrollment is for enrolment tests.
+// NewWithPolicyMemberEnrollment is for enrolment tests that don't exercise member scope.
 func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
-	return &Handler{policies: policies, policyMembers: policyMembers}
+	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: anyMember{}}
 }
+
+type anyMember struct{}
+
+func (anyMember) CanAccessMember(context.Context, int64, int64, string) (bool, error) { return true, nil }
