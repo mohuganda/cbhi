@@ -67,6 +67,9 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 		return fmt.Errorf("begin role replacement: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return err
+	}
 	checkAdministrators, err := guardAdministrators(ctx, tx)
 	if err != nil {
 		return err
@@ -114,6 +117,9 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 		return fmt.Errorf("begin role assignment: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return err
+	}
 	checkAdministrators, err := guardAdministrators(ctx, tx)
 	if err != nil {
 		return err

@@ -57,6 +57,9 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 		return nil, fmt.Errorf("begin create user transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return nil, err
+	}
 
 	var unitID int64
 	var unitName string
@@ -212,6 +215,9 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 	}
 	defer tx.Rollback(ctx)
 	db := tx
+	if err := setAuditActor(ctx, tx); err != nil {
+		return nil, err
+	}
 	checkAdministrators, err := guardAdministrators(ctx, tx)
 	if err != nil {
 		return nil, err
