@@ -67,8 +67,7 @@ func TestEnrolmentExpiryCannotPrecedeToday(t *testing.T) {
 	}
 }
 
-// An update never changes the start date, and the repository's check of the
-// expiry date against the stored start date is reported as a client error.
+// Updates keep the start date; an expiry before it is a client error.
 func TestEnrolmentUpdateKeepsTheStartDate(t *testing.T) {
 	stub := &capturingEnrolmentStub{}
 	h := handler.NewWithPolicyMemberEnrollment(allowAllPackagesStub{}, stub)

@@ -189,15 +189,13 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
 	}
-	// Making an enrolment active needs a member who can hold cover (Task 65);
-	// other edits, such as deactivating it, remain possible.
+	// Making an enrolment active needs a member who can hold cover.
 	if isActiveStatus(item.Status) {
 		if err := checkEnrolableMember(ctx, tx, memberID); err != nil {
 			return nil, err
 		}
 	}
-	// The start date is never changed by an update (Task 61), so the expiry
-	// date is checked against the stored one.
+	// Updates never change the start date; check expiry against the stored one.
 	if item.ExpiryDate != nil && item.ExpiryDate.Before(startDate) {
 		return nil, ErrExpiryBeforeEnrolmentStart
 	}
@@ -270,14 +268,11 @@ func (r *PolicyMemberRepository) ListRelationshipTypes(ctx context.Context) ([]m
 	return items, rows.Err()
 }
 
-// countedDependant matches a dependant enrolment that uses one of its
-// principal's dependants_covered places.
+// countedDependant matches a dependant using one of its principal's covered places.
 const countedDependant = `is_current=TRUE AND is_principal=FALSE AND LOWER(status)='active'
 	AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE)`
 
-// reserveDependantPlace returns ErrDependantLimitReached when the principal
-// enrolment's dependants_covered places are all taken (excluding excludeID).
-// It locks the principal row, so it must run in the dependant's transaction.
+// reserveDependantPlace locks the principal and fails when its covered places are taken.
 func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeID int64) error {
 	var covered, enrolled int
 	err := tx.QueryRow(ctx, `SELECT dependants_covered FROM policy_member
