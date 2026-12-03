@@ -58,7 +58,7 @@ func TestRegisterMemberDuplicateNationalIDIsFieldConflict(t *testing.T) {
 
 	h := handler.NewWithMemberRegistrar(&failingMemberRegistrar{registerErr: repository.ErrDuplicateNationalID})
 	response := httptest.NewRecorder()
-	h.RegisterMember(response, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(minimalMemberBody)))
+	serveAs("admin", h.RegisterMember, response, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(minimalMemberBody)))
 
 	if response.Code != http.StatusConflict {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusConflict, response.Code, response.Body.String())
@@ -75,7 +75,7 @@ func TestRegisterMemberFieldValidationErrorNamesField(t *testing.T) {
 	fieldErr := &service.FieldError{Kind: service.ErrInvalidMemberRegistration, Field: "primary_phone_number", Message: "primary_phone_number must be a valid Ugandan phone number"}
 	h := handler.NewWithMemberRegistrar(&failingMemberRegistrar{registerErr: fieldErr})
 	response := httptest.NewRecorder()
-	h.RegisterMember(response, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(minimalMemberBody)))
+	serveAs("admin", h.RegisterMember, response, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(minimalMemberBody)))
 
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusBadRequest, response.Code, response.Body.String())

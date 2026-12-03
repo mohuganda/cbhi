@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,6 +15,7 @@ var ErrPolicyMemberAlreadyExists = errors.New("member is already enrolled in thi
 var ErrInvalidPrincipalPolicyMember = errors.New("selected principal is not a principal member of this policy")
 var ErrPolicyMemberNotFound = errors.New("policy member enrollment not found")
 var ErrPrincipalHasDependants = errors.New("principal has linked dependants and cannot be demoted or moved to another policy")
+var ErrDependantLimitReached = errors.New("the principal's premium covers no more dependants")
 
 type PolicyMemberRepository struct{ db DBTX }
 
@@ -50,6 +52,11 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		}
 		if !valid {
 			return nil, ErrInvalidPrincipalPolicyMember
+		}
+		if isActiveStatus(item.Status) {
+			if err := reserveDependantPlace(ctx, tx, *item.PrincipalPolicyMemberID, 0); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -150,12 +157,24 @@ func (r *PolicyMemberRepository) ListByMember(ctx context.Context, memberID int6
 }
 
 func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyMember, updatedBy string) (*model.PolicyMember, error) {
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return nil, errors.New("update policy member: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin policy member update transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var currentPolicyID int64
-	var hasDependants bool
-	if err := r.db.QueryRow(ctx, `SELECT policy_id, EXISTS (
+	var hasDependants, counted bool
+	var currentPrincipalID *int64
+	if err := tx.QueryRow(ctx, `SELECT policy_id, EXISTS (
 		SELECT 1 FROM policy_member dependant
 		WHERE dependant.is_current=TRUE AND dependant.principal_policy_member_id = policy_member.id
-	) FROM policy_member WHERE is_current=TRUE AND id = $1`, item.ID).Scan(&currentPolicyID, &hasDependants); errors.Is(err, pgx.ErrNoRows) {
+	), principal_policy_member_id, (`+countedDependant+`)
+	FROM policy_member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, item.ID).Scan(&currentPolicyID, &hasDependants, &currentPrincipalID, &counted); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyMemberNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
@@ -166,7 +185,7 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	if !item.IsPrincipal {
 		var valid bool
 		if item.PrincipalPolicyMemberID != nil {
-			if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
 				WHERE is_current=TRUE AND id = $1 AND id <> $2 AND policy_id = $3 AND is_principal = TRUE)`,
 				*item.PrincipalPolicyMemberID, item.ID, item.PolicyID).Scan(&valid); err != nil {
 				return nil, fmt.Errorf("validate principal policy member: %w", err)
@@ -175,9 +194,16 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		if !valid {
 			return nil, ErrInvalidPrincipalPolicyMember
 		}
+		// A dependant already counted under this principal keeps its place.
+		alreadyCounted := counted && currentPrincipalID != nil && *currentPrincipalID == *item.PrincipalPolicyMemberID
+		if isActiveStatus(item.Status) && !alreadyCounted {
+			if err := reserveDependantPlace(ctx, tx, *item.PrincipalPolicyMemberID, item.ID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	created := &model.PolicyMember{}
-	err := r.db.QueryRow(ctx, `UPDATE policy_member SET relationship_type = $2,
+	err = tx.QueryRow(ctx, `UPDATE policy_member SET relationship_type = $2,
 		principal_policy_member_id = $3, is_principal = $4, effective_date = $5,
 		expiry_date = $6, status = $7, policy_id = $8, updated_by = $9,
 		updated_at = CURRENT_TIMESTAMP WHERE is_current=TRUE AND id = $1
@@ -199,6 +225,9 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		}
 		return nil, fmt.Errorf("update policy member: %w", err)
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit policy member update transaction: %w", err)
+	}
 	return created, nil
 }
 
@@ -217,4 +246,33 @@ func (r *PolicyMemberRepository) ListRelationshipTypes(ctx context.Context) ([]m
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+// countedDependant matches a dependant using one of its principal's covered places.
+const countedDependant = `is_current=TRUE AND is_principal=FALSE AND LOWER(status)='active'
+	AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE)`
+
+// reserveDependantPlace locks the principal and fails when its covered places are taken.
+func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeID int64) error {
+	var covered, enrolled int
+	err := tx.QueryRow(ctx, `SELECT dependants_covered FROM policy_member
+		WHERE is_current=TRUE AND is_principal=TRUE AND id = $1 FOR UPDATE`, principalID).Scan(&covered)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalidPrincipalPolicyMember
+	}
+	if err != nil {
+		return fmt.Errorf("lock principal enrollment: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM policy_member
+		WHERE `+countedDependant+` AND principal_policy_member_id = $1 AND id <> $2`, principalID, excludeID).Scan(&enrolled); err != nil {
+		return fmt.Errorf("count principal dependants: %w", err)
+	}
+	if enrolled >= covered {
+		return fmt.Errorf("%w (%d of %d enrolled); review the principal's enrollment and dependants", ErrDependantLimitReached, enrolled, covered)
+	}
+	return nil
+}
+
+func isActiveStatus(status string) bool {
+	return strings.EqualFold(strings.TrimSpace(status), "active")
 }

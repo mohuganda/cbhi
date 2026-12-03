@@ -253,3 +253,8 @@ type PrivilegeLister interface {
 func NewWithPrivilegeLister(privileges PrivilegeLister) *Handler {
 	return &Handler{privileges: privileges}
 }
+
+// NewWithPolicyMemberEnrollment is for enrolment tests.
+func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
+	return &Handler{policies: policies, policyMembers: policyMembers}
+}
