@@ -10,7 +10,6 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
-// A dependant enrolment that doesn't fit its principal's is a client error:
 // 422 for an inactive or expired principal, 400 for dates outside its cover.
 func TestPrincipalCoverErrors(t *testing.T) {
 	for _, tc := range []struct {

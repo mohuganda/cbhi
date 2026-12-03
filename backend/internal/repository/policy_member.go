@@ -326,3 +326,46 @@ func checkEnrolableMember(ctx context.Context, tx pgx.Tx, memberID int64) error 
 	}
 	return nil
 }
+
+var (
+	ErrPrincipalCoverInactive         = errors.New("the principal's enrolment is not active")
+	ErrPrincipalCoverExpired          = errors.New("the principal's enrolment has expired")
+	ErrDependantOutsidePrincipalCover = errors.New("a dependant's cover must fall within the principal's")
+)
+
+// fitDependantCover locks the principal, requires it active and unexpired for an active dependant,
+// keeps the dependant's dates within its cover and returns the expiry to store (the principal's if none).
+func fitDependantCover(ctx context.Context, tx pgx.Tx, principalID int64, start time.Time, expiry *time.Time, active bool) (*time.Time, error) {
+	var principalActive, principalExpired bool
+	var principalStart time.Time
+	var principalExpiry *time.Time
+	err := tx.QueryRow(ctx, `SELECT LOWER(status) = 'active',
+		expiry_date IS NOT NULL AND expiry_date < CURRENT_DATE, effective_date, expiry_date
+		FROM policy_member WHERE is_current=TRUE AND is_principal=TRUE AND id = $1 FOR UPDATE`, principalID).
+		Scan(&principalActive, &principalExpired, &principalStart, &principalExpiry)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrInvalidPrincipalPolicyMember
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock principal enrollment: %w", err)
+	}
+	if active && !principalActive {
+		return nil, ErrPrincipalCoverInactive
+	}
+	if active && principalExpired {
+		return nil, fmt.Errorf("%w on %s", ErrPrincipalCoverExpired, principalExpiry.Format(time.DateOnly))
+	}
+	if !start.IsZero() && start.Before(principalStart) {
+		return nil, fmt.Errorf("%w: the principal's cover starts on %s", ErrDependantOutsidePrincipalCover, principalStart.Format(time.DateOnly))
+	}
+	if principalExpiry == nil {
+		return expiry, nil
+	}
+	if expiry == nil {
+		return principalExpiry, nil
+	}
+	if expiry.After(*principalExpiry) {
+		return nil, fmt.Errorf("%w: the principal's cover ends on %s", ErrDependantOutsidePrincipalCover, principalExpiry.Format(time.DateOnly))
+	}
+	return expiry, nil
+}

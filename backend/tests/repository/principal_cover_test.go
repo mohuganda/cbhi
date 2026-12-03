@@ -28,8 +28,7 @@ func TestDependantCoverFitsWithinPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Principal enrolments: 100 active until 2099-06-30, 200 inactive,
-	// 300 expired yesterday, 400 active with no end date.
+	// Principals: 100 until 2099-06-30, 200 inactive, 300 expired, 400 open-ended.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE,status text DEFAULT 'active',deceased boolean DEFAULT FALSE);
  CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE);
