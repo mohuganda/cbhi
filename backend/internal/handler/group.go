@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -211,4 +212,32 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// requireAccessibleGroup writes 400 "group not found" for a group outside the caller's hierarchy.
+func (h *Handler) requireAccessibleGroup(w http.ResponseWriter, r *http.Request, groupNumber string) bool {
+	groupNumber = strings.TrimSpace(groupNumber)
+	if groupNumber == "" {
+		return true
+	}
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.groupAccess == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "group access check is unavailable"})
+		return false
+	}
+	allowed, err := h.groupAccess.CanAccessGroup(r.Context(), principal.UserID, groupNumber)
+	if err != nil {
+		slog.Error("check group access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify group access"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "group not found"})
+		return false
+	}
+	return true
 }

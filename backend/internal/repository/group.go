@@ -11,8 +11,7 @@ import (
 
 var (
 	ErrGroupTypeNotFound = errors.New("group type not found")
-	// ErrNoOrganisationUnit means the creator has no current organisation
-	// assignment, so the group would have no owner.
+	// ErrNoOrganisationUnit means the creator has no current organisation assignment.
 	ErrNoOrganisationUnit = errors.New("your account must be assigned to an organisation unit to register groups")
 )
 
@@ -21,8 +20,7 @@ const groupColumns = `"group".id, "group".uuid, "group".group_number, "group".gr
 	"group".created_at, "group".created_by, "group".updated_at, "group".updated_by, "group".is_current,
 	"group".total_members, "group".male_members, "group".female_members, "group".organisation_unit_id`
 
-// groupInScope limits "group" rows to the caller's organisation hierarchy;
-// use it with AccessibleOrganisationUnits (user ID as $1).
+// groupInScope limits "group" rows to the accessible units.
 const groupInScope = `"group".organisation_unit_id IN (SELECT id FROM accessible)`
 
 type GroupRepository struct {
@@ -33,8 +31,7 @@ func NewGroupRepository(db DBTX) *GroupRepository {
 	return &GroupRepository{db: db}
 }
 
-// List returns current groups owned by units in the user's organisation
-// hierarchy.
+// List returns current groups in the user's hierarchy.
 func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group, error) {
 	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT `+groupColumns+`
 		FROM "group" WHERE "group".is_current=TRUE AND `+groupInScope+`
@@ -58,8 +55,7 @@ func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group
 	return groups, nil
 }
 
-// CanAccessGroup reports whether the current group with groupNumber is owned
-// by a unit in the user's organisation hierarchy.
+// CanAccessGroup reports whether the group is in the user's hierarchy.
 func (r *GroupRepository) CanAccessGroup(ctx context.Context, userID int64, groupNumber string) (bool, error) {
 	var allowed bool
 	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "group"
@@ -70,8 +66,7 @@ func (r *GroupRepository) CanAccessGroup(ctx context.Context, userID int64, grou
 	return allowed, nil
 }
 
-// Update changes a current group owned by a unit in the user's organisation
-// hierarchy. A group outside that scope is reported as not found.
+// Update changes a group in the user's hierarchy; others are not found.
 func (r *GroupRepository) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {
 	updated, err := scanGroup(r.db.QueryRow(ctx, AccessibleOrganisationUnits+`UPDATE "group" SET
 		group_number = $3, group_name = $4,
@@ -115,8 +110,7 @@ func (r *GroupRepository) Register(ctx context.Context, registration *model.Grou
 		return nil, fmt.Errorf("find group type: %w", err)
 	}
 
-	// The group is owned by the creator's primary current organisation unit,
-	// chosen the same way as for administrative costs.
+	// Owned by the creator's primary current unit.
 	var ownerUnitID int64
 	if err := tx.QueryRow(ctx, `SELECT unit.id FROM user_organization membership
 		JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id

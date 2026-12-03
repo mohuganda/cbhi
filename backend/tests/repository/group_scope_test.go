@@ -29,9 +29,7 @@ func TestGroupOrganisationHierarchy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Country 1 > regions 2, 3 > facilities 4 (under 2) and 5 (under 3).
-	// User 101 is national, 102 is at region 2, 103 at facility 4 (primary)
-	// with a secondary assignment at facility 5, and 104 has no assignment.
+	// Units 1 > 2, 3 > 4 (under 2), 5 (under 3); users 101 national, 102 region 2, 103 facilities 4 and 5, 104 none.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_organization(id bigserial,user_id bigint,organisation_unit_id bigint,is_primary boolean,status text,effective_from date,effective_to date);
  CREATE TEMP TABLE group_type(id bigint,type_name text,is_current boolean DEFAULT TRUE);
@@ -113,8 +111,7 @@ func TestGroupOrganisationHierarchy(t *testing.T) {
 		t.Fatalf("in-scope delete: %v", err)
 	}
 
-	// A new group is owned by the creator's primary unit; a creator without
-	// one cannot register groups.
+	// New groups take the creator's primary unit.
 	register := func(user int64, number string) (*model.Group, error) {
 		return repo.Register(ctx, &model.GroupRegistration{
 			CreatorUserID: user, GroupType: "Community Group",

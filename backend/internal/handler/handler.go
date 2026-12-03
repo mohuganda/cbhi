@@ -66,8 +66,7 @@ type GroupUpdater interface {
 	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
 }
 
-// GroupAccessChecker reports whether a user may use a group, by number,
-// through the organisation hierarchy of the group's owning unit.
+// GroupAccessChecker checks a group, by number, against the user's hierarchy.
 type GroupAccessChecker interface {
 	CanAccessGroup(context.Context, int64, string) (bool, error)
 }
