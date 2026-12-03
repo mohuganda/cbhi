@@ -70,9 +70,7 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
-	// The member must also be inside the caller's organisation scope. Member
-	// access follows enrolment, so enrolling another organisation's member
-	// would move that member out of their view and into the caller's.
+	// The member must be in the caller's scope too: enrolment moves member access.
 	if !h.requireAccessibleMember(w, r, request.MemberID, "") {
 		return
 	}
