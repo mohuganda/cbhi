@@ -8,8 +8,18 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// UNION deduplicates overlapping memberships and terminates even if parent links cycle.
-const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
+// AccessibleOrganisationUnits is the single organisation scope for every
+// query. Prefix a query with it (user ID as $1) and join the "accessible"
+// CTE to limit rows to the units the user may see:
+//
+//   - the user's current, active organisation assignments,
+//   - every active unit, when the user holds a current IMIS Administrator role
+//     (overall system administration has national scope), and
+//   - all active descendants of those units.
+//
+// UNION deduplicates overlapping assignments and terminates even if parent
+// links contain a cycle.
+const AccessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
@@ -40,7 +50,7 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, accessibleOrganisationUnits, true)
+	return r.listUnits(ctx, userID, AccessibleOrganisationUnits, true)
 }
 
 func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
@@ -77,25 +87,9 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 
 func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
-
-// Assigned units and their active descendants. UNION deduplicates overlapping
-// assignments and terminates even if parent links contain a cycle.
-// AssignedOrganisationHierarchy scopes queries to the user’s assigned organisations.
-const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
- WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
- AND membership.effective_from <= CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
- UNION
- SELECT child.id FROM organisation_unit_hierrachy child
- JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
-) `
 
 const activeUserAssignment = `uo.status = 'ACTIVE' AND uo.effective_from <= CURRENT_DATE
  AND (uo.effective_to IS NULL OR uo.effective_to >= CURRENT_DATE)`
@@ -114,7 +108,7 @@ const manageableUser = `(EXISTS (SELECT 1 FROM user_organization uo JOIN accessi
 // unit check for creating and updating users.
 func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "user" target
+	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "user" target
  WHERE target.is_current = TRUE AND target.uuid = $2 AND `+manageableUser+`)`, adminID, uuid).Scan(&allowed)
 	if err != nil {
 		return false, fmt.Errorf("check user management access: %w", err)
@@ -125,7 +119,7 @@ func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int6
 // ManageableUserIDs returns the IDs of current users the administrator may
 // manage.
 func (r *OrganisationRepository) ManageableUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
-	rows, err := r.db.Query(ctx, accessibleOrganisationUnits+`SELECT target.id FROM "user" target
+	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT target.id FROM "user" target
  WHERE target.is_current = TRUE AND `+manageableUser, adminID)
 	if err != nil {
 		return nil, fmt.Errorf("list manageable users: %w", err)
