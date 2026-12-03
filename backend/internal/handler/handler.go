@@ -256,3 +256,8 @@ func NewWithPolicyEnrollment(policies PolicyManager, policyMembers PolicyMemberM
 func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
 }
+
+// NewWithPolicyMemberEnrollment is for enrolment tests.
+func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
+	return &Handler{policies: policies, policyMembers: policyMembers}
+}
