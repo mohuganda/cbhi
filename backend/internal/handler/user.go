@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
@@ -302,8 +303,7 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	if deactivates(request.Status, request.IsActive) && rejectSelf(w, r, uuid, "you cannot deactivate your own account") {
 		return
 	}
-	// The target user must be inside the administrator's scope, whether or not
-	// the organisation is being changed.
+	// The target user must be in scope.
 	if !h.requireManageableUser(w, r, uuid) {
 		return
 	}
@@ -358,4 +358,56 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// requireManageableUser writes 404 for a user outside the administrator's scope.
+func (h *Handler) requireManageableUser(w http.ResponseWriter, r *http.Request, uuid pgtype.UUID) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.userScope == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "user access check is unavailable"})
+		return false
+	}
+	allowed, err := h.userScope.CanManageUser(r.Context(), principal.UserID, uuid)
+	if err != nil {
+		slog.Error("check user management access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify user access"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return false
+	}
+	return true
+}
+
+// isSelf reports whether the target user is the authenticated user.
+func isSelf(r *http.Request, target pgtype.UUID) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		return false
+	}
+	var own pgtype.UUID
+	if err := own.Scan(principal.UserUUID); err != nil || !own.Valid {
+		return false
+	}
+	return own.Bytes == target.Bytes
+}
+
+// rejectSelf writes 403 when the target user is the authenticated user.
+func rejectSelf(w http.ResponseWriter, r *http.Request, target pgtype.UUID, message string) bool {
+	if !isSelf(r, target) {
+		return false
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": message})
+	return true
+}
+
+// deactivates reports whether an update leaves the account inactive.
+func deactivates(status string, isActive bool) bool {
+	status = strings.TrimSpace(status)
+	return !isActive || (status != "" && !strings.EqualFold(status, "active"))
 }

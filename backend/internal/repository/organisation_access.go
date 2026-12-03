@@ -8,17 +8,8 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// AccessibleOrganisationUnits is the single organisation scope for every
-// query. Prefix a query with it (user ID as $1) and join the "accessible"
-// CTE to limit rows to the units the user may see:
-//
-//   - the user's current, active organisation assignments,
-//   - every active unit, when the user holds a current IMIS Administrator role
-//     (overall system administration has national scope), and
-//   - all active descendants of those units.
-//
-// UNION deduplicates overlapping assignments and terminates even if parent
-// links contain a cycle.
+// AccessibleOrganisationUnits (user ID as $1) defines "accessible": the user's active units and
+// their descendants, or every active unit for an IMIS Administrator.
 const AccessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
@@ -94,18 +85,13 @@ func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unit
 const activeUserAssignment = `uo.status = 'ACTIVE' AND uo.effective_from <= CURRENT_DATE
  AND (uo.effective_to IS NULL OR uo.effective_to >= CURRENT_DATE)`
 
-// manageableUser is true for "user" rows aliased target that an administrator
-// (the accessible CTE) may manage: the user has an active assignment inside the
-// administrator's accessible units, or has no active assignment at all and the
-// administrator has national scope (an accessible unit with no parent).
+// manageableUser matches users assigned inside the accessible units, or unassigned users for national administrators.
 const manageableUser = `(EXISTS (SELECT 1 FROM user_organization uo JOIN accessible a ON a.id = uo.organisation_unit_id
  WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
  OR (NOT EXISTS (SELECT 1 FROM user_organization uo WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
  AND EXISTS (SELECT 1 FROM accessible a JOIN organisation_unit_hierrachy root ON root.id = a.id WHERE root.parent_id IS NULL)))`
 
-// CanManageUser reports whether the administrator may view or change the
-// current user identified by uuid. It uses the same accessible units as the
-// unit check for creating and updating users.
+// CanManageUser reports whether the administrator may manage the user.
 func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
 	var allowed bool
 	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "user" target
@@ -116,8 +102,7 @@ func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int6
 	return allowed, nil
 }
 
-// ManageableUserIDs returns the IDs of current users the administrator may
-// manage.
+// ManageableUserIDs returns the users the administrator may manage.
 func (r *OrganisationRepository) ManageableUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
 	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT target.id FROM "user" target
  WHERE target.is_current = TRUE AND `+manageableUser, adminID)
