@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
@@ -41,10 +40,13 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
+		return
+	}
 	request.Status = strings.TrimSpace(request.Status)
-	request.CreatedBy = strings.TrimSpace(request.CreatedBy)
-	if request.MemberID <= 0 || request.PolicyID <= 0 || request.Status == "" || request.CreatedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_id, policy_id, status and created_by are required"})
+	if request.MemberID <= 0 || request.PolicyID <= 0 || request.Status == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_id, policy_id and status are required"})
 		return
 	}
 	if boolValue(request.IsPrincipal, false) {
@@ -77,8 +79,6 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependants are covered by the principal member's premium"})
 		return
 	}
-	principal, _ := middleware.PrincipalFromContext(r.Context())
-	request.CreatedBy = principal.Username
 	created, err := h.policyMembers.Enroll(r.Context(), &model.PolicyMember{Payment: request.Payment, MemberID: request.MemberID, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: boolValue(request.IsPrincipal, false), EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID, CreatedBy: request.CreatedBy})
 	if writeEnrollmentPaymentError(w, err) {
 		return
@@ -145,10 +145,13 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
+	var ok bool
+	if request.UpdatedBy, ok = actor(w, r); !ok {
+		return
+	}
 	request.Status = strings.TrimSpace(request.Status)
-	request.UpdatedBy = strings.TrimSpace(request.UpdatedBy)
-	if request.PolicyID <= 0 || request.Status == "" || request.UpdatedBy == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_id, status and updated_by are required"})
+	if request.PolicyID <= 0 || request.Status == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_id and status are required"})
 		return
 	}
 	isPrincipal := boolValue(request.IsPrincipal, false)
