@@ -26,11 +26,7 @@ func TestListActivePrivilegeCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Role 1 is current with grants: MEMBER_VIEW (active), GROUP_VIEW
-	// (grant expired), CLAIM_VIEW (grant starts tomorrow), USER_VIEW
-	// (privilege inactive). Role 2 (not current) grants REPORT_VIEW. Role 3
-	// grants MEMBER_VIEW too (deduplicated) and SCHEME_VIEW.
-	// User 1 has roles 1, 2 and 3; user 2's only assignment has ended.
+	// Only MEMBER_VIEW (role 1) and SCHEME_VIEW (role 3) are in effect; user 2's assignment ended.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE privilege(id bigint,privilege_code text,status text);
  CREATE TEMP TABLE role(id bigint,is_current boolean);
  CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
