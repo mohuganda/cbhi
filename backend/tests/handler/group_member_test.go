@@ -72,7 +72,7 @@ func TestAssignGroupMemberRejectsInactiveGroupOrMember(t *testing.T) {
 			h := handler.NewWithGroupMemberAssigner(&groupMemberAssignerStub{err: tc.err})
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/group-members", strings.NewReader(`{"group_number":"GRP-001","member_number":"MEM-001","join_date":"2026-08-14","created_by":"admin"}`))
 			response := httptest.NewRecorder()
-			h.AssignGroupMember(response, request)
+			serveAs("admin", h.AssignGroupMember, response, request)
 			if response.Code != tc.want || !strings.Contains(response.Body.String(), tc.message) {
 				t.Fatalf("got %d %s, want %d %q", response.Code, response.Body.String(), tc.want, tc.message)
 			}
