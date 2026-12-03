@@ -43,7 +43,7 @@ func (s *schemeManagerStub) Create(_ context.Context, item *model.Scheme) (*mode
 type schemeTokenStub struct{}
 
 func (schemeTokenStub) Verify(string) (model.Principal, error) {
-	return model.Principal{UserID: 7}, nil
+	return model.Principal{UserID: 7, Username: "scheme-admin"}, nil
 }
 
 func TestCreateSchemeOrganisationAccess(t *testing.T) {
