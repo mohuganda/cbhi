@@ -106,7 +106,7 @@ func TestRegisterMember(t *testing.T) {
 		"last_name":"Doe",
 		"date_of_birth":"1995-04-20",
 		"status":"active",
-		"created_by":"admin",
+		"created_by":"forged",
 		"address":{
 			"country":"Uganda",
 			"sub_region":"Central",
@@ -129,12 +129,13 @@ func TestRegisterMember(t *testing.T) {
 			"group_number":"GRP-001",
 			"member_role":"Member",
 			"membership_number":"GM-002",
-			"join_date":"2026-08-13"
+			"join_date":"2026-08-13",
+			"created_by":"forged"
 		}
 	}`))
 	response := httptest.NewRecorder()
 
-	asUser(h.RegisterMember, response, request)
+	serveAs("admin", h.RegisterMember, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
@@ -150,6 +151,9 @@ func TestRegisterMember(t *testing.T) {
 		registrar.registration.GroupAssignment.MemberNumber != "MEM-002" ||
 		registrar.registration.GroupAssignment.GroupMember.CreatedBy != "admin" {
 		t.Fatalf("unexpected group assignment: %#v", registrar.registration.GroupAssignment)
+	}
+	if registrar.registration.Member.CreatedBy != "admin" {
+		t.Fatalf("member created_by = %q, want authenticated admin", registrar.registration.Member.CreatedBy)
 	}
 }
 
@@ -173,7 +177,7 @@ func TestRegisterMemberWithoutRelationship(t *testing.T) {
 	}`))
 	response := httptest.NewRecorder()
 
-	h.RegisterMember(response, request)
+	serveAs("admin", h.RegisterMember, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())

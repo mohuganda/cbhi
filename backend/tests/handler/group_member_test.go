@@ -32,10 +32,10 @@ func TestAssignGroupMember(t *testing.T) {
 		"member_role":"Chairperson",
 		"membership_number":"GM-001",
 		"join_date":"2026-08-14",
-		"created_by":"admin"
+		"created_by":"forged"
 	}`))
 	response := httptest.NewRecorder()
-	asUser(h.AssignGroupMember, response, request)
+	serveAs("admin", h.AssignGroupMember, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
@@ -45,5 +45,8 @@ func TestAssignGroupMember(t *testing.T) {
 	}
 	if !assigner.assignment.GroupMember.IsCurrent {
 		t.Fatal("expected is_current to default to true")
+	}
+	if assigner.assignment.GroupMember.CreatedBy != "admin" {
+		t.Fatalf("created_by = %q, want authenticated admin", assigner.assignment.GroupMember.CreatedBy)
 	}
 }

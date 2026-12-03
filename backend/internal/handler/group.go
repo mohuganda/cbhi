@@ -60,6 +60,10 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
+	var ok bool
+	if request.UpdatedBy, ok = actor(w, r); !ok {
+		return
+	}
 	registrationDate, err := parseOptionalDate(request.RegistrationDate)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "registration_date must use YYYY-MM-DD"})
@@ -132,6 +136,10 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
+		return
+	}
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
 		return
 	}
 

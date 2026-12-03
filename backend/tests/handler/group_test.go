@@ -36,7 +36,7 @@ func TestRegisterGroup(t *testing.T) {
 		"phone_number":"+256700123456",
 		"email":"group@example.com",
 		"status":"active",
-		"created_by":"admin",
+		"created_by":"forged",
 		"address":{
 			"country":"Uganda",
 			"district":"Kampala",
@@ -48,11 +48,12 @@ func TestRegisterGroup(t *testing.T) {
 			"member_number":"MEM-001",
 			"member_role":"Chairperson",
 			"membership_number":"GM-001",
-			"join_date":"2026-08-14"
+			"join_date":"2026-08-14",
+			"created_by":"forged"
 		}]
 	}`))
 	response := httptest.NewRecorder()
-	asUser(h.RegisterGroup, response, request)
+	serveAs("admin", h.RegisterGroup, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
@@ -72,5 +73,9 @@ func TestRegisterGroup(t *testing.T) {
 		registrar.registration.Members[0].MemberNumber != "MEM-001" ||
 		registrar.registration.Members[0].GroupMember.CreatedBy != "admin" {
 		t.Fatalf("unexpected member assignments: %#v", registrar.registration.Members)
+	}
+	// Submitted created_by values are ignored in favour of the authenticated user.
+	if registrar.registration.Group.CreatedBy != "admin" {
+		t.Fatalf("group created_by = %q, want authenticated admin", registrar.registration.Group.CreatedBy)
 	}
 }
