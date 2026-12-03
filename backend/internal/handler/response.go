@@ -46,3 +46,13 @@ func actor(w http.ResponseWriter, r *http.Request) (string, bool) {
 	}
 	return principal.Username, true
 }
+
+// writeBodyError writes 413 for a body over the size limit, otherwise 400 with message.
+func writeBodyError(w http.ResponseWriter, err error, message string) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body is too large"})
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": message})
+}

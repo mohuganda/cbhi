@@ -14,9 +14,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
-// MaxRequestBodyBytes caps every request body. API requests are small JSON
-// documents (a few KB even for packages with many services); there are no
-// file uploads. Individual handlers may apply a stricter limit.
+// MaxRequestBodyBytes caps every request body; requests are small JSON documents.
 const MaxRequestBodyBytes = 1 << 20
 
 func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string, limits config.RateLimits) *http.Server {
