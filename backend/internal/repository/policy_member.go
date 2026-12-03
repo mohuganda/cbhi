@@ -59,6 +59,9 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		if !valid {
 			return nil, ErrInvalidPrincipalPolicyMember
 		}
+		if item.ExpiryDate, err = fitDependantCover(ctx, tx, *item.PrincipalPolicyMemberID, item.EffectiveDate, item.ExpiryDate, isActiveStatus(item.Status)); err != nil {
+			return nil, err
+		}
 		if isActiveStatus(item.Status) {
 			if err := reserveDependantPlace(ctx, tx, *item.PrincipalPolicyMemberID, 0); err != nil {
 				return nil, err
@@ -213,6 +216,10 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		}
 		if !valid {
 			return nil, ErrInvalidPrincipalPolicyMember
+		}
+		// The start date is the stored one, which an update never changes.
+		if item.ExpiryDate, err = fitDependantCover(ctx, tx, *item.PrincipalPolicyMemberID, startDate, item.ExpiryDate, isActiveStatus(item.Status)); err != nil {
+			return nil, err
 		}
 		// A dependant that already uses a place under this principal keeps it,
 		// even if the principal is over its limit from before this rule. Moving

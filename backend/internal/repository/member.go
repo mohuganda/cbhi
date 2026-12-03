@@ -331,6 +331,9 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			if !valid {
 				return nil, ErrInvalidPrincipalPolicyMember
 			}
+			if enrollment.ExpiryDate, err = fitDependantCover(ctx, tx, *enrollment.PrincipalPolicyMemberID, enrollment.EffectiveDate, enrollment.ExpiryDate, isActiveStatus(enrollment.Status)); err != nil {
+				return nil, err
+			}
 			if isActiveStatus(enrollment.Status) {
 				if err := reserveDependantPlace(ctx, tx, *enrollment.PrincipalPolicyMemberID, 0); err != nil {
 					return nil, err

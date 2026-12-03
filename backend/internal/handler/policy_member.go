@@ -90,7 +90,7 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	if writeEnrolmentMemberError(w, err) {
+	if writeEnrolmentMemberError(w, err) || writePrincipalCoverError(w, err) {
 		return
 	}
 	if err != nil {
@@ -173,7 +173,7 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := h.policyMembers.Update(r.Context(), &model.PolicyMember{ID: id, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID}, request.UpdatedBy)
-	if writeEnrolmentMemberError(w, err) {
+	if writeEnrolmentMemberError(w, err) || writePrincipalCoverError(w, err) {
 		return
 	}
 	switch {
@@ -211,6 +211,21 @@ func writeEnrolmentMemberError(w http.ResponseWriter, err error) bool {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "member not found"})
 	case errors.Is(err, repository.ErrEnrolmentMemberDeceased), errors.Is(err, repository.ErrEnrolmentMemberInactive):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+	default:
+		return false
+	}
+	return true
+}
+
+// writePrincipalCoverError reports a dependant enrolment that does not fit its
+// principal's: 422 when the principal's enrolment is inactive or expired, 400
+// when the dependant's dates fall outside it.
+func writePrincipalCoverError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, repository.ErrPrincipalCoverInactive), errors.Is(err, repository.ErrPrincipalCoverExpired):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrDependantOutsidePrincipalCover):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	default:
 		return false
 	}

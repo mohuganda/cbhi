@@ -308,7 +308,7 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	member, err := h.members.Register(r.Context(), registration)
-	if writeEnrollmentPaymentError(w, err) {
+	if writeEnrollmentPaymentError(w, err) || writePrincipalCoverError(w, err) {
 		return
 	}
 	if errors.Is(err, service.ErrInvalidMemberRegistration) {
