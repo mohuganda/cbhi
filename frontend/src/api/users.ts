@@ -52,7 +52,7 @@ export function replaceUserRoles(uuid: string, roleNames: string[], assignedBy: 
   return getJSON<{ roles: string[] }>(`/api/v1/users/${uuid}/roles`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role_names: roleNames, assigned_by: assignedBy }) });
 }
 
-export type OrganisationUnit = { id: number; org_unit_name: string; hierarchy_level: number; parent_id: number | null };
+export type OrganisationUnit = { id: number; org_unit_name: string; hierarchy_level: number; parent_id: number | null; selectable?: boolean };
 export function listAccessibleOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/organisation-units"); }
 
 export function listSchemeOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/schemes/organisation-units"); }
