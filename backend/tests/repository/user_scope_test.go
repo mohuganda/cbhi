@@ -26,10 +26,7 @@ func TestUserManagementScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Country 1 > regions 2, 3 > facilities 4 (under 2) and 5 (under 3).
-	// Administrators: 101 national, 102 region 2, 103 facility 4, 107 IMIS
-	// Administrator posted at facility 4. Targets: 201 at facility 4, 202 at
-	// facility 5, 203 never assigned, 204 with only an expired assignment.
+	// Admins 101 national, 102 region 2, 103 facility 4, 107 IMIS; users 201 facility 4, 202 facility 5, 203 unassigned, 204 expired.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,hierarchy_level int,org_unit_uid text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
  CREATE TEMP TABLE role(id bigint,role_code text,role_name text,is_current boolean DEFAULT TRUE);

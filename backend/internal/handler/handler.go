@@ -227,8 +227,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 }
 
-// UserScope limits user management to users inside the administrator's
-// organisation scope.
+// UserScope limits user management to the administrator's scope.
 type UserScope interface {
 	CanManageUser(context.Context, int64, pgtype.UUID) (bool, error)
 	ManageableUserIDs(context.Context, int64) (map[int64]bool, error)
