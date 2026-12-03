@@ -42,8 +42,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [enrollNow, setEnrollNow] = useState(Boolean(dependentOf));
   const controlPrefix = dependentOf ? `dependant-${dependentOf.id}` : "member-registration";
 
-  // Groups are only needed for group affiliation, so a failure to load them is
-  // shown on the Group field instead of blocking household registration.
+  // A groups failure only affects the Group field.
   function loadGroups() {
     setLoadingGroups(true); setGroupsError("");
     listGroups().then((items) => setGroups(items.filter((group) => group.is_current && group.status.toLowerCase() === "active"))).catch((cause: Error) => setGroupsError(cause.message)).finally(() => setLoadingGroups(false));

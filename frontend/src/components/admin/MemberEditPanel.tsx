@@ -59,8 +59,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
   const [loadingGroups, setLoadingGroups] = useState(true);
   const [groupsError, setGroupsError] = useState("");
 
-  // Groups load separately so that a failure only affects the Group field and
-  // the member's other details can still be edited.
+  // Loaded separately so a failure only affects the Group field.
   function loadGroups() {
     setLoadingGroups(true); setGroupsError("");
     listGroups().then((items) => setGroups(items.filter((group) => group.is_current && group.status.toLowerCase() === "active"))).catch((cause: Error) => setGroupsError(cause.message)).finally(() => setLoadingGroups(false));
