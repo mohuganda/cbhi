@@ -51,8 +51,10 @@ func TestSchemeAdministratorRoleMatching(t *testing.T) {
 		allowed bool
 	}{
 		{[]string{model.RoleSchemeAdministrator}, true},
-		{[]string{"Member", " scheme administrator "}, true},
-		{[]string{"Scheme Administrator Assistant"}, false},
+		{[]string{"Member", " scheme_administrator "}, true},
+		{[]string{"SCHEME_ADMINISTRATOR_ASSISTANT"}, false},
+		// The editable display name no longer grants access; only the code does.
+		{[]string{"Scheme Administrator"}, false},
 		{[]string{"Administrator"}, false},
 		{nil, false},
 	} {
