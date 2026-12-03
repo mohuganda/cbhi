@@ -31,6 +31,7 @@ docker compose down
 
 Development connects to an existing PostgreSQL database on `host.docker.internal:5433`.
 The application does not initialize the database or run migrations automatically.
+Apply schema migrations with `make migrate-up`; see [Database migrations](#database-migrations).
 The application Compose file does not manage the database. For a separate optional
 development database, run `make db-up`, then `make dev DEV_DATABASE=local`; it uses
 the `compose.database.yaml` overlay and a
@@ -181,7 +182,7 @@ bash scripts/smoke-containers.sh
 
 ## Group membership counts
 
-Apply `backend/migrations/20261020_group_membership_counts.sql` once before using
+Run `make migrate-up` (migration `20261020000000_group_membership_counts`) before using
 the membership fields. Existing groups have unspecified counts until edited.
 Total membership can be captured alone; male and female counts may both be blank.
 When supplied, they must add up to total membership. These counts describe all
@@ -189,7 +190,7 @@ group members, including people not individually registered in CBHF.
 
 ## Administrative costs
 
-Apply `backend/migrations/20261020_administrative_costs.sql` once before using the
+Run `make migrate-up` (migration `20261020000001_administrative_costs`) before using the
 Administrative costs page. Select a month and enter spending in UGX for the user's
 primary active organisation. Each new entry is saved separately.
 Records are visible within the authenticated user's accessible organisation hierarchy.
@@ -228,3 +229,49 @@ Use **Add costs** above the Saved financial records table to open the financial
 entry popup. Each row provides **Edit** and **Delete** actions. Saving refreshes
 the row and closes the popup; deleting requires confirmation and is restricted
 to the authenticated user's accessible organisations.
+
+## Database migrations
+
+Schema changes live in `backend/migrations` as
+[golang-migrate](https://github.com/golang-migrate/migrate) pairs named
+`<YYYYMMDDHHMMSS>_<name>.up.sql` and `<YYYYMMDDHHMMSS>_<name>.down.sql`. They
+are embedded in the API binary and applied with its `migrate` command, so the
+production image needs no extra tool. The applied version is recorded in the
+`schema_migrations` table, and a PostgreSQL advisory lock stops two runs from
+applying migrations at the same time. Migrations never run when the API starts.
+
+```sh
+make migrate-create NAME=add_member_email   # new empty up/down pair
+make migrate-up                             # apply pending migrations (development)
+make migrate-up STEPS=1                     # apply only the next one
+make migrate-down STEPS=1                   # roll back the last one
+make migrate-goto MIGRATION_VERSION=20261020000000
+make migrate-version
+make prod-db-backup BACKUP_FILE=backups/before-migration.dump
+make prod-migrate                           # apply pending migrations (production)
+make prod-migrate-version
+```
+
+The development targets run inside the backend development container against the
+database in `DATABASE_URL`. The API binary takes the same commands directly:
+`api migrate up|up N|down N|goto V|version|force V`.
+
+Writing migrations:
+
+- Each file runs in a single transaction, so a failing migration leaves no partial
+  changes. Do not add `BEGIN`/`COMMIT`. Statements that cannot run in a
+  transaction, such as `CREATE INDEX CONCURRENTLY`, need their own migration.
+- Write a `.down.sql` that reverses the `.up.sql` completely. Rolling back a
+  migration that creates a table deletes that table's data, so back up first.
+- Never edit a migration that has been merged. Add a new one instead.
+
+If a migration fails, its version is marked dirty and further runs stop. Check
+what was applied, fix the schema by hand, then run
+`make migrate-force MIGRATION_VERSION=<version>` with the failed version if its
+changes are now fully in place, or with the previous version if they are not.
+
+Existing databases: the two migrations from before golang-migrate
+(`20261020000000_group_membership_counts` and `20261020000001_administrative_costs`)
+check for their changes first. On a database where they were applied by hand, or
+one loaded from `db/cbhi.sql`, `migrate up` records them without changing anything,
+so no manual baseline step is needed.
