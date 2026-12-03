@@ -34,6 +34,9 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 				writeJSON(w, 400, map[string]string{"error": "invalid user UUID"})
 				return
 			}
+			if rejectSelf(w, r, uuid, "you cannot delete your own account") {
+				return
+			}
 			if !h.requireManageableUser(w, r, uuid) {
 				return
 			}
@@ -49,6 +52,10 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 		err := h.softDeleter.Delete(r.Context(), resource, key, principal.UserID)
 		if errors.Is(err, repository.ErrDeleteNotFound) {
 			writeJSON(w, 404, map[string]string{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, repository.ErrLastAdministrator) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 			return
 		}
 		if err != nil {
