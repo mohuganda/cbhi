@@ -10,6 +10,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/handler"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
@@ -215,5 +216,39 @@ func TestRegisterMemberUsesAuthenticatedCreator(t *testing.T) {
 	}
 	if registrar.registration.Member.CreatedBy != "registrar" {
 		t.Fatalf("creator = %q, want authenticated registrar", registrar.registration.Member.CreatedBy)
+	}
+}
+
+// failingRegistrarStub returns a repository error from Register.
+type failingRegistrarStub struct {
+	memberRegistrarStub
+}
+
+func (s *failingRegistrarStub) Register(context.Context, *model.MemberRegistration) (*model.Member, error) {
+	return nil, s.err
+}
+
+// Registering into a missing or inactive group is a client error, not a 500.
+func TestRegisterMemberRejectsMissingOrInactiveGroup(t *testing.T) {
+	for _, tc := range []struct {
+		err     error
+		message string
+	}{
+		{repository.ErrGroupNotFound, "group not found"},
+		{repository.ErrGroupInactive, "group is not active"},
+	} {
+		t.Run(tc.message, func(t *testing.T) {
+			h := handler.NewWithMemberRegistrar(&failingRegistrarStub{memberRegistrarStub{err: tc.err}})
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/members/register", strings.NewReader(`{
+ "first_name":"Alice","last_name":"Test","date_of_birth":"2000-01-01","created_by":"admin","status":"active",
+ "address":{"address_type_code":"HOME","status":"active","effective_start_date":"2026-08-13T10:00:00+03:00"}
+ }`))
+			request.Header.Set("Authorization", "Bearer test")
+			response := httptest.NewRecorder()
+			middleware.Authenticate(memberRegistrationTokenStub{})(http.HandlerFunc(h.RegisterMember)).ServeHTTP(response, request)
+			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), tc.message) {
+				t.Fatalf("got %d %s, want 400 %q", response.Code, response.Body.String(), tc.message)
+			}
+		})
 	}
 }

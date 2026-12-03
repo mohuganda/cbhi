@@ -14,6 +14,9 @@ var (
 	ErrGroupNotFound            = errors.New("group not found")
 	ErrGroupMemberNotFound      = errors.New("member not found")
 	ErrGroupMemberAlreadyExists = errors.New("member is already assigned to group for this join date")
+	ErrGroupInactive            = errors.New("group is not active")
+	ErrGroupMemberInactive      = errors.New("member is not active")
+	ErrGroupMemberDeceased      = errors.New("member is deceased")
 )
 
 type GroupMemberRepository struct {
@@ -26,20 +29,33 @@ func NewGroupMemberRepository(db DBTX) *GroupMemberRepository {
 
 func (r *GroupMemberRepository) Assign(ctx context.Context, assignment *model.GroupMemberAssignment) (*model.GroupMember, error) {
 	var groupID int64
-	if err := r.db.QueryRow(ctx, `SELECT id FROM "group" WHERE is_current=TRUE AND group_number = $1`, assignment.GroupNumber).Scan(&groupID); errors.Is(err, pgx.ErrNoRows) {
+	var groupActive bool
+	if err := r.db.QueryRow(ctx, `SELECT id, LOWER(status) = 'active' FROM "group" WHERE is_current=TRUE AND group_number = $1`, assignment.GroupNumber).Scan(&groupID, &groupActive); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("find group: %w", err)
 	}
+	if !groupActive {
+		return nil, ErrGroupInactive
+	}
 
 	var memberID int64
+	var memberActive, deceased bool
 	// The parentheses matter: without them AND binds tighter than OR, and a
 	// lookup by member number would also match soft-deleted members.
-	memberLookup := r.db.QueryRow(ctx, `SELECT id FROM member WHERE is_current=TRUE AND (id = $1 OR ($1 <= 0 AND number = $2))`, assignment.MemberID, assignment.MemberNumber)
-	if err := memberLookup.Scan(&memberID); errors.Is(err, pgx.ErrNoRows) {
+	memberLookup := r.db.QueryRow(ctx, `SELECT id, LOWER(status) = 'active', COALESCE(deceased, FALSE) FROM member WHERE is_current=TRUE AND (id = $1 OR ($1 <= 0 AND number = $2))`, assignment.MemberID, assignment.MemberNumber)
+	if err := memberLookup.Scan(&memberID, &memberActive, &deceased); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupMemberNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("find member: %w", err)
+	}
+	// Checked before status: a deceased member is usually also inactive, and
+	// "deceased" tells the user why.
+	if deceased {
+		return nil, ErrGroupMemberDeceased
+	}
+	if !memberActive {
+		return nil, ErrGroupMemberInactive
 	}
 
 	m := &assignment.GroupMember

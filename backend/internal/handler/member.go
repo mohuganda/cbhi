@@ -361,6 +361,10 @@ func memberLookupError(err error) (string, bool) {
 		return "relationship type not found", true
 	case errors.Is(err, repository.ErrInvalidPrincipalPolicyMember):
 		return "selected principal is not an active principal member of this package", true
+	case errors.Is(err, repository.ErrGroupNotFound):
+		return "group not found", true
+	case errors.Is(err, repository.ErrGroupInactive):
+		return "group is not active", true
 	default:
 		return "", false
 	}

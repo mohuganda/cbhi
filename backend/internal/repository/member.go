@@ -288,13 +288,15 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 	}
 
 	if assignment := registration.GroupAssignment; assignment != nil {
-		groupID, err := findLookupID(ctx, tx,
-			`SELECT id FROM "group" WHERE is_current=TRUE AND group_number = $1`,
-			assignment.GroupNumber,
-			ErrGroupNotFound,
-		)
-		if err != nil {
-			return nil, err
+		var groupID int64
+		var groupActive bool
+		if err := tx.QueryRow(ctx, `SELECT id, LOWER(status) = 'active' FROM "group" WHERE is_current=TRUE AND group_number = $1`, assignment.GroupNumber).Scan(&groupID, &groupActive); errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrGroupNotFound
+		} else if err != nil {
+			return nil, fmt.Errorf("find registration group: %w", err)
+		}
+		if !groupActive {
+			return nil, ErrGroupInactive
 		}
 		groupMember := assignment.GroupMember
 		const assignGroupQuery = `

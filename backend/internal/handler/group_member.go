@@ -56,6 +56,9 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, repository.ErrGroupMemberNotFound):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member not found"})
 		return
+	case errors.Is(err, repository.ErrGroupInactive), errors.Is(err, repository.ErrGroupMemberInactive), errors.Is(err, repository.ErrGroupMemberDeceased):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		return
 	case errors.Is(err, repository.ErrGroupMemberAlreadyExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
