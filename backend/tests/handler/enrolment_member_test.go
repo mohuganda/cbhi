@@ -53,7 +53,7 @@ func TestRegistrationCannotEnrolDeceasedOrInactiveMembers(t *testing.T) {
 	for _, member := range []string{`"status":"active","deceased":true`, `"status":"inactive"`, `"status":"pending"`} {
 		registrar := &memberRegistrarStub{}
 		w := httptest.NewRecorder()
-		handler.NewWithMemberRegistrar(registrar).RegisterMember(w, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(`{
+		serveAs("admin", handler.NewWithMemberRegistrar(registrar).RegisterMember, w, httptest.NewRequest(http.MethodPost, "/api/v1/members", strings.NewReader(`{
 			"first_name":"Jane","last_name":"Doe","date_of_birth":"1995-04-20","created_by":"admin",`+member+`,
 			"address":{"address_type_code":"HOME","status":"active","effective_start_date":"2026-08-13T10:00:00+03:00"},
 			"policy_enrollment":{"policy_id":1,"is_principal":false,"principal_policy_member_id":2,"relationship_type":1,"status":"active"}}`)))
