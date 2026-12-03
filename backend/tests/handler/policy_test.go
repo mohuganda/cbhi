@@ -55,7 +55,7 @@ func TestValidatePolicyBenefits(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			h.CreatePolicy(response, httptest.NewRequest(http.MethodPost, "/api/v1/policies", bytes.NewReader(body)))
+			serveAs("tester", h.CreatePolicy, response, httptest.NewRequest(http.MethodPost, "/api/v1/policies", bytes.NewReader(body)))
 			want := http.StatusCreated
 			if tc.invalid {
 				want = http.StatusBadRequest
