@@ -35,9 +35,7 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		return nil, fmt.Errorf("begin policy enrollment transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// Before anything is written: a member who is not current used to fail at
-	// the final member update with a 500 (Task 64), and deceased or inactive
-	// members could be enrolled (Task 65).
+	// Check the member before anything is written.
 	if err := checkEnrolableMember(ctx, tx, item.MemberID); err != nil {
 		return nil, err
 	}
@@ -192,15 +190,13 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
 	}
-	// Making an enrolment active needs a member who can hold cover (Task 65);
-	// other edits, such as deactivating it, remain possible.
+	// Making an enrolment active needs a member who can hold cover.
 	if isActiveStatus(item.Status) {
 		if err := checkEnrolableMember(ctx, tx, memberID); err != nil {
 			return nil, err
 		}
 	}
-	// The start date is never changed by an update (Task 61), so the expiry
-	// date is checked against the stored one.
+	// Updates never change the start date; check expiry against the stored one.
 	if item.ExpiryDate != nil && item.ExpiryDate.Before(startDate) {
 		return nil, ErrExpiryBeforeEnrolmentStart
 	}
@@ -276,14 +272,11 @@ func (r *PolicyMemberRepository) ListRelationshipTypes(ctx context.Context) ([]m
 	return items, rows.Err()
 }
 
-// countedDependant matches a dependant enrolment that uses one of its
-// principal's dependants_covered places.
+// countedDependant matches a dependant using one of its principal's covered places.
 const countedDependant = `is_current=TRUE AND is_principal=FALSE AND LOWER(status)='active'
 	AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE)`
 
-// reserveDependantPlace returns ErrDependantLimitReached when the principal
-// enrolment's dependants_covered places are all taken (excluding excludeID).
-// It locks the principal row, so it must run in the dependant's transaction.
+// reserveDependantPlace locks the principal and fails when its covered places are taken.
 func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeID int64) error {
 	var covered, enrolled int
 	err := tx.QueryRow(ctx, `SELECT dependants_covered FROM policy_member
@@ -306,4 +299,73 @@ func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeI
 
 func isActiveStatus(status string) bool {
 	return strings.EqualFold(strings.TrimSpace(status), "active")
+}
+
+var (
+	ErrEnrolmentMemberInactive = errors.New("member is not active and cannot be enrolled")
+	ErrEnrolmentMemberDeceased = errors.New("member is deceased and cannot be enrolled")
+)
+
+// checkEnrolableMember locks the member and requires them current, alive and active.
+func checkEnrolableMember(ctx context.Context, tx pgx.Tx, memberID int64) error {
+	var active, deceased bool
+	err := tx.QueryRow(ctx, `SELECT LOWER(status) = 'active', COALESCE(deceased, FALSE)
+		FROM member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, memberID).Scan(&active, &deceased)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMemberNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("check enrolled member: %w", err)
+	}
+	// Deceased first: it explains an inactive status.
+	if deceased {
+		return ErrEnrolmentMemberDeceased
+	}
+	if !active {
+		return ErrEnrolmentMemberInactive
+	}
+	return nil
+}
+
+var (
+	ErrPrincipalCoverInactive         = errors.New("the principal's enrolment is not active")
+	ErrPrincipalCoverExpired          = errors.New("the principal's enrolment has expired")
+	ErrDependantOutsidePrincipalCover = errors.New("a dependant's cover must fall within the principal's")
+)
+
+// fitDependantCover locks the principal, requires it active and unexpired for an active dependant,
+// keeps the dependant's dates within its cover and returns the expiry to store (the principal's if none).
+func fitDependantCover(ctx context.Context, tx pgx.Tx, principalID int64, start time.Time, expiry *time.Time, active bool) (*time.Time, error) {
+	var principalActive, principalExpired bool
+	var principalStart time.Time
+	var principalExpiry *time.Time
+	err := tx.QueryRow(ctx, `SELECT LOWER(status) = 'active',
+		expiry_date IS NOT NULL AND expiry_date < CURRENT_DATE, effective_date, expiry_date
+		FROM policy_member WHERE is_current=TRUE AND is_principal=TRUE AND id = $1 FOR UPDATE`, principalID).
+		Scan(&principalActive, &principalExpired, &principalStart, &principalExpiry)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrInvalidPrincipalPolicyMember
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock principal enrollment: %w", err)
+	}
+	if active && !principalActive {
+		return nil, ErrPrincipalCoverInactive
+	}
+	if active && principalExpired {
+		return nil, fmt.Errorf("%w on %s", ErrPrincipalCoverExpired, principalExpiry.Format(time.DateOnly))
+	}
+	if !start.IsZero() && start.Before(principalStart) {
+		return nil, fmt.Errorf("%w: the principal's cover starts on %s", ErrDependantOutsidePrincipalCover, principalStart.Format(time.DateOnly))
+	}
+	if principalExpiry == nil {
+		return expiry, nil
+	}
+	if expiry == nil {
+		return principalExpiry, nil
+	}
+	if expiry.After(*principalExpiry) {
+		return nil, fmt.Errorf("%w: the principal's cover ends on %s", ErrDependantOutsidePrincipalCover, principalExpiry.Format(time.DateOnly))
+	}
+	return expiry, nil
 }

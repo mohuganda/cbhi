@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -171,9 +172,7 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "principal_policy_member_id and relationship_type are required for a non-principal member"})
 		return
 	}
-	// The start date of an existing enrolment cannot be changed; any
-	// effective_date in the request is ignored. The repository checks the
-	// expiry date against the stored start date.
+	// The start date cannot change; the repository checks expiry against it.
 	expiryDate, err := parseOptionalDate(request.ExpiryDate)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date must use YYYY-MM-DD"})
@@ -213,8 +212,7 @@ func (h *Handler) ListRelationshipTypes(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, items)
 }
 
-// writeEnrolmentMemberError reports a member who cannot be enrolled: 404 when
-// the member is not current, 422 when deceased or inactive.
+// writeEnrolmentMemberError writes 404 for a non-current member, 422 for a deceased or inactive one.
 func writeEnrolmentMemberError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, repository.ErrMemberNotFound):
@@ -227,9 +225,7 @@ func writeEnrolmentMemberError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// writePrincipalCoverError reports a dependant enrolment that does not fit its
-// principal's: 422 when the principal's enrolment is inactive or expired, 400
-// when the dependant's dates fall outside it.
+// writePrincipalCoverError writes 422 for an inactive or expired principal, 400 for dates outside its cover.
 func writePrincipalCoverError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, repository.ErrPrincipalCoverInactive), errors.Is(err, repository.ErrPrincipalCoverExpired):
@@ -240,4 +236,22 @@ func writePrincipalCoverError(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	return true
+}
+
+var eastAfricaTime = time.FixedZone("EAT", 3*60*60)
+
+// enrolmentStartDate is today in Uganda (EAT); client effective dates are ignored.
+func enrolmentStartDate() time.Time {
+	year, month, day := time.Now().In(eastAfricaTime).Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
+var enrolmentStatuses = map[string]bool{"active": true, "inactive": true, "suspended": true}
+
+const enrolmentStatusError = "status must be active, inactive or suspended"
+
+// normaliseEnrolmentStatus lower-cases status and reports whether it is allowed.
+func normaliseEnrolmentStatus(status string) (string, bool) {
+	status = strings.ToLower(strings.TrimSpace(status))
+	return status, enrolmentStatuses[status]
 }
