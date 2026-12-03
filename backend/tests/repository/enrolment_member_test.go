@@ -28,8 +28,7 @@ func TestOnlyLivingActiveMembersCanBeEnrolled(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	// Principal enrolment 100 covers 5 dependants. Members: 1 principal,
-	// 2 active, 3 inactive, 4 deceased, 5 soft-deleted, 6 pending.
+	// Members: 1 principal, 2 active, 3 inactive, 4 deceased, 5 deleted, 6 pending.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE,status text DEFAULT 'active',deceased boolean DEFAULT FALSE);
  CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE);
@@ -73,8 +72,7 @@ func TestOnlyLivingActiveMembersCanBeEnrolled(t *testing.T) {
 		t.Fatalf("active member: %v", err)
 	}
 
-	// Once the member becomes inactive, the enrolment can be deactivated but
-	// not set active again.
+	// An inactive member's enrolment can be deactivated but not reactivated.
 	if _, err := tx.Exec(ctx, `UPDATE member SET status='inactive' WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}

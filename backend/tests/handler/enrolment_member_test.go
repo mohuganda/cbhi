@@ -25,8 +25,7 @@ func (s failingEnrolmentStub) Update(context.Context, *model.PolicyMember, strin
 	return nil, s.err
 }
 
-// A member who isn't current is 404, not a 500 (Task 64); a deceased or
-// inactive member is 422 (Task 65). Both enrol and update report them.
+// A non-current member is 404; a deceased or inactive one is 422.
 func TestEnrolmentMemberErrors(t *testing.T) {
 	for _, tc := range []struct {
 		err     error
@@ -49,8 +48,7 @@ func TestEnrolmentMemberErrors(t *testing.T) {
 	}
 }
 
-// Registering a deceased or inactive member with an enrolment is refused
-// before anything is saved.
+// Registering a deceased or inactive member with an enrolment is refused.
 func TestRegistrationCannotEnrolDeceasedOrInactiveMembers(t *testing.T) {
 	for _, member := range []string{`"status":"active","deceased":true`, `"status":"inactive"`, `"status":"pending"`} {
 		registrar := &memberRegistrarStub{}
