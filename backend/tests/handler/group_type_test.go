@@ -38,16 +38,19 @@ func TestCreateGroupType(t *testing.T) {
 		"type_name":"Family Group",
 		"description":"Household members",
 		"status":"active",
-		"created_by":"admin"
+		"created_by":"forged"
 	}`))
 	response := httptest.NewRecorder()
-	h.CreateGroupType(response, request)
+	serveAs("admin", h.CreateGroupType, response, request)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
 	}
 	if manager.created == nil || manager.created.TypeCode != "FAMILY" {
 		t.Fatal("group type was not passed to service")
+	}
+	if manager.created.CreatedBy != "admin" {
+		t.Fatalf("created_by = %q, want authenticated admin", manager.created.CreatedBy)
 	}
 }
 

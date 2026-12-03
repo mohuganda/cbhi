@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -116,7 +115,10 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "date_of_death must use YYYY-MM-DD"})
 		return
 	}
-	updatedBy := request.UpdatedBy
+	updatedBy, ok := actor(w, r)
+	if !ok {
+		return
+	}
 	updated, err := h.memberUpdater.Update(r.Context(), &model.Member{
 		ID: id, Number: request.Number, NationalIDNumber: request.NationalIDNumber,
 		FirstName: request.FirstName, LastName: request.LastName, Gender: request.Gender, Nationality: request.Nationality,
@@ -178,6 +180,10 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
+		return
+	}
+	var ok bool
+	if request.CreatedBy, ok = actor(w, r); !ok {
 		return
 	}
 
@@ -268,8 +274,7 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependants are covered by the principal member's premium"})
 			return
 		}
-		actor, _ := middleware.PrincipalFromContext(r.Context())
-		policyEnrollment = &model.PolicyMember{Payment: enrollment.Payment, RelationshipType: enrollment.RelationshipType, PrincipalPolicyMemberID: enrollment.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: strings.TrimSpace(enrollment.Status), PolicyID: enrollment.PolicyID, CreatedBy: actor.Username}
+		policyEnrollment = &model.PolicyMember{Payment: enrollment.Payment, RelationshipType: enrollment.RelationshipType, PrincipalPolicyMemberID: enrollment.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: strings.TrimSpace(enrollment.Status), PolicyID: enrollment.PolicyID, CreatedBy: request.CreatedBy}
 	}
 
 	registration := &model.MemberRegistration{
@@ -295,10 +300,6 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 		Relationship:     relationship,
 		GroupAssignment:  groupAssignment,
 		PolicyEnrollment: policyEnrollment,
-	}
-
-	if actor, ok := middleware.PrincipalFromContext(r.Context()); ok {
-		registration.Member.CreatedBy = actor.Username
 	}
 
 	member, err := h.members.Register(r.Context(), registration)
