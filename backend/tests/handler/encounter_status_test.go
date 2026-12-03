@@ -41,7 +41,7 @@ func TestUpdateEncounterStatusDecoding(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPatch, "/api/v1/encounters/5/status", strings.NewReader(tc.body))
 			req.SetPathValue("id", "5")
 			res := httptest.NewRecorder()
-			h.UpdateEncounterStatus(res, req)
+			serveAs("admin", h.UpdateEncounterStatus, res, req)
 			if res.Code != tc.want {
 				t.Fatalf("status = %d, want %d: %s", res.Code, tc.want, res.Body.String())
 			}
