@@ -213,7 +213,6 @@ func NewWithGroupTypeManager(groupTypes GroupTypeManager) *Handler {
 	return &Handler{groupTypes: groupTypes}
 }
 
-
 func NewWithMemberRegistrarAndGroupAccess(members MemberRegistrar, groupAccess GroupAccessChecker) *Handler {
 	return &Handler{members: members, groupAccess: groupAccess}
 }
@@ -307,6 +306,12 @@ func NewWithUserManagement(users UserLister, roles RoleLister, updater UserUpdat
 	return &Handler{userLister: users, roles: roles, userUpdater: updater, userScope: scope, organisationAccess: access, grants: grants}
 }
 
+type anyMember struct{}
+
+func (anyMember) CanAccessMember(context.Context, int64, int64, string) (bool, error) {
+	return true, nil
+}
+
 type anyUser struct{}
 
 func (anyUser) CanAccessUser(context.Context, int64, pgtype.UUID) (bool, error)  { return true, nil }
@@ -348,7 +353,7 @@ func NewWithPrivilegeLister(privileges PrivilegeLister) *Handler {
 	return &Handler{privileges: privileges}
 }
 
-// NewWithPolicyMemberEnrollment is for enrolment tests.
+// NewWithPolicyMemberEnrollment is for enrolment tests that don't exercise member scope.
 func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
-	return &Handler{policies: policies, policyMembers: policyMembers}
+	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: anyMember{}}
 }
