@@ -106,8 +106,7 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
-	// Check the target group before changing anything, so an out-of-scope
-	// group cannot leave the member half-updated.
+	// Check the group before changing anything.
 	if request.GroupAssignment != nil && !h.requireAccessibleGroup(w, r, request.GroupAssignment.GroupNumber) {
 		return
 	}
