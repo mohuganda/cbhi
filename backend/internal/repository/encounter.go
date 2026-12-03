@@ -10,7 +10,6 @@ import (
 )
 
 var ErrNoActivePolicyEnrollment = errors.New("member has no active enrollment in the selected policy")
-var ErrPremiumUnpaid = errors.New("the premium for this enrollment is not paid")
 var ErrEncounterProviderNotFound = errors.New("no active provider is configured for the policy organisation")
 var ErrEncounterAlreadyExists = errors.New("member already has an encounter for today")
 
@@ -52,8 +51,7 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	}
 
 	var policyMemberID, organisationID int64
-	var paid bool
-	err = tx.QueryRow(ctx, `SELECT policy_member.id, scheme.organisation_unit_id, `+paidCover("policy_member")+`
+	err = tx.QueryRow(ctx, `SELECT policy_member.id, scheme.organisation_unit_id
 		FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN scheme ON scheme.id = policy.scheme_id
@@ -66,10 +64,7 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active' AND policy.effective_date <= CURRENT_DATE
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= CURRENT_DATE)
 		ORDER BY policy_member.effective_date DESC, policy_member.id DESC LIMIT 1`, memberID, input.PolicyID).
-		Scan(&policyMemberID, &organisationID, &paid)
-	if err == nil && !paid {
-		return nil, ErrPremiumUnpaid
-	}
+		Scan(&policyMemberID, &organisationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoActivePolicyEnrollment
 	}
