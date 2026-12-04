@@ -72,6 +72,10 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
+	// The member must be in the caller's scope too: enrolment moves member access.
+	if !h.requireAccessibleMember(w, r, request.MemberID, "") {
+		return
+	}
 	if boolValue(request.IsPrincipal, false) {
 		if err := request.Payment.Validate(); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

@@ -303,6 +303,10 @@ func NewWithSchemeManager(schemes SchemeManager) *Handler {
 	return &Handler{schemes: schemes}
 }
 
+func NewWithPolicyEnrollment(policies PolicyManager, policyMembers PolicyMemberManager, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: access}
+}
+
 func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
 }
@@ -317,7 +321,13 @@ func NewWithPrivilegeLister(privileges PrivilegeLister) *Handler {
 	return &Handler{privileges: privileges}
 }
 
-// NewWithPolicyMemberEnrollment is for enrolment tests.
+// NewWithPolicyMemberEnrollment is for enrolment tests that don't exercise member scope.
 func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
-	return &Handler{policies: policies, policyMembers: policyMembers}
+	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: anyMember{}}
+}
+
+type anyMember struct{}
+
+func (anyMember) CanAccessMember(context.Context, int64, int64, string) (bool, error) {
+	return true, nil
 }
