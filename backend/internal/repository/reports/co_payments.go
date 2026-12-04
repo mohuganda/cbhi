@@ -8,7 +8,7 @@ import (
 
 // CoPayments reports recorded member charges, not confirmed payment receipts.
 func CoPayments(ctx context.Context, db repository.DBTX, userID int64, start, end string) (json.RawMessage, error) {
-	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, result AS (
+	rows, err := db.Query(ctx, repository.OrganisationHierarchyScope+`, result AS (
  SELECT u.id, u.service_date, jsonb_build_object(
  'id',u.id,'member_id',m.id,'household_id',s.scheme_code||'-'||lpad(COALESCE(pm.principal_policy_member_id,pm.id)::text,6,'0'),'member_number',m.number,'sex',COALESCE(m.gender,''),
  'age',CASE WHEN m.date_of_birth<=u.service_date THEN EXTRACT(YEAR FROM age(u.service_date,m.date_of_birth))::int ELSE NULL END,
