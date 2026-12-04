@@ -52,7 +52,7 @@ func (r *SoftDeleteRepository) Delete(ctx context.Context, resource string, key 
 	if !ok {
 		return ErrDeleteResource
 	}
-	scope := AssignedOrganisationHierarchy
+	scope := OrganisationHierarchyScope
 	// Scheme and provider management use direct organisation assignments.
 	if resource == "schemes" || resource == "providers" || resource == "provider-services" {
 		scope = schemeOrganisationUnits
