@@ -146,6 +146,7 @@ type Handler struct {
 	userScope            UserScope
 	memberAccess         middleware.MemberAccessChecker
 	groupAccess          GroupAccessChecker
+	memberAccess         middleware.MemberAccessChecker
 	accounts             AccountChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
@@ -194,6 +195,10 @@ func NewWithMemberRegistrar(members MemberRegistrar) *Handler {
 
 func NewWithEligibilityDeterminer(eligibility EligibilityDeterminer) *Handler {
 	return &Handler{eligibility: eligibility}
+}
+
+func NewWithEncounterStarterAndMemberAccess(encounters EncounterStarter, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{encounters: encounters, memberAccess: access}
 }
 
 func NewWithEncounterStarter(encounters EncounterStarter) *Handler {
@@ -251,6 +256,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		userScope:            repository.NewOrganisationRepository(db),
 		memberAccess:         memberRepository,
 		groupAccess:          repository.NewGroupRepository(db),
+		memberAccess:         memberRepository,
 		accounts:             accounts,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
