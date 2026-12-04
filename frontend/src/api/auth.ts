@@ -7,6 +7,8 @@ export type AuthUser = {
   roles: string[];
   first_name?: string;
   last_name?: string;
+  // Optional: sessions saved earlier lack it.
+  privileges?: string[];
 };
 
 export type LoginResult = {
