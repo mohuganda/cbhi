@@ -8,9 +8,9 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// AccessibleOrganisationUnits (user ID as $1) defines "accessible": the user's active units and
+// OrganisationHierarchyScope (user ID as $1) defines "accessible": the user's active units and
 // their descendants, or every active unit for an IMIS Administrator.
-const AccessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
+const OrganisationHierarchyScope = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
@@ -41,7 +41,7 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, AccessibleOrganisationUnits, true)
+	return r.listUnits(ctx, userID, OrganisationHierarchyScope, true)
 }
 
 func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
@@ -78,7 +78,7 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 
 func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, OrganisationHierarchyScope+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
 
