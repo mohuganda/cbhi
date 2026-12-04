@@ -14,7 +14,6 @@ import (
 var ErrAuthenticationFailed = errors.New("invalid username/email or password")
 
 type AuthRepository interface {
-	ListActivePrivilegeCodes(context.Context, int64) ([]string, error)
 	FindUserByIdentifier(context.Context, string) (*model.User, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
 }
@@ -57,10 +56,6 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 	if err != nil {
 		return nil, err
 	}
-	// Privileges are returned but never put in the token.
-	if principal.Privileges, err = s.users.ListActivePrivilegeCodes(ctx, user.ID); err != nil {
-		return nil, fmt.Errorf("load user privileges: %w", err)
-	}
 	return &model.LoginResult{
 		AccessToken: token, TokenType: "Bearer",
 		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: principal,
@@ -93,10 +88,6 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 	token, err := s.tokens.Issue(refreshed)
 	if err != nil {
 		return nil, err
-	}
-	// Privileges are returned but never put in the token.
-	if refreshed.Privileges, err = s.users.ListActivePrivilegeCodes(ctx, user.ID); err != nil {
-		return nil, fmt.Errorf("load user privileges: %w", err)
 	}
 	return &model.LoginResult{
 		AccessToken: token, TokenType: "Bearer",
