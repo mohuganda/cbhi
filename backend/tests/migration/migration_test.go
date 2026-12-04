@@ -96,7 +96,11 @@ func migrationSchema(t *testing.T) string {
 	schema := fmt.Sprintf("migration_test_%d", time.Now().UnixNano())
 	if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %[1]s;
 		CREATE TABLE %[1]s."user" (id bigint PRIMARY KEY);
-		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY);
+		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY, hierarchy_level integer, is_current boolean);
+		CREATE TABLE %[1]s.user_organization (id bigint PRIMARY KEY, user_id bigint, organisation_unit_id bigint,
+			is_primary boolean, status text, effective_to date);
+		CREATE TABLE %[1]s.user_role (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id bigint, role_id bigint,
+			effective_start_date timestamp, effective_end_date timestamp, is_primary boolean, assigned_by text);
 		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);
 		CREATE TABLE %[1]s.role (id bigint PRIMARY KEY, role_code text UNIQUE);
 		CREATE TABLE %[1]s.privilege (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, privilege_code text UNIQUE,
@@ -143,7 +147,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261204100000") {
+	if err != nil || !strings.Contains(out, "version: 20261204110000") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Running the legacy migrations again over their own changes must succeed,
