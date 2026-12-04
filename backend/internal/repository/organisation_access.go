@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
@@ -79,4 +80,43 @@ func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unit
 	var allowed bool
 	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
+}
+
+const activeUserAssignment = `uo.status = 'ACTIVE' AND uo.effective_from <= CURRENT_DATE
+ AND (uo.effective_to IS NULL OR uo.effective_to >= CURRENT_DATE)`
+
+// manageableUser matches users assigned inside the accessible units, or unassigned users for national administrators.
+const manageableUser = `(EXISTS (SELECT 1 FROM user_organization uo JOIN accessible a ON a.id = uo.organisation_unit_id
+ WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
+ OR (NOT EXISTS (SELECT 1 FROM user_organization uo WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
+ AND EXISTS (SELECT 1 FROM accessible a JOIN organisation_unit_hierrachy root ON root.id = a.id WHERE root.parent_id IS NULL)))`
+
+// CanManageUser reports whether the administrator may manage the user.
+func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "user" target
+ WHERE target.is_current = TRUE AND target.uuid = $2 AND `+manageableUser+`)`, adminID, uuid).Scan(&allowed)
+	if err != nil {
+		return false, fmt.Errorf("check user management access: %w", err)
+	}
+	return allowed, nil
+}
+
+// ManageableUserIDs returns the users the administrator may manage.
+func (r *OrganisationRepository) ManageableUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
+	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT target.id FROM "user" target
+ WHERE target.is_current = TRUE AND `+manageableUser, adminID)
+	if err != nil {
+		return nil, fmt.Errorf("list manageable users: %w", err)
+	}
+	defer rows.Close()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
 }

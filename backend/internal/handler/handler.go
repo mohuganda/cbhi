@@ -131,6 +131,7 @@ type AccountChecker interface {
 }
 
 type Handler struct {
+	userScope            UserScope
 	accounts             AccountChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
@@ -208,6 +209,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		accounts = repository.NewAuthRepository(db)
 	}
 	return &Handler{
+		userScope:            repository.NewOrganisationRepository(db),
 		accounts:             accounts,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
@@ -240,9 +242,19 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 }
 
+// UserScope limits user management to the administrator's scope.
+type UserScope interface {
+	CanManageUser(context.Context, int64, pgtype.UUID) (bool, error)
+	ManageableUserIDs(context.Context, int64) (map[int64]bool, error)
+}
+
 type OrganisationAccess interface {
 	AccessibleUnits(context.Context, int64) ([]repository.OrganisationUnit, error)
 	CanAccessUnit(context.Context, int64, int64) (bool, error)
+}
+
+func NewWithUserManagement(lister UserLister, roles RoleLister, updater UserUpdater, scope UserScope, access OrganisationAccess) *Handler {
+	return &Handler{userLister: lister, roles: roles, userUpdater: updater, userScope: scope, organisationAccess: access}
 }
 
 func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access OrganisationAccess) *Handler {
