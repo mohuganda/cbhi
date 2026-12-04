@@ -40,8 +40,10 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	// Configuration resources require the scheme administrator role in addition
 	// to authentication. Handlers retain their organisation access checks.
+	// Check the token's roles first, then the reloaded ones.
+	requireSchemeAdmin := middleware.RequireRoles(model.RoleSchemeAdministrator)
 	handleSchemeAdmin := func(pattern string, next http.HandlerFunc) {
-		mux.Handle(pattern, authenticate(middleware.RequireRoles(model.RoleSchemeAdministrator)(h.RequireCurrentUser(next))))
+		mux.Handle(pattern, authenticate(requireSchemeAdmin(h.RequireCurrentUser(requireSchemeAdmin(next)))))
 	}
 
 	memberAccess := repository.NewMemberRepository(db)

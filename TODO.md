@@ -27,7 +27,7 @@ Findings from a review of the backend on 2026-11-20.
 #### Medium
 - [x] Task 14: Take "who did this" fields from the logged-in user. `created_by`, `updated_by` and `assigned_by` come from the request body on encounters, utilisation, members, groups, policy members and roles, so actions can be recorded under someone else's name. The dashboard report also decides a member's organisation from `created_by` (`backend/internal/repository/reports/dashboard.go`).
 - [x] Task 15: Add rate limiting or lockout to `POST /auth/login`, and limit its request body size (`backend/internal/handler/auth.go`).
-- [ ] Task 16: Make `RequireCurrentUser` (`backend/internal/handler/soft_delete.go`) also check `is_active` and `status`. Today a deactivated user's token keeps working, and removed roles stay in effect, until the token expires (15 minutes by default).
+- [x] Task 16: Make `RequireCurrentUser` (`backend/internal/handler/soft_delete.go`) also check `is_active` and `status`. Today a deactivated user's token keeps working, and removed roles stay in effect, until the token expires (15 minutes by default).
 
 #### Low
 - [x] Task 17: Add request body size limits (`http.MaxBytesReader`) to the JSON handlers. Only 4 handlers have one today.
