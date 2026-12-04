@@ -1,16 +1,22 @@
-const restrictedSections = new Set(["Schemes", "Policies", "Services", "Users", "Roles & Privileges"]);
+/** Privileges each restricted section needs (any one is enough), matching the API routes it calls. Other sections are open. */
+const sectionPrivileges: Record<string, readonly string[]> = {
+  Members: ["MEMBER_SEARCH"],
+  Groups: ["GROUP_VIEW"],
+  "Administrative costs": ["FINANCIAL_REPORT_VIEW", "ADMIN_COST_MANAGE"],
+  Schemes: ["SCHEME_VIEW"],
+  Services: ["PROVIDER_VIEW"],
+  Policies: ["PRODUCT_VIEW"],
+  Users: ["USER_VIEW"],
+  "Roles & Privileges": ["ROLE_VIEW"],
+};
 
-/** Stable role codes carried in the access token. Display names are not used for authorization. */
-export const ROLE_SCHEME_ADMINISTRATOR = "SCHEME_ADMINISTRATOR";
-
-function hasRole(roles: readonly string[], code: string) {
-  return roles.some((role) => role.trim().toUpperCase() === code);
+/** True when the user holds any of codes. Privileges come from login, refresh and /auth/me. */
+export function hasPrivilege(privileges: readonly string[] = [], ...codes: string[]) {
+  const held = new Set(privileges.map((code) => code.trim().toUpperCase()));
+  return codes.some((code) => held.has(code.toUpperCase()));
 }
 
-export function isSchemeAdministrator(roles: readonly string[] = []) {
-  return hasRole(roles, ROLE_SCHEME_ADMINISTRATOR);
-}
-
-export function canAccessSection(section: string, roles: readonly string[] = []) {
-  return !restrictedSections.has(section) || isSchemeAdministrator(roles);
+export function canAccessSection(section: string, privileges: readonly string[] = []) {
+  const required = sectionPrivileges[section];
+  return !required || hasPrivilege(privileges, ...required);
 }

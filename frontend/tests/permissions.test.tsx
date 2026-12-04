@@ -2,21 +2,28 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isSchemeAdministrator, canAccessSection } from '../src/utils/permissions';
+import { hasPrivilege, canAccessSection } from '../src/utils/permissions';
 import { AdminUsersPage } from '../src/pages/AdminUsersPage';
 import { DashboardPage } from '../src/components/reports/DashboardPage';
 import { OperationsConsole } from '../src/components/admin/OperationsConsole';
 
 const h = React.createElement;
-test('only the scheme administrator role grants restricted resource access', () => {
-  // The display name "Scheme Administrator" is editable and no longer grants access.
-  for (const roles of [[], ['Member'], ['Administrator'], ['SCHEME_ADMINISTRATOR_ASSISTANT'], ['Scheme Administrator']]) {
-    assert.equal(isSchemeAdministrator(roles), false);
-    for (const section of ['Schemes', 'Policies', 'Services', 'Users', 'Roles & Privileges']) assert.equal(canAccessSection(section, roles), false);
-    assert.equal(canAccessSection('Members', roles), true);
+test('sections and actions follow privileges, not role names', () => {
+  for (const privileges of [[], ['MEMBER_VIEW'], ['SCHEME_ADMINISTRATOR']]) {
+    for (const section of ['Schemes', 'Policies', 'Services', 'Users', 'Roles & Privileges', 'Members', 'Groups']) assert.equal(canAccessSection(section, privileges), false);
+    assert.equal(canAccessSection('Dashboard', privileges), true);
   }
-  assert.equal(isSchemeAdministrator(['MEMBER', 'SCHEME_ADMINISTRATOR']), true);
-  assert.equal(isSchemeAdministrator([' scheme_administrator ']), true);
+  assert.equal(canAccessSection('Members', ['MEMBER_SEARCH']), true);
+  assert.equal(canAccessSection('Users', [' user_view ']), true);
+  assert.equal(canAccessSection('Administrative costs', ['ADMIN_COST_MANAGE']), true);
+  assert.equal(hasPrivilege(['CLAIM_VIEW'], 'CLAIM_SUBMIT', 'CLAIM_VIEW'), true);
+  assert.equal(hasPrivilege(['CLAIM_VIEW'], 'CLAIM_SUBMIT'), false);
+});
+
+test('user management actions need their own privileges', () => {
+  const html = renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 1, user_uuid: 'test', username: 'hf', roles: ['HF_ADMINISTRATOR'], privileges: ['USER_VIEW'] }, initialSection: 'Users' }));
+  assert.ok(html.includes('>Users</'));
+  assert.doesNotMatch(html, /Add user/);
 });
 
 test('restricted initial pages fall back to the dashboard and hide navigation', () => {
