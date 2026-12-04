@@ -52,10 +52,10 @@ func (r *SoftDeleteRepository) Delete(ctx context.Context, resource string, key 
 	if !ok {
 		return ErrDeleteResource
 	}
-	scope := AssignedOrganisationHierarchy
+	scope := AccessibleUnits(ctx)
 	// Scheme and provider management use direct organisation assignments.
 	if resource == "schemes" || resource == "providers" || resource == "provider-services" {
-		scope = schemeOrganisationUnits
+		scope = assignedUnits(ctx)
 	}
 	query := scope + fmt.Sprintf("UPDATE %s AS target SET is_current=FALSE WHERE target.%s=$2 AND target.is_current=TRUE AND (%s)", target.table, target.key, target.scope)
 	tag, err := r.db.Exec(ctx, query, userID, key)

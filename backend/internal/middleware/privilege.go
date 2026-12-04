@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
 // PrivilegeLoader returns the privilege codes a user currently holds.
@@ -45,7 +47,8 @@ func RequirePrivilege(loader PrivilegeLoader, codes ...string) func(http.Handler
 				code = strings.ToUpper(strings.TrimSpace(code))
 				for _, want := range required {
 					if code == want {
-						next.ServeHTTP(w, r)
+						// Scoped queries then count only the units where a role grants one of these privileges.
+						next.ServeHTTP(w, r.WithContext(model.WithScopePrivileges(r.Context(), required)))
 						return
 					}
 				}

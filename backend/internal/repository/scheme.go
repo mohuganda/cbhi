@@ -17,16 +17,6 @@ const schemeColumns = `scheme.id, scheme.scheme_code, scheme.name, scheme.scheme
 	scheme.organisation_unit_id, organisation_unit_hierrachy.org_unit_name`
 
 // Scheme listings are limited to current direct memberships, for every role.
-const schemeOrganisationUnits = `WITH accessible(id) AS (
- SELECT DISTINCT unit.id
- FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
- WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
- AND membership.effective_from <= CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
-) `
-
 func (r *SchemeRepository) List(ctx context.Context, userID int64) ([]model.Scheme, error) {
 	items, _, err := r.ListPage(ctx, userID, 1, 1_000_000)
 	return items, err
@@ -34,11 +24,11 @@ func (r *SchemeRepository) List(ctx context.Context, userID int64) ([]model.Sche
 
 func (r *SchemeRepository) ListPage(ctx context.Context, userID int64, page, pageSize int) ([]model.Scheme, int64, error) {
 	var total int64
-	if err := r.db.QueryRow(ctx, schemeOrganisationUnits+`SELECT COUNT(*) FROM scheme
+	if err := r.db.QueryRow(ctx, assignedUnits(ctx)+`SELECT COUNT(*) FROM scheme
  JOIN accessible ON accessible.id = scheme.organisation_unit_id WHERE scheme.is_current=TRUE`, userID).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count schemes: %w", err)
 	}
-	rows, err := r.db.Query(ctx, schemeOrganisationUnits+`SELECT `+schemeColumns+` FROM scheme
+	rows, err := r.db.Query(ctx, assignedUnits(ctx)+`SELECT `+schemeColumns+` FROM scheme
         JOIN accessible ON accessible.id = scheme.organisation_unit_id
 		JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = scheme.organisation_unit_id
 		WHERE scheme.is_current=TRUE
@@ -95,18 +85,18 @@ func scanScheme(row rowScanner) (*model.Scheme, error) {
 }
 
 func (r *SchemeRepository) ListOrganisationUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return NewOrganisationRepository(r.db).listUnits(ctx, userID, AssignedOrganisationHierarchy, false)
+	return NewOrganisationRepository(r.db).listUnits(ctx, userID, AccessibleUnits(ctx), false)
 }
 
 func (r *SchemeRepository) CanAccessOrganisation(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, AccessibleUnits(ctx)+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
 
 // Update checks the existing scheme scope in the same statement as the write.
 func (r *SchemeRepository) Update(ctx context.Context, userID int64, item *model.Scheme) (*model.Scheme, error) {
-	updated, err := scanScheme(r.db.QueryRow(ctx, schemeOrganisationUnits+`, changed AS (
+	updated, err := scanScheme(r.db.QueryRow(ctx, assignedUnits(ctx)+`, changed AS (
  UPDATE scheme SET scheme_code=$3, name=$4, scheme_type=$5, description=$6,
  registration_number=$7, start_date=$8, end_date=$9, status=$10, is_active=$11,
  organisation_unit_id=$12

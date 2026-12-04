@@ -52,6 +52,9 @@ func TestServiceUtilizationScopeAndCosts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := tx.Exec(ctx, roleScopeFixture); err != nil {
+		t.Fatal(err)
+	}
 	result, err := reports.ServiceUtilization(ctx, tx, 10, "2026-02-01", "2026-02-28")
 	if err != nil {
 		t.Fatal(err)

@@ -9,7 +9,7 @@ import (
 // InsuranceCard uses the same organisation hierarchy as the member listing.
 func (r *MemberRepository) InsuranceCard(ctx context.Context, userID, memberID, policyID int64) (*model.InsuranceCard, error) {
 	card := &model.InsuranceCard{}
-	err := r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`
+	err := r.db.QueryRow(ctx, AccessibleUnits(ctx)+`
  SELECT insured.number, CONCAT_WS(' ',insured.first_name,insured.last_name),
  CONCAT_WS(' ',principal.first_name,principal.last_name), scheme.name, policy.name,
  enrollment.effective_date, LEAST(enrollment.expiry_date,policy.expiry_date)

@@ -235,7 +235,7 @@ const enrollmentPolicyScope = ` FROM policy
  WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND LOWER(policy.status)='active' AND LOWER(scheme.status)='active' AND scheme.is_active=TRUE `
 
 func (r *PolicyRepository) ListEnrollmentPolicies(ctx context.Context, userID int64) ([]model.Policy, error) {
-	rows, err := r.db.Query(ctx, schemeOrganisationUnits+`SELECT `+policyColumns+enrollmentPolicyScope+` ORDER BY policy.name,policy.id`, userID)
+	rows, err := r.db.Query(ctx, assignedUnits(ctx)+`SELECT `+policyColumns+enrollmentPolicyScope+` ORDER BY policy.name,policy.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +252,7 @@ func (r *PolicyRepository) ListEnrollmentPolicies(ctx context.Context, userID in
 }
 func (r *PolicyRepository) CanEnrollPolicy(ctx context.Context, userID, policyID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, schemeOrganisationUnits+`SELECT EXISTS(SELECT 1`+enrollmentPolicyScope+` AND policy.id=$2)`, userID, policyID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, assignedUnits(ctx)+`SELECT EXISTS(SELECT 1`+enrollmentPolicyScope+` AND policy.id=$2)`, userID, policyID).Scan(&allowed)
 	return allowed, err
 }
 

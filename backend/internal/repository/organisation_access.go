@@ -3,31 +3,46 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// UNION deduplicates overlapping memberships and terminates even if parent links cycle.
-const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
- WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
- AND membership.effective_from <= CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
- UNION
- SELECT unit.id FROM organisation_unit_hierrachy unit
- WHERE unit.is_current=TRUE AND unit.status = 'ACTIVE' AND EXISTS (
- SELECT 1 FROM user_role assignment JOIN role ON role.id = assignment.role_id
- WHERE role.is_current=TRUE AND assignment.user_id = $1 AND role.role_code = '` + model.RoleIMISAdministrator + `'
+// AccessibleUnits returns the scope CTE "accessible" for user $1: the units where the user holds a role granting
+// one of the route's privileges, and their descendants. Without route privileges every role counts.
+func AccessibleUnits(ctx context.Context) string { return scopeUnits(ctx, true) }
+
+// assignedUnits is AccessibleUnits without descendants, for scheme management.
+func assignedUnits(ctx context.Context) string { return scopeUnits(ctx, false) }
+
+func scopeUnits(ctx context.Context, descendants bool) string {
+	privileges := "NULL"
+	if codes := model.ScopePrivileges(ctx); len(codes) > 0 {
+		privileges = "ARRAY['" + strings.Join(codes, "','") + "']"
+	}
+	cte := `WITH RECURSIVE accessible(id) AS (
+ SELECT unit.id FROM user_role assignment
+ JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+ JOIN organisation_unit_hierrachy unit ON unit.id = assignment.organisation_unit_id
+ WHERE assignment.user_id = $1 AND unit.is_current = TRUE AND unit.status = 'ACTIVE'
  AND assignment.effective_start_date <= CURRENT_TIMESTAMP
  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
- )
+ AND (` + privileges + `::text[] IS NULL OR EXISTS (
+  SELECT 1 FROM role_privilege grant_row JOIN privilege ON privilege.id = grant_row.privilege_id
+  WHERE grant_row.role_id = role.id AND privilege.privilege_code = ANY (` + privileges + `::text[])
+  AND UPPER(privilege.status) = 'ACTIVE' AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+  AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)))`
+	if descendants {
+		// UNION deduplicates overlapping assignments and terminates even if parent links cycle.
+		cte += `
  UNION
  SELECT child.id FROM organisation_unit_hierrachy child
  JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
+ WHERE child.is_current = TRUE AND child.status = 'ACTIVE'`
+	}
+	return cte + `
 ) `
+}
 
 type OrganisationUnit struct {
 	ID         int64  `json:"id"`
@@ -39,7 +54,7 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, accessibleOrganisationUnits, true)
+	return r.listUnits(ctx, userID, AccessibleUnits(ctx), true)
 }
 
 func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
@@ -76,22 +91,6 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 
 func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, AccessibleUnits(ctx)+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
-
-// Assigned units and their active descendants. UNION deduplicates overlapping
-// assignments and terminates even if parent links contain a cycle.
-// AssignedOrganisationHierarchy scopes queries to the user’s assigned organisations.
-const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
- WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
- AND membership.effective_from <= CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
- UNION
- SELECT child.id FROM organisation_unit_hierrachy child
- JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
-) `

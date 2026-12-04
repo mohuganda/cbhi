@@ -53,6 +53,9 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := tx.Exec(ctx, roleScopeFixture); err != nil {
+		t.Fatal(err)
+	}
 	hierarchy, err := reports.DashboardHierarchy(ctx, tx, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -154,3 +157,11 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	}
 
 }
+
+// roleScopeFixture gives every active user_organization row a role assignment at that unit, as scope now comes from roles.
+const roleScopeFixture = `CREATE TEMP TABLE role(id bigint, is_current boolean DEFAULT TRUE);
+ INSERT INTO role(id) VALUES (1);
+ CREATE TEMP TABLE user_role(user_id bigint, role_id bigint DEFAULT 1, organisation_unit_id bigint,
+  effective_start_date timestamp DEFAULT '2000-01-01', effective_end_date timestamp);
+ INSERT INTO user_role(user_id, organisation_unit_id) SELECT DISTINCT user_id, organisation_unit_id FROM user_organization
+  WHERE status = 'ACTIVE' AND effective_from <= CURRENT_DATE AND (effective_to IS NULL OR effective_to >= CURRENT_DATE);`
