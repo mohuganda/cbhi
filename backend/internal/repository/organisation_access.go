@@ -94,7 +94,7 @@ const manageableUser = `(EXISTS (SELECT 1 FROM user_organization uo JOIN accessi
 // CanManageUser reports whether the administrator may manage the user.
 func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "user" target
+	err := r.db.QueryRow(ctx, OrganisationHierarchyScope+`SELECT EXISTS (SELECT 1 FROM "user" target
  WHERE target.is_current = TRUE AND target.uuid = $2 AND `+manageableUser+`)`, adminID, uuid).Scan(&allowed)
 	if err != nil {
 		return false, fmt.Errorf("check user management access: %w", err)
@@ -104,7 +104,7 @@ func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int6
 
 // ManageableUserIDs returns the users the administrator may manage.
 func (r *OrganisationRepository) ManageableUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
-	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT target.id FROM "user" target
+	rows, err := r.db.Query(ctx, OrganisationHierarchyScope+`SELECT target.id FROM "user" target
  WHERE target.is_current = TRUE AND `+manageableUser, adminID)
 	if err != nil {
 		return nil, fmt.Errorf("list manageable users: %w", err)
