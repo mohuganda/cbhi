@@ -103,7 +103,8 @@ func migrationSchema(t *testing.T) string {
 		-- The data migrations from #52 read and change real scheme and provider
 		-- columns, so these copy their structure from the loaded schema.
 		CREATE TABLE %[1]s.scheme (LIKE public.scheme INCLUDING ALL);
-		CREATE TABLE %[1]s.provider (LIKE public.provider INCLUDING ALL);`, schema)); err != nil {
+		CREATE TABLE %[1]s.provider (LIKE public.provider INCLUDING ALL);
+		CREATE TABLE %[1]s.premium_invoice (id bigint PRIMARY KEY, status text);`, schema)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -144,7 +145,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261201120000") {
+	if err != nil || !strings.Contains(out, "version: 20261201130000") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Re-running the two pre-golang-migrate migrations over their own changes must succeed.
