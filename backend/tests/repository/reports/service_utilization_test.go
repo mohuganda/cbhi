@@ -37,7 +37,7 @@ func TestServiceUtilizationScopeAndCosts(t *testing.T) {
  CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean);
  CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date);
  CREATE TEMP TABLE service_encounter(id bigint,policy_member_id bigint,provider_id bigint,encounter_type text,status text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE service_utilization(id bigint,encounter_id bigint,service_id bigint,service_date date,total_amount numeric,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE service_utilization(id bigint,encounter_id bigint,service_id bigint,service_date date,total_amount numeric,status text,is_current boolean DEFAULT TRUE,organisation_unit_id bigint);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,'Facility A','ACTIVE',TRUE),(2,NULL,'Facility B','ACTIVE',TRUE);
  INSERT INTO user_organization VALUES(10,1,'ACTIVE',CURRENT_DATE,NULL),(10,1,'ACTIVE',CURRENT_DATE,NULL);
  INSERT INTO member VALUES(1,'M001','female','2000-02-15');
@@ -48,6 +48,7 @@ func TestServiceUtilizationScopeAndCosts(t *testing.T) {
  INSERT INTO service VALUES(1,'Preventive');
  INSERT INTO service_encounter VALUES(1,1,1,'OUTPATIENT','COMPLETED',TRUE),(2,1,2,'INPATIENT','COMPLETED',TRUE),(3,1,1,'OUTPATIENT','IN_PROGRESS',TRUE);
  INSERT INTO service_utilization VALUES(1,1,1,'2026-02-14',120,'RECORDED',TRUE),(2,1,1,'2026-02-28',80,'RECORDED',TRUE),(3,1,1,'2026-02-20',999,'CANCELLED',TRUE),(4,2,1,'2026-02-20',999,'RECORDED',TRUE),(5,3,1,'2026-02-20',999,'RECORDED',TRUE),(6,1,1,'2026-03-01',999,'RECORDED',TRUE);
+ UPDATE service_utilization u SET organisation_unit_id=p.organisation_unit_id FROM service_encounter e JOIN provider p ON p.id=e.provider_id WHERE e.id=u.encounter_id;
  `)
 	if err != nil {
 		t.Fatal(err)

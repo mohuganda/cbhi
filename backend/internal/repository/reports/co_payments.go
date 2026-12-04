@@ -30,8 +30,7 @@ func CoPayments(ctx context.Context, db repository.DBTX, userID int64, start, en
  JOIN member m ON m.id=pm.member_id
  JOIN policy p ON p.id=pm.policy_id
  JOIN scheme s ON s.id=p.scheme_id
- JOIN provider provider ON provider.id=e.provider_id
- JOIN organisation_unit_hierrachy facility ON facility.id=provider.organisation_unit_id
+ JOIN organisation_unit_hierrachy facility ON facility.id=u.organisation_unit_id
  JOIN accessible a ON a.id=facility.id
  LEFT JOIN LATERAL (SELECT pp.payment_frequency FROM premium_invoice i
  LEFT JOIN policy_premium pp ON pp.id=i.policy_premium_id

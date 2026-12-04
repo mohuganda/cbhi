@@ -9,7 +9,7 @@ const memberAffiliation = `JOIN LATERAL (
  FROM policy_member pm
  JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
  JOIN scheme s ON s.id=p.scheme_id AND s.is_current=TRUE
- JOIN organisation_unit_hierrachy unit ON unit.id=s.organisation_unit_id
+ JOIN organisation_unit_hierrachy unit ON unit.id=pm.organisation_unit_id
  JOIN accessible ON accessible.id=unit.id
  WHERE pm.is_current=TRUE AND pm.member_id=member.id AND LOWER(pm.status)='active'
  UNION ALL

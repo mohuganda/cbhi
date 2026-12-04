@@ -15,13 +15,13 @@ func MembershipReport(ctx context.Context, db repository.DBTX, userID int64) (js
  affiliation.enrollment_status, affiliation.expiry_date, affiliation.policy_status,
  affiliation.policy_start, affiliation.policy_end
  FROM member m JOIN LATERAL (
- SELECT s.organisation_unit_id AS unit_id, s.name AS scheme_name, s.scheme_code,
+ SELECT pm.organisation_unit_id AS unit_id, s.name AS scheme_name, s.scheme_code,
  pm.id AS enrollment_id, COALESCE(pm.principal_policy_member_id,pm.id) AS principal_id,
  pm.effective_date AS enrollment_date, pm.status AS enrollment_status, pm.expiry_date,
  p.status AS policy_status,p.effective_date AS policy_start,p.expiry_date AS policy_end
  FROM policy_member pm JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
  JOIN scheme s ON s.id=p.scheme_id AND s.is_current=TRUE
- JOIN accessible a ON a.id=s.organisation_unit_id
+ JOIN accessible a ON a.id=pm.organisation_unit_id
  WHERE pm.member_id=m.id AND pm.is_current=TRUE
  UNION ALL
  SELECT m.organisation_unit_id,'','',NULL::bigint,NULL::bigint,NULL::date,NULL::text,NULL::date,NULL::text,NULL::date,NULL::date

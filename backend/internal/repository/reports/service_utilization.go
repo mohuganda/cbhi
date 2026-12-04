@@ -30,8 +30,7 @@ func ServiceUtilization(ctx context.Context, db repository.DBTX, userID int64, s
  JOIN member m ON m.id=pm.member_id
  JOIN policy p ON p.id=pm.policy_id
  JOIN scheme s ON s.id=p.scheme_id
- JOIN provider provider ON provider.id=e.provider_id
- JOIN organisation_unit_hierrachy facility ON facility.id=provider.organisation_unit_id
+ JOIN organisation_unit_hierrachy facility ON facility.id=u.organisation_unit_id
  JOIN accessible a ON a.id=facility.id
  JOIN service ON service.id=u.service_id
  WHERE u.is_current=TRUE AND e.is_current=TRUE AND e.status='COMPLETED'

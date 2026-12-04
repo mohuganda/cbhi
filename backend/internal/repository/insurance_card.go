@@ -17,7 +17,7 @@ func (r *MemberRepository) InsuranceCard(ctx context.Context, userID, memberID, 
  JOIN member insured ON insured.id=enrollment.member_id
  JOIN policy ON policy.id=enrollment.policy_id
  JOIN scheme ON scheme.id=policy.scheme_id
- JOIN accessible ON accessible.id=scheme.organisation_unit_id
+ JOIN accessible ON accessible.id=enrollment.organisation_unit_id
  JOIN policy_member principal_enrollment ON principal_enrollment.id=
  CASE WHEN enrollment.is_principal THEN enrollment.id ELSE enrollment.principal_policy_member_id END
  AND principal_enrollment.policy_id=enrollment.policy_id AND principal_enrollment.is_principal

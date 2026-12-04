@@ -31,7 +31,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
  CREATE TEMP TABLE "user"(id bigint,username text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE,organisation_unit_id bigint);
  CREATE TEMP TABLE service_encounter(id bigint,policy_member_id bigint,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE service_utilization(encounter_id bigint,covered_amount numeric,service_date date,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE premium_invoice(id bigint,principal_policy_member_id bigint);
@@ -46,6 +46,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
  INSERT INTO scheme(id,organisation_unit_id) VALUES(1,3),(2,4);
  INSERT INTO policy(id,scheme_id,status,effective_date) VALUES(1,1,'active','2025-01-01'),(2,2,'active','2025-01-01');
  INSERT INTO policy_member(id,member_id,policy_id,status,effective_date,expiry_date) VALUES(1,1,1,'active','2025-12-01','2026-01-31'),(2,1,1,'active','2026-02-01',NULL),(3,2,2,'active','2026-01-01',NULL),(4,1,2,'active','2026-01-01',NULL);
+ UPDATE policy_member pm SET organisation_unit_id=s.organisation_unit_id FROM policy p JOIN scheme s ON s.id=p.scheme_id WHERE p.id=pm.policy_id;
  INSERT INTO service_encounter(id,policy_member_id,status) VALUES(1,2,'COMPLETED'),(2,4,'COMPLETED');
  INSERT INTO service_utilization(encounter_id,covered_amount,service_date,status) VALUES(1,20,'2026-02-02','ACTIVE'),(1,10,'2026-02-03','ACTIVE'),(1,99,'2026-02-03','CANCELLED'),(2,1000,'2026-02-02','ACTIVE');
  INSERT INTO premium_invoice VALUES(1,2),(2,4);

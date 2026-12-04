@@ -45,10 +45,10 @@ type DashboardUnit struct {
 // enrolled in multiple schemes are attributed to their latest active enrollment.
 func Dashboard(ctx context.Context, db repository.DBTX, userID int64, start, end string) ([]DashboardUnit, error) {
 	rows, err := db.Query(ctx, repository.AccessibleUnits(ctx)+`, scoped_enrollments AS (
- SELECT pm.*, s.organisation_unit_id AS unit_id, p.status AS policy_status, p.effective_date AS policy_start, p.expiry_date AS policy_end
+ SELECT pm.*, pm.organisation_unit_id AS unit_id, p.status AS policy_status, p.effective_date AS policy_start, p.expiry_date AS policy_end
  FROM policy_member pm JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
  JOIN scheme s ON s.id=p.scheme_id AND s.is_current=TRUE
- JOIN accessible a ON a.id=s.organisation_unit_id WHERE pm.is_current=TRUE
+ JOIN accessible a ON a.id=pm.organisation_unit_id WHERE pm.is_current=TRUE
 ), enrolled AS (
  SELECT DISTINCT ON (m.id) m.id, m.status, pm.unit_id,
  (SELECT MIN(effective_date) FROM scoped_enrollments WHERE member_id=m.id) AS first_date,
