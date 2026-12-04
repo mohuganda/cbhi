@@ -1,51 +1,24 @@
 import { AccountPasswordModal } from "../components/admin/AccountPasswordModal";
 import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
-import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
-import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
+import { PageHeading } from "../components/layout/ListPage";
 import { AppLayout } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
-import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
+import { useState } from "react";
+import { Button, InlineNotification } from "@carbon/react";
 import {
-  Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
-  Locked, Logout, Menu, Password, Security,
-  Settings, UserMultiple, UserRole, Plan, TrashCan,
+  Add, ChevronDown, Code, Dashboard, Edit, Folder, Group, Hospital, Location,
+  Logout, Menu, Password, Security,
+  Settings, UserMultiple, UserRole, Plan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
 import { OperationsConsole } from "../components/admin/OperationsConsole";
 import { ResourceBrowser } from "../components/admin/ResourceBrowser";
-import { listUsers } from "../api/users";
 import { UserCreatePanel } from "../components/admin/UserCreatePanel";
-import { UserEditPanel } from "../components/admin/UserEditPanel";
 import { DashboardPage } from "../components/reports/DashboardPage";
 import { MemberDashboardPage } from "./MemberDashboardPage";
-
-type UserStatus = "Active" | "Inactive";
-type AdminUser = {
-  id: number;
-  uuid: string;
-  name: string;
-  initials: string;
-  username: string;
-  email: string;
-  role: string;
-  roles: string[];
-  status: UserStatus;
-  lastLogin: string;
-  organisation: string;
- organisationUnitID?: number;
-  created: string;
-  firstName: string;
-  middleName: string;
-  lastName: string;
-  phoneNumber: string;
-  gender: string;
-  rawStatus: string;
-  isActive: boolean;
-};
 
 type NavigationItem = { label: string; section?: string; icon: typeof Dashboard; tree?: "root" | "child" | "grandchild"; systemParent?: boolean; systemChild?: boolean };
 
@@ -77,33 +50,12 @@ const administrationNavigation: NavigationItem[] = [
   { label: "Integrations", icon: Dashboard, systemChild: true },
 ];
 
-const sectionDescriptions: Record<string, string> = {
-  Users: "Manage system users and their access",
-  Members: "View enrolled CBHF members and registrations",
-  Groups: "Manage community insurance groups",
-  "Administrative costs": "Record monthly administrative spending",
-  Organisations: "View participating CBHF organisations",
-  Schemes: "Manage insurance schemes under participating organisations",
-  Policies: "Create and manage scheme packages",
- Services: "Create services and manage provider costs",
-  Locations: "Browse administrative locations",
-  Operations: "Run authenticated CBHF transactions",
-};
-
 type AdminUsersPageProps = { currentUser: AuthUser | null; initialSection?: string; initialMemberNumber?: string };
 
 export function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemberNumber }: AdminUsersPageProps) {
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(true);
-  const [usersError, setUsersError] = useState("");
-  const [deletingUsers, setDeletingUsers] = useState(false);
-  const [selected, setSelected] = useState<number[]>([]);
   const [sectionQuery, setSectionQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [notice, setNotice] = useState("");
   const [creatingUser, setCreatingUser] = useState(false);
-  const [editingUser, setEditingUser] = useState(false);
-  const [detailTab, setDetailTab] = useState("Overview");
   const [requestedSection, setActiveSection] = useState(initialSection);
   const [memberNumber, setMemberNumber] = useState(initialMemberNumber ?? "");
   const [resettingPassword, setResettingPassword] = useState(false);
@@ -114,90 +66,10 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const roles = currentUser?.roles?.length ? currentUser.roles : [];
   const canAdminister = isSchemeAdministrator(roles);
   const activeSection = canAccessSection(requestedSection, roles) ? requestedSection : "Dashboard";
-  const canViewUsers = canAdminister;
-  const canCreateUsers = canAdminister;
-  const canUpdateUsers = canAdminister;
-  const canDisableUsers = canAdminister;
-  const canManageRoles = canAdminister;
   const accountName = currentUser?.username ?? "Authenticated user";
   const accountFullName = [currentUser?.first_name, currentUser?.last_name].filter((part) => part?.trim()).join(" ") || accountName;
   const accountInitials = accountName.split(/[._\s-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SA";
   const primaryRole = roles[0] ?? "No role assigned";
-
-  function loadUsers() {
-    if (!canViewUsers) return;
-    setLoadingUsers(true);
-    listUsers()
-      .then((records) => setUsers(records.map((user) => {
-        const name = [user.first_name, user.middle_name, user.last_name].filter(Boolean).join(" ") || user.username;
-        const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-        return {
-          id: user.id,
-          uuid: user.uuid,
-          name,
-          initials,
-          username: user.username,
-          email: user.email,
-          role: user.roles?.length ? user.roles.join(", ") : "Not assigned",
-          roles: user.roles ?? [],
-          status: user.is_active && user.status.toLowerCase() === "active" ? "Active" : "Inactive",
-          lastLogin: "Not recorded",
-          organisationUnitID: user.organisation_unit_id,
-          organisation: user.organisation_unit_name || "Not assigned",
-          created: new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeStyle: "short" }).format(new Date(user.created_at)),
-          firstName: user.first_name ?? "",
-          middleName: user.middle_name ?? "",
-          lastName: user.last_name ?? "",
-          phoneNumber: user.phone_number ?? "",
-          gender: user.gender ?? "",
-          rawStatus: user.status,
-          isActive: user.is_active,
-        };
-      })))
-      .catch((cause: Error) => setUsersError(cause.message))
-      .finally(() => setLoadingUsers(false));
-  }
-
-  useEffect(() => {
-    if (canViewUsers) loadUsers();
-    else { setUsers([]); setSelected([]); setCreatingUser(false); setEditingUser(false); setLoadingUsers(false); }
-  }, [canViewUsers]);
-
-  const visibleUsers = useMemo(() => users.filter((user) => {
-    const haystack = `${user.name} ${user.username} ${user.email} ${user.role}`.toLowerCase();
-    return haystack.includes(sectionQuery.toLowerCase()) && (statusFilter === "all" || user.status.toLowerCase() === statusFilter);
-  }), [users, sectionQuery, statusFilter]);
-
-  const selectedUsers = users.filter((user) => selected.includes(user.id));
-  const selectedUser = selectedUsers.length === 1 ? selectedUsers[0] : null;
-  const { pageItems: pageUsers, pager: usersPager } = usePagination(visibleUsers, `${sectionQuery}|${statusFilter}`);
-  const allVisibleSelected = pageUsers.length > 0 && pageUsers.every((user) => selected.includes(user.id));
-
-  async function deleteSelectedUsers() {
-    if (deletingUsers || !selectedUsers.length || !window.confirm(`Delete ${selectedUsers.length} selected user(s)? Records will be retained in the database.`)) return;
-    setDeletingUsers(true); setUsersError(""); setNotice("");
-    try {
-      const result = await deleteRecords("users", selectedUsers.map((user) => user.uuid));
-      setSelected([]); setEditingUser(false); loadUsers();
-      if (result.deleted) setNotice(`${result.deleted} user(s) deleted.`);
-      if (result.errors.length) setUsersError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
-    } finally { setDeletingUsers(false); }
-  }
-
-  function toggleUser(id: number, checked: boolean) {
-    setSelected((current) => checked ? [...current, id] : current.filter((item) => item !== id));
-    setDetailTab("Overview");
-  }
-
-  function toggleAll(checked: boolean) {
-    const ids = pageUsers.map((user) => user.id);
-    setSelected((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
-  }
-
-  function setSelectedStatus(status: UserStatus) {
-    setUsers((current) => current.map((user) => selected.includes(user.id) ? { ...user, status } : user));
-    setNotice(`${selected.length} user${selected.length === 1 ? "" : "s"} ${status === "Active" ? "activated" : "disabled"}.`);
-  }
 
   function action(message: string) {
     setNotice(message);
@@ -215,10 +87,9 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
     <AppLayout
       modals={<>
       {resettingPassword && <AccountPasswordModal onClose={() => setResettingPassword(false)} />}
-      {canViewUsers ? <>
-      <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md"><UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); loadUsers(); }} /></RegistrationModal>
-      <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
-</> : null}</>}
+      {canAdminister && (
+      <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md"><UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); }} /></RegistrationModal>
+      )}</>}
       sidebar={      <aside className={`admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
         <div className="admin-brand">{!sidebarOpen && sidebarToggle}<img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
@@ -248,62 +119,15 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
         </header>}
     >
 
-        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : <div className="admin-content">
+        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Users" && canAdminister ? <div className="admin-content">
           <section className="users-pane">
-            {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHF administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
             <PageHeading>
-              <div><h1>Users</h1><p>{sectionDescriptions.Users}</p></div>
-              <div className="users-heading-actions">
-                <TableSearch id="users-search" label="Search users" value={sectionQuery} onChange={setSectionQuery} />
-                <div className="filter-control"><Filter size={16} /><Select id="status-filter" labelText="Status filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="inactive" text="Inactive" /></Select></div>
-                {canCreateUsers && <Button className="diagram-primary-action" kind="primary" renderIcon={Add} size="md" onClick={() => setCreatingUser(true)}>Add user</Button>}
-              </div>
+              <div><h1>Users</h1><p>Register system users</p></div>
+              <Button className="diagram-primary-action" kind="primary" renderIcon={Add} size="md" onClick={() => setCreatingUser(true)}>Add user</Button>
             </PageHeading>
-
             {notice && <InlineNotification className="admin-notice" kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
-            {usersError && <InlineNotification className="admin-notice" kind="error" lowContrast title="Could not load users" subtitle={usersError} onClose={() => setUsersError("")} />}
-
-            {selected.length > 0 && <div className="selection-toolbar user-actions-bar">
-              <strong>{selected.length} user{selected.length > 1 ? "s" : ""} selected</strong>
-              {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setEditingUser(true)}>Edit</Button>}
-              {canDisableUsers && <Button kind="ghost" size="sm" renderIcon={selectedUsers.every((user) => user.status === "Inactive") ? Security : Locked} onClick={() => setSelectedStatus(selectedUsers.every((user) => user.status === "Inactive") ? "Active" : "Inactive")}>{selectedUsers.every((user) => user.status === "Inactive") ? "Activate" : "Disable"}</Button>}
-              {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Password} onClick={() => action(`Password reset instructions sent to ${selectedUser?.email}.`)}>Reset password</Button>}
-              {selected.length === 1 && canManageRoles && <Button kind="ghost" size="sm" renderIcon={UserRole} onClick={() => setDetailTab("Roles")}>Manage roles</Button>}
-              <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deletingUsers} onClick={() => void deleteSelectedUsers()}>{deletingUsers ? "Deleting…" : "Delete"}</Button>
-              <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
-
-            </div>}
-
-            <div className="users-table-wrap">
-              <table className="users-table">
-                <thead><tr><th><Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
-                <tbody>{pageUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
-                  <td onClick={(event) => event.stopPropagation()}><Checkbox id={`user-${user.id}`} labelText={`Select ${user.name}`} hideLabel checked={selected.includes(user.id)} onChange={(_, data) => toggleUser(user.id, data.checked)} /></td>
-                  <td title={user.name}>{user.name}</td><td title={user.username}>{user.username}</td><td title={user.email}>{user.email}</td><td title={user.role}>{user.role}</td>
-                  <td><span className={`status ${user.status.toLowerCase()}`}>{user.status}</span></td><td>{user.lastLogin}</td>
-                </tr>)}</tbody>
-              </table>
-              {loadingUsers && <div className="empty-table">Loading users from the database…</div>}
-              {!loadingUsers && visibleUsers.length === 0 && <div className="empty-table">No users match your search and filters.</div>}
-            </div>
-
-            <div className="table-pager">{usersPager}</div>
-            </>}
           </section>
-
-          <aside className={`context-panel${selectedUser ? " open" : ""}`} aria-hidden={!selectedUser}>
-            {selectedUser ? <>
-              <header><h2>{selectedUser.name}</h2><button aria-label="Close details" onClick={() => setSelected([])}>×</button></header>
-              <div className="user-summary"><span>{selectedUser.initials}</span><div><strong>{selectedUser.name}</strong><small className={`status ${selectedUser.status.toLowerCase()}`}>{selectedUser.status}</small><small>{selectedUser.role}</small></div></div>
-              <div className="detail-tabs">{["Overview", "Roles", "Activity", "Details"].map((tab) => <button key={tab} className={detailTab === tab ? "active" : ""} onClick={() => setDetailTab(tab)}>{tab}</button>)}</div>
-              {detailTab === "Overview" && <dl className="user-details"><div><dt>Email</dt><dd>{selectedUser.email}</dd></div><div><dt>Last login</dt><dd>{selectedUser.lastLogin}</dd></div><div><dt>Organisation</dt><dd>{selectedUser.organisation}</dd></div><div><dt>Account created</dt><dd>{selectedUser.created}</dd></div></dl>}
-              {detailTab === "Roles" && <div className="detail-message"><UserRole size={24} /><strong>{selectedUser.role}</strong><p>Primary role assigned through {selectedUser.organisation}.</p></div>}
-              {detailTab === "Activity" && <div className="detail-message"><Edit size={24} /><strong>Recent activity</strong><p>Last signed in on {selectedUser.lastLogin}.</p></div>}
-              {detailTab === "Details" && <div className="detail-message"><UserMultiple size={24} /><strong>Account details</strong><p>Username: {selectedUser.username}<br />Status: {selectedUser.status}</p></div>}
-              {canUpdateUsers && <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setEditingUser(true)}>Edit user</Button>}
-            </> : <div className="context-empty"><div><UserMultiple size={35} /></div><h2>{selected.length > 1 ? `${selected.length} users selected` : "No user selected"}</h2><p>{selected.length > 1 ? "Choose an action from the toolbar." : "Select a user to view details and available actions."}</p></div>}
-          </aside>
-        </div>}
+        </div> : null}
       </AppLayout>
   );
 }
