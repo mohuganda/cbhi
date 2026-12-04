@@ -29,7 +29,7 @@ const memberAffiliation = `JOIN LATERAL (
 // A lookup supplies either a numeric ID or a member number, never a caller's user ID.
 func (r *MemberRepository) CanAccessMember(ctx context.Context, userID, memberID int64, memberNumber string) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`SELECT EXISTS (
+	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (
  SELECT 1 FROM member `+memberAffiliation+`
  WHERE member.is_current=TRUE
  AND (( $2::bigint > 0 AND member.id=$2) OR ($2::bigint=0 AND $3::text<>'' AND member.number=$3))

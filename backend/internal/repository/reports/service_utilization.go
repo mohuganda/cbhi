@@ -9,7 +9,7 @@ import (
 // ServiceUtilization returns one row per non-cancelled service in a completed
 // encounter. Access and geography follow the facility that delivered the service.
 func ServiceUtilization(ctx context.Context, db repository.DBTX, userID int64, start, end string) (json.RawMessage, error) {
-	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, result AS (
+	rows, err := db.Query(ctx, repository.AccessibleOrganisationUnits+`, result AS (
  SELECT u.id, u.service_date, jsonb_build_object(
  'id',u.id,'member_number',m.number,'sex',COALESCE(m.gender,''),
  'age',CASE WHEN m.date_of_birth<=u.service_date THEN EXTRACT(YEAR FROM age(u.service_date,m.date_of_birth))::int ELSE NULL END,
