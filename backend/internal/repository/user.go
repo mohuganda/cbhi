@@ -174,6 +174,29 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*
 	return user, nil
 }
 
+func (r *UserRepository) List(ctx context.Context) ([]model.User, error) {
+	query := `SELECT ` + userColumns + ` FROM "user" WHERE is_current=TRUE ORDER BY username`
+
+	rows, err := r.db.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+
+	users := make([]model.User, 0)
+	for rows.Next() {
+		user, err := scanUser(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan user: %w", err)
+		}
+		users = append(users, *user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate users: %w", err)
+	}
+	return users, nil
+}
+
 // Update changes account and profile fields. Password hashes and creation audit
 // fields are deliberately left unchanged.
 func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.User, error) {

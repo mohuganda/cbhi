@@ -64,6 +64,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("GET /api/v1/locations", h.ListLocations)
 	handleProtected("GET /api/v1/nationalities", handler.Nationalities(nationalities))
 	handleSchemeAdmin("POST /api/v1/users", h.CreateUser)
+	handleSchemeAdmin("GET /api/v1/users", h.ListUsers)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}", h.UpdateUser)
 	handleSchemeAdmin("GET /api/v1/roles", h.ListRoles)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}/role", h.AssignUserRole)

@@ -21,6 +21,10 @@ export type APIUser = {
   roles: string[];
 };
 
+export function listUsers() {
+  return getJSON<APIUser[]>("/api/v1/users");
+}
+
 export type APIRole = { id: number; role_name: string };
 export function listRoles() { return getJSON<APIRole[]>("/api/v1/roles"); }
 

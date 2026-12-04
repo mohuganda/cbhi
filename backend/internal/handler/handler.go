@@ -19,12 +19,17 @@ type UserCreator interface {
 	Create(context.Context, *model.User, string, model.UserRole) (*model.User, error)
 }
 
+type UserLister interface {
+	List(context.Context) ([]model.User, error)
+}
+
 type UserUpdater interface {
 	Update(context.Context, *model.User) (*model.User, error)
 }
 
 type RoleLister interface {
 	List(context.Context) ([]model.Role, error)
+	ListActiveByUser(context.Context) (map[int64][]string, error)
 	AssignPrimary(context.Context, pgtype.UUID, string, string) error
 	ReplaceActive(context.Context, pgtype.UUID, []string, string) error
 }
@@ -134,6 +139,7 @@ type Handler struct {
 	db                   *pgxpool.Pool
 	locations            LocationLister
 	users                UserCreator
+	userLister           UserLister
 	userUpdater          UserUpdater
 	roles                RoleLister
 	members              MemberRegistrar
@@ -209,6 +215,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		providerServices:     repository.NewProviderServiceRepository(db),
 		locations:            repository.NewLocationRepository(db),
 		users:                userService,
+		userLister:           userService,
 		userUpdater:          userService,
 		roles:                repository.NewRoleRepository(db),
 		members:              memberService,
