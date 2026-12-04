@@ -33,7 +33,7 @@ func NewGroupRepository(db DBTX) *GroupRepository {
 
 // List returns current groups in the user's hierarchy.
 func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group, error) {
-	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT `+groupColumns+`
+	rows, err := r.db.Query(ctx, OrganisationHierarchyScope+`SELECT `+groupColumns+`
 		FROM "group" WHERE "group".is_current=TRUE AND `+groupInScope+`
 		ORDER BY "group".group_name, "group".id`, userID)
 	if err != nil {
@@ -58,7 +58,7 @@ func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group
 // CanAccessGroup reports whether the group is in the user's hierarchy.
 func (r *GroupRepository) CanAccessGroup(ctx context.Context, userID int64, groupNumber string) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "group"
+	err := r.db.QueryRow(ctx, OrganisationHierarchyScope+`SELECT EXISTS (SELECT 1 FROM "group"
 		WHERE "group".is_current=TRUE AND "group".group_number=$2 AND `+groupInScope+`)`, userID, groupNumber).Scan(&allowed)
 	if err != nil {
 		return false, fmt.Errorf("check group access: %w", err)
@@ -68,7 +68,7 @@ func (r *GroupRepository) CanAccessGroup(ctx context.Context, userID int64, grou
 
 // Update changes a group in the user's hierarchy; others are not found.
 func (r *GroupRepository) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {
-	updated, err := scanGroup(r.db.QueryRow(ctx, AccessibleOrganisationUnits+`UPDATE "group" SET
+	updated, err := scanGroup(r.db.QueryRow(ctx, OrganisationHierarchyScope+`UPDATE "group" SET
 		group_number = $3, group_name = $4,
 		group_type_id = (SELECT id FROM group_type WHERE is_current=TRUE AND type_name = $5),
 		registration_date = $6, registration_number = $7, phone_number = $8,
