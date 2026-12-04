@@ -49,6 +49,18 @@ func (h *Handler) CurrentUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return
 	}
+	// Privileges are loaded on every call; they are not in the token.
+	if h.privileges == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "privilege lookup is unavailable"})
+		return
+	}
+	privileges, err := h.privileges.ListActivePrivilegeCodes(r.Context(), principal.UserID)
+	if err != nil {
+		slog.Error("load current user privileges", "user_id", principal.UserID, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load privileges"})
+		return
+	}
+	principal.Privileges = privileges
 	writeJSON(w, http.StatusOK, principal)
 }
 
