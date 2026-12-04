@@ -57,6 +57,11 @@ func RequireRoles(roles ...string) func(http.Handler) http.Handler {
 	}
 }
 
+// WithPrincipal returns a context carrying principal.
+func WithPrincipal(ctx context.Context, principal model.Principal) context.Context {
+	return context.WithValue(ctx, principalContextKey{}, principal)
+}
+
 func PrincipalFromContext(ctx context.Context) (model.Principal, bool) {
 	principal, ok := ctx.Value(principalContextKey{}).(model.Principal)
 	return principal, ok

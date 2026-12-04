@@ -55,8 +55,8 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 	}
 }
 
-// Check the persisted flag on every authenticated request, so an existing token
-// cannot continue operating after its user has been deleted.
+// RequireCurrentUser rejects deleted or inactive accounts and replaces the token's roles
+// with the current ones, so role checks after it honour revocation.
 func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := middleware.PrincipalFromContext(r.Context())
@@ -64,20 +64,27 @@ func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 			writeJSON(w, 401, map[string]string{"error": "authentication is required"})
 			return
 		}
-		if h.db == nil {
+		if h.accounts == nil {
 			writeJSON(w, 503, map[string]string{"error": "account store is unavailable"})
 			return
 		}
-		var current bool
-		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM "user" WHERE id=$1 AND is_current=TRUE)`, principal.UserID).Scan(&current); err != nil {
+		active, err := h.accounts.IsActiveAccount(r.Context(), principal.UserID)
+		if err != nil {
 			slog.Error("check current user", "error", err)
 			writeJSON(w, 500, map[string]string{"error": "could not verify account"})
 			return
 		}
-		if !current {
-			writeJSON(w, 401, map[string]string{"error": "account is no longer current"})
+		if !active {
+			writeJSON(w, 401, map[string]string{"error": "account is no longer active"})
 			return
 		}
-		next.ServeHTTP(w, r)
+		roles, err := h.accounts.ListActiveRoleCodes(r.Context(), principal.UserID)
+		if err != nil {
+			slog.Error("load current user roles", "error", err)
+			writeJSON(w, 500, map[string]string{"error": "could not verify account"})
+			return
+		}
+		principal.Roles = roles
+		next.ServeHTTP(w, r.WithContext(middleware.WithPrincipal(r.Context(), principal)))
 	})
 }
