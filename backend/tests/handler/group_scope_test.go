@@ -45,7 +45,7 @@ func TestAssignGroupMemberRequiresGroupInScope(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assigner := &groupMemberAssignerStub{}
-			h := handler.NewWithGroupMemberAssignerAndGroupAccess(assigner, tc.access)
+			h := handler.NewWithGroupMemberAssignerAndAccess(assigner, &memberAccessStub{allowed: true}, tc.access)
 			res := httptest.NewRecorder()
 			asUser(h.AssignGroupMember, res, httptest.NewRequest(http.MethodPost, "/api/v1/group-members",
 				strings.NewReader(`{"group_number":" GRP-OTHER ","member_id":3,"join_date":"2026-08-14"}`)))
