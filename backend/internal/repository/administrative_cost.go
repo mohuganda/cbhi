@@ -20,7 +20,7 @@ func NewAdministrativeCostRepository(db DBTX) *AdministrativeCostRepository {
 }
 
 func (r *AdministrativeCostRepository) List(ctx context.Context, userID int64) ([]model.AdministrativeCost, error) {
-	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`
+	rows, err := r.db.Query(ctx, OrganisationHierarchyScope+`
  SELECT cost.id, cost.organisation_unit_id, unit.org_unit_name, to_char(cost.month,'YYYY-MM'), cost.amount, CASE WHEN cost.details IS NULL THEN NULL ELSE cost.details || jsonb_build_object('scheme_id',COALESCE(s.id::text,cost.scheme_key),'scheme_name',s.name,'facility_name',unit.org_unit_name) END, cost.updated_at
  FROM administrative_cost cost JOIN accessible scope ON scope.id=cost.organisation_unit_id
  JOIN organisation_unit_hierrachy unit ON unit.id=cost.organisation_unit_id
@@ -130,7 +130,7 @@ func (r *AdministrativeCostRepository) resolveFinancialContext(ctx context.Conte
 
 // Delete uses the same accessible organisation scope as the saved-record list.
 func (r *AdministrativeCostRepository) Delete(ctx context.Context, userID, id int64) (bool, error) {
-	result, err := r.db.Exec(ctx, AccessibleOrganisationUnits+`
+	result, err := r.db.Exec(ctx, OrganisationHierarchyScope+`
  DELETE FROM administrative_cost cost USING accessible scope
  WHERE cost.id=$2 AND cost.organisation_unit_id=scope.id`, userID, id)
 	if err != nil {
