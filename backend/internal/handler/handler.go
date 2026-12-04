@@ -146,7 +146,6 @@ type Handler struct {
 	userScope            UserScope
 	memberAccess         middleware.MemberAccessChecker
 	groupAccess          GroupAccessChecker
-	memberAccess         middleware.MemberAccessChecker
 	accounts             AccountChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
@@ -256,7 +255,6 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		userScope:            repository.NewOrganisationRepository(db),
 		memberAccess:         memberRepository,
 		groupAccess:          repository.NewGroupRepository(db),
-		memberAccess:         memberRepository,
 		accounts:             accounts,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
