@@ -46,6 +46,10 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAccessibleMember(w, r, 0, request.MemberNumber) {
 		return
 	}
+	// The package must be in scope too: the encounter is booked to its scheme's provider.
+	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
+		return
+	}
 	created, err := h.encounters.Start(r.Context(), &model.StartEncounter{MemberNumber: request.MemberNumber, PolicyID: request.PolicyID, EncounterType: request.EncounterType, Notes: trimNullable(request.Notes), CreatedBy: request.CreatedBy})
 	switch {
 	case errors.Is(err, repository.ErrEncounterAlreadyExists):

@@ -30,6 +30,11 @@ func (h *Handler) requireEnrollmentPolicy(w http.ResponseWriter, r *http.Request
 		writeJSON(w, 401, map[string]string{"error": "authentication is required"})
 		return false
 	}
+	if h.policies == nil {
+		// Fail closed rather than skip the check when no checker is configured.
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "package access check is unavailable"})
+		return false
+	}
 	allowed, err := h.policies.CanEnrollPolicy(r.Context(), p.UserID, policyID)
 	if err != nil {
 		slog.Error("check enrollment package access", "error", err)
