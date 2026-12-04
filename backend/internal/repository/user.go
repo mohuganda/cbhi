@@ -200,20 +200,22 @@ func (r *UserRepository) List(ctx context.Context) ([]model.User, error) {
 // Update changes account and profile fields. Password hashes and creation audit
 // fields are deliberately left unchanged.
 func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.User, error) {
-	db := r.db
-	var tx pgx.Tx
+	// A transaction, so deactivation can be checked against the last administrator.
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return nil, errors.New("user update requires transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	db := tx
+	checkAdministrators, err := guardAdministrators(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	if user.OrganisationUnitID > 0 {
-		beginner, ok := r.db.(transactionBeginner)
-		if !ok {
-			return nil, errors.New("organisation update requires transactions")
-		}
-		var err error
-		tx, err = beginner.Begin(ctx)
-		if err != nil {
-			return nil, err
-		}
-		defer tx.Rollback(ctx)
-		db = tx
 		var unitID int64
 		if err = tx.QueryRow(ctx, `SELECT id FROM organisation_unit_hierrachy WHERE id=$1 AND status='ACTIVE' FOR SHARE`, user.OrganisationUnitID).Scan(&unitID); errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrOrganisationUnitNotFound
@@ -266,7 +268,7 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 	if err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
 	}
-	if tx != nil {
+	if user.OrganisationUnitID > 0 {
 		if _, err = tx.Exec(ctx, `UPDATE user_organization SET status='INACTIVE',is_primary=FALSE,effective_to=GREATEST(effective_from,CURRENT_DATE),updated_at=CURRENT_TIMESTAMP,updated_by=$3 WHERE user_id=$1 AND is_primary=TRUE AND organisation_unit_id<>$2 AND status='ACTIVE'`, updated.ID, user.OrganisationUnitID, user.UpdatedBy); err != nil {
 			return nil, err
 		}
@@ -283,20 +285,42 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 		if err != nil {
 			return nil, err
 		}
-		if err = tx.Commit(ctx); err != nil {
-			return nil, err
-		}
+	}
+	if err = checkAdministrators(); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 	return updated, nil
 }
 
 func (r *UserRepository) Delete(ctx context.Context, uuid pgtype.UUID) error {
-	commandTag, err := r.db.Exec(ctx, `UPDATE "user" SET is_current=FALSE WHERE uuid = $1 AND is_current=TRUE`, uuid)
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return errors.New("delete user: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin user delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	checkAdministrators, err := guardAdministrators(ctx, tx)
+	if err != nil {
+		return err
+	}
+	commandTag, err := tx.Exec(ctx, `UPDATE "user" SET is_current=FALSE WHERE uuid = $1 AND is_current=TRUE`, uuid)
 	if err != nil {
 		return fmt.Errorf("delete user: %w", err)
 	}
 	if commandTag.RowsAffected() == 0 {
 		return ErrUserNotFound
+	}
+	if err := checkAdministrators(); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit user delete: %w", err)
 	}
 	return nil
 }
