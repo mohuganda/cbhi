@@ -33,7 +33,12 @@ type createPolicyRequest struct {
 }
 
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
-	items, err := h.policies.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	items, err := h.policies.List(r.Context(), principal.UserID)
 	if err != nil {
 		slog.Error("list policies", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list policies"})
@@ -43,12 +48,17 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy id must be a positive integer"})
 		return
 	}
-	item, err := h.policies.FindByID(r.Context(), id)
+	item, err := h.policies.FindVisibleByID(r.Context(), principal.UserID, id)
 	if errors.Is(err, repository.ErrPolicyNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "policy not found"})
 		return

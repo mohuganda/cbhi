@@ -86,8 +86,9 @@ type PolicyManager interface {
 	Update(context.Context, *model.Policy) (*model.Policy, error)
 	ListEnrollmentPolicies(context.Context, int64) ([]model.Policy, error)
 	CanEnrollPolicy(context.Context, int64, int64) (bool, error)
-	List(context.Context) ([]model.Policy, error)
+	List(context.Context, int64) ([]model.Policy, error)
 	FindByID(context.Context, int64) (*model.Policy, error)
+	FindVisibleByID(context.Context, int64, int64) (*model.Policy, error)
 	Create(context.Context, *model.Policy) (*model.Policy, error)
 }
 

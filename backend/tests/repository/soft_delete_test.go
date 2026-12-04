@@ -144,7 +144,7 @@ func TestSoftDeletePostgres(t *testing.T) {
 	if err != nil || len(groups) != 0 {
 		t.Fatalf("group list: %v %v", groups, err)
 	}
-	policies, err := repository.NewPolicyRepository(tx).List(ctx)
+	policies, err := repository.NewPolicyRepository(tx).List(ctx, 7)
 	if err != nil || len(policies) != 0 {
 		t.Fatalf("policy list: %v %v", policies, err)
 	}
