@@ -84,7 +84,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("POST /api/v1/groups", h.RegisterGroup)
 	handleProtected("GET /api/v1/groups", h.ListGroups)
 	handleProtected("PUT /api/v1/groups/{id}", h.UpdateGroup)
-	handleProtected("GET /api/v1/organisation-units", h.ListAccessibleOrganisationUnits)
+	handleProtected("GET /api/v1/organisation-units", h.ListOrganisationHierarchyScope)
 	handleProtected("GET /api/v1/organisations", h.ListOrganisations)
 	handleProtected("POST /api/v1/organisations", h.CreateOrganisation)
 	handleProtected("GET /api/v1/organisation-types", h.ListOrganisationTypes)

@@ -90,7 +90,7 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 	name := normalizeSearchFilter(filters.Name)
 	phoneNumber := normalizeSearchFilter(filters.PhoneNumber)
 	nin := normalizeSearchFilter(filters.NIN)
-	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`
+	rows, err := r.db.Query(ctx, OrganisationHierarchyScope+`
 		SELECT `+memberColumns+`,
 			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE AND g.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
             affiliation.scheme_name, affiliation.organisation_name,

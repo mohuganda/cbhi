@@ -7,7 +7,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 )
 
-func (h *Handler) ListAccessibleOrganisationUnits(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) ListOrganisationHierarchyScope(w http.ResponseWriter, r *http.Request) {
 	principal, ok := middleware.PrincipalFromContext(r.Context())
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
