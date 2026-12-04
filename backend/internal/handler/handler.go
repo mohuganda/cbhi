@@ -125,8 +125,15 @@ type Authenticator interface {
 	Login(context.Context, string, string) (*model.LoginResult, error)
 }
 
+// AccountChecker re-validates an authenticated user on every request.
+type AccountChecker interface {
+	IsActiveAccount(context.Context, int64) (bool, error)
+	ListActiveRoleCodes(context.Context, int64) ([]string, error)
+}
+
 type Handler struct {
 	memberAccess         middleware.MemberAccessChecker
+	accounts             AccountChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -208,8 +215,14 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	groupService := service.NewGroupService(repository.NewGroupRepository(db))
 	memberRepository := repository.NewMemberRepository(db)
 	memberService := service.NewMemberService(memberRepository)
+	// Without a pool, RequireCurrentUser reports the store as unavailable.
+	var accounts AccountChecker
+	if db != nil {
+		accounts = repository.NewAuthRepository(db)
+	}
 	return &Handler{
 		memberAccess:         memberRepository,
+		accounts:             accounts,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),
@@ -247,6 +260,10 @@ type OrganisationAccess interface {
 
 func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access OrganisationAccess) *Handler {
 	return &Handler{users: users, organisationAccess: access}
+}
+
+func NewWithAccountChecker(accounts AccountChecker) *Handler {
+	return &Handler{accounts: accounts}
 }
 
 func NewWithSchemeManager(schemes SchemeManager) *Handler {
