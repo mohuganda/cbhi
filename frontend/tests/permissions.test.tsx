@@ -45,3 +45,10 @@ test('operations catalog hides configuration endpoints while retaining enrollmen
   assert.match(admin, /List schemes/);
   assert.match(admin, /List users/);
 });
+
+test('only scheme administrators are offered organisation registration', () => {
+  // The API restricts POST /api/v1/organisations to scheme administrators.
+  const page = (roles: string[]) => renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 1, user_uuid: 'test', username: 'user', roles }, initialSection: 'Organisations' }));
+  assert.doesNotMatch(page(['Data Entry Clerk']), />Add facility</);
+  assert.match(page(['Scheme Administrator']), />Add facility</);
+});

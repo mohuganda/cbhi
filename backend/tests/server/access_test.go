@@ -24,6 +24,7 @@ func TestConfigurationRoutesRequireSchemeAdministrator(t *testing.T) {
 		"GET /api/v1/schemes/organisation-units", "GET /api/v1/schemes/1/services",
 		"GET /api/v1/services", "GET /api/v1/providers", "GET /api/v1/provider-services", "POST /api/v1/provider-services",
 		"GET /api/v1/policies", "GET /api/v1/policies/1", "POST /api/v1/policies", "PUT /api/v1/policies/1",
+		"POST /api/v1/group-types", "POST /api/v1/organisations",
 	}
 	for _, roles := range [][]string{nil, {"Member"}, {"Data Entry Clerk"}, {"Administrator"}} {
 		token, err := tokens.Issue(model.Principal{UserID: 1, UserUUID: "test", Roles: roles})
