@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -58,6 +59,9 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 				return nil, err
 			}
 		}
+	}
+	if err := validateEnrollmentCover(ctx, tx, item); err != nil {
+		return nil, err
 	}
 
 	created := &model.PolicyMember{}
@@ -202,6 +206,9 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 			}
 		}
 	}
+	if err := validateEnrollmentCover(ctx, tx, item); err != nil {
+		return nil, err
+	}
 	created := &model.PolicyMember{}
 	err = tx.QueryRow(ctx, `UPDATE policy_member SET relationship_type = $2,
 		principal_policy_member_id = $3, is_principal = $4, effective_date = $5,
@@ -275,4 +282,37 @@ func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeI
 
 func isActiveStatus(status string) bool {
 	return strings.EqualFold(strings.TrimSpace(status), "active")
+}
+
+// validateEnrollmentCover checks cover against the package period and, for dependants, the principal's cover.
+func validateEnrollmentCover(ctx context.Context, q DBTX, item *model.PolicyMember) error {
+	var start time.Time
+	var end *time.Time
+	err := q.QueryRow(ctx, `SELECT effective_date, expiry_date FROM policy
+		WHERE is_current=TRUE AND id=$1`, item.PolicyID).Scan(&start, &end)
+	if err != nil {
+		return fmt.Errorf("load package validity period: %w", err)
+	}
+	if err := model.ValidateCoverPeriod(item.EffectiveDate, item.ExpiryDate, start, end, model.ErrCoverOutsidePackagePeriod); err != nil {
+		return err
+	}
+	if item.IsPrincipal || item.PrincipalPolicyMemberID == nil {
+		return nil
+	}
+	err = q.QueryRow(ctx, `SELECT effective_date, expiry_date FROM policy_member
+		WHERE is_current=TRUE AND id=$1`, *item.PrincipalPolicyMemberID).Scan(&start, &end)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalidPrincipalPolicyMember
+	}
+	if err != nil {
+		return fmt.Errorf("load principal cover period: %w", err)
+	}
+	return model.ValidateCoverPeriod(item.EffectiveDate, item.ExpiryDate, start, end, model.ErrCoverOutsidePrincipalPeriod)
+}
+
+// IsCoverPeriodError reports whether err is a cover period validation failure.
+func IsCoverPeriodError(err error) bool {
+	return errors.Is(err, model.ErrCoverEndBeforeStart) ||
+		errors.Is(err, model.ErrCoverOutsidePackagePeriod) ||
+		errors.Is(err, model.ErrCoverOutsidePrincipalPeriod)
 }
