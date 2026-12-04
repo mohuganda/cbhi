@@ -24,12 +24,12 @@ func TestInsuranceCardScopeAndPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text);
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
- CREATE TEMP TABLE member(id bigint,number text,first_name text,last_name text,status text);
- CREATE TEMP TABLE scheme(id bigint,name text,organisation_unit_id bigint,status text,is_active boolean);
- CREATE TEMP TABLE policy(id bigint,name text,scheme_id bigint,status text,effective_date date,expiry_date date);
- CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,is_principal boolean,principal_policy_member_id bigint,status text,effective_date date,expiry_date date);
+ CREATE TEMP TABLE member(id bigint,number text,first_name text,last_name text,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE scheme(id bigint,name text,organisation_unit_id bigint,status text,is_active boolean,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy(id bigint,name text,scheme_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,is_principal boolean,principal_policy_member_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,'ACTIVE'),(2,1,'ACTIVE'),(3,NULL,'ACTIVE');
  INSERT INTO user_organization VALUES(10,1,'ACTIVE',CURRENT_DATE,NULL),(11,3,'ACTIVE',CURRENT_DATE,NULL);
  INSERT INTO member VALUES(1,'TEST-A','Principal','Person','active'),(2,'TEST-C','Insured','Child','active');

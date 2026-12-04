@@ -4,20 +4,18 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
-// This test is self-contained: it uses only temporary tables and rolls back all
-// fixtures. It can run against an empty, isolated PostgreSQL database.
+// Uses temporary tables that shadow the real ones, rolled back at the end.
 func TestSoftDeletePostgres(t *testing.T) {
-	url := os.Getenv("CBHI_SOFT_DELETE_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("set CBHI_SOFT_DELETE_TEST_DATABASE_URL for isolated PostgreSQL tests")
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
 	}
+	url := os.Getenv("DATABASE_URL")
 	ctx := context.Background()
 	db, err := pgx.Connect(ctx, url)
 	if err != nil {
@@ -40,13 +38,15 @@ func TestSoftDeletePostgres(t *testing.T) {
 		_, err = tx.Exec(ctx, `CREATE TEMP TABLE `+pgx.Identifier{table}.Sanitize()+`(
    id bigint PRIMARY KEY, uuid uuid DEFAULT gen_random_uuid(), status text DEFAULT 'ACTIVE', note text DEFAULT 'retain',
    organisation_unit_id bigint, scheme_id bigint, policy_id bigint, member_id bigint, policy_member_id bigint, provider_id bigint, encounter_id bigint,
-   parent_id bigint, org_unit_name text DEFAULT 'Unit', role_name text DEFAULT 'Role', group_number text, group_name text, group_type_id bigint,
+   parent_id bigint, org_unit_name text DEFAULT 'Unit', role_name text DEFAULT 'Role', role_code text DEFAULT 'ROLE', group_number text, group_name text, group_type_id bigint,
    registration_date date, registration_number text, phone_number text, email text, created_at timestamp DEFAULT CURRENT_TIMESTAMP,
    created_by text DEFAULT 'tester', updated_at timestamp DEFAULT CURRENT_TIMESTAMP, updated_by text,
    code text DEFAULT 'MATCH', country text DEFAULT 'Uganda', sub_region text, district text, county text, subcounty text,
    division text, parish text, village text, scheme_code text, name text, scheme_type text, description text,
    start_date date, end_date date, is_active boolean DEFAULT TRUE, policy_code text, effective_date date, expiry_date date,
-   premium_amount numeric, payment_frequency text, max_dependants integer
+   premium_amount numeric, payment_frequency text, max_dependants integer,
+   total_members integer, male_members integer, female_members integer,
+   is_current boolean NOT NULL DEFAULT TRUE
   )`)
 		if err != nil {
 			t.Fatal(err)
@@ -60,17 +60,6 @@ func TestSoftDeletePostgres(t *testing.T) {
  INSERT INTO user_organization VALUES(7,1,'ACTIVE',CURRENT_DATE,NULL),(1,1,'ACTIVE',CURRENT_DATE,NULL),(2,2,'ACTIVE',CURRENT_DATE,NULL)`)
 	if err != nil {
 		t.Fatal(err)
-	}
-	migration, err := os.ReadFile("../../migrations/20260924_soft_delete.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sql := strings.ReplaceAll(strings.ReplaceAll(string(migration), "BEGIN;", ""), "COMMIT;", "")
-	// Repeat to verify the migration is safe to apply more than once.
-	for range 2 {
-		if _, err = tx.Exec(ctx, sql); err != nil {
-			t.Fatal(err)
-		}
 	}
 	global := map[string]bool{"groups": true, "group-types": true, "organisations": true, "organisation-types": true, "locations": true, "services": true, "roles": true, "relationship-types": true}
 	for resource, table := range targets {

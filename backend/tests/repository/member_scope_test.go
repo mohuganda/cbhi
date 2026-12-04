@@ -33,7 +33,7 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,name text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,is_principal boolean DEFAULT TRUE,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE "user"(id bigint,username text,is_current boolean);
  INSERT INTO "user" VALUES(201,'registrar-a',TRUE),(202,'registrar-b',TRUE);
  INSERT INTO organisation_unit_hierrachy(id,parent_id,status,org_unit_name) VALUES(1,NULL,'ACTIVE','Country'),(2,1,'ACTIVE','Region A'),(3,1,'ACTIVE','Region B'),(4,2,'ACTIVE','Facility A'),(5,3,'ACTIVE','Facility B'),(6,2,'INACTIVE','Inactive facility');
