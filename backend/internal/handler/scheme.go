@@ -94,6 +94,12 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	if id == 0 {
+		switch request.SchemeType {
+		case "FACILITY", "COMMUNITY":
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scheme_type must be FACILITY or COMMUNITY"})
+			return
+		}
 		// Scheme registration dates follow Uganda's local calendar date.
 		today := time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
 		request.StartDate = &today
