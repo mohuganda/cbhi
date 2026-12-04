@@ -17,7 +17,6 @@ var ErrInvalidUser = errors.New("invalid user")
 type UserRepository interface {
 	CreateWithRole(context.Context, *model.User, model.UserRole) (*model.User, error)
 	FindByUUID(context.Context, pgtype.UUID) (*model.User, error)
-	List(context.Context) ([]model.User, error)
 	Update(context.Context, *model.User) (*model.User, error)
 	Delete(context.Context, pgtype.UUID) error
 }
@@ -73,14 +72,6 @@ func (s *UserService) GetByUUID(ctx context.Context, uuid pgtype.UUID) (*model.U
 		return nil, fmt.Errorf("get user: %w", err)
 	}
 	return user, nil
-}
-
-func (s *UserService) List(ctx context.Context) ([]model.User, error) {
-	users, err := s.users.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
-	}
-	return users, nil
 }
 
 func (s *UserService) Update(ctx context.Context, user *model.User) (*model.User, error) {

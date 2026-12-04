@@ -60,28 +60,6 @@ type createUserRequest struct {
 	IsPrimary          *bool   `json:"is_primary"`
 }
 
-func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := h.userLister.List(r.Context())
-	if err != nil {
-		slog.Error("list users", "error", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
-		return
-	}
-	rolesByUser, err := h.roles.ListActiveByUser(r.Context())
-	if err != nil {
-		slog.Error("list user roles", "error", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list user roles"})
-		return
-	}
-	for index := range users {
-		users[index].Roles = rolesByUser[users[index].ID]
-		if users[index].Roles == nil {
-			users[index].Roles = []string{}
-		}
-	}
-	writeJSON(w, http.StatusOK, users)
-}
-
 func (h *Handler) ListRoles(w http.ResponseWriter, r *http.Request) {
 	roles, err := h.roles.List(r.Context())
 	if err != nil {
