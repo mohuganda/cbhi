@@ -21,7 +21,7 @@ func scopeUnits(ctx context.Context, descendants bool) string {
 		privileges = "ARRAY['" + strings.Join(codes, "','") + "']"
 	}
 	cte := `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_role assignment
+ SELECT DISTINCT unit.id FROM user_role assignment
  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
  JOIN organisation_unit_hierrachy unit ON unit.id = assignment.organisation_unit_id
  WHERE assignment.user_id = $1 AND unit.is_current = TRUE AND unit.status = 'ACTIVE'
