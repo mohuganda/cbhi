@@ -19,7 +19,11 @@ export type APIUser = {
   created_at: string;
   updated_at: string;
   roles: string[];
+  role_assignments?: RoleAssignment[];
 };
+
+/** A role held at an organisation unit. */
+export type RoleAssignment = { role_name: string; organisation_unit_id: number | null; organisation_unit_name?: string };
 
 export function listUsers() {
   return getJSON<APIUser[]>("/api/v1/users");
@@ -48,8 +52,8 @@ export function assignUserRole(uuid: string, roleName: string, assignedBy: strin
   return getJSON<{ role_name: string }>(`/api/v1/users/${uuid}/role`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role_name: roleName, assigned_by: assignedBy }) });
 }
 
-export function replaceUserRoles(uuid: string, roleNames: string[], assignedBy: string) {
-  return getJSON<{ roles: string[] }>(`/api/v1/users/${uuid}/roles`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role_names: roleNames, assigned_by: assignedBy }) });
+export function replaceUserRoles(uuid: string, roles: RoleAssignment[], assignedBy: string) {
+  return getJSON<{ roles: RoleAssignment[] }>(`/api/v1/users/${uuid}/roles`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roles: roles.map(({ role_name, organisation_unit_id }) => ({ role_name, organisation_unit_id })), assigned_by: assignedBy }) });
 }
 
 export type OrganisationUnit = { id: number; org_unit_name: string; hierarchy_level: number; parent_id: number | null; selectable?: boolean };

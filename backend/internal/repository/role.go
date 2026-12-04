@@ -35,21 +35,30 @@ func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
 	return roles, nil
 }
 
-func (r *RoleRepository) ListActiveByUser(ctx context.Context) (map[int64][]string, error) {
-	const query = `SELECT user_role.user_id, role.role_name FROM user_role JOIN role ON role.id = user_role.role_id WHERE role.is_current=TRUE AND user_role.effective_start_date <= CURRENT_TIMESTAMP AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP) ORDER BY user_role.user_id, user_role.is_primary DESC, role.role_name`
+// primaryUnit is the user's ($1) primary active organisation unit.
+const primaryUnit = `(SELECT organisation_unit_id FROM user_organization WHERE user_id = $1 AND status = 'ACTIVE'
+ AND (effective_to IS NULL OR effective_to >= CURRENT_DATE) ORDER BY is_primary DESC, id LIMIT 1)`
+
+func (r *RoleRepository) ListActiveByUser(ctx context.Context) (map[int64][]model.RoleAssignment, error) {
+	const query = `SELECT user_role.user_id, role.role_name, user_role.organisation_unit_id, COALESCE(unit.org_unit_name, '')
+ FROM user_role JOIN role ON role.id = user_role.role_id
+ LEFT JOIN organisation_unit_hierrachy unit ON unit.id = user_role.organisation_unit_id
+ WHERE role.is_current=TRUE AND user_role.effective_start_date <= CURRENT_TIMESTAMP
+ AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP)
+ ORDER BY user_role.user_id, user_role.is_primary DESC, role.role_name, unit.org_unit_name`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list active roles by user: %w", err)
 	}
 	defer rows.Close()
-	result := make(map[int64][]string)
+	result := make(map[int64][]model.RoleAssignment)
 	for rows.Next() {
 		var userID int64
-		var roleName string
-		if err := rows.Scan(&userID, &roleName); err != nil {
+		var assignment model.RoleAssignment
+		if err := rows.Scan(&userID, &assignment.RoleName, &assignment.OrganisationUnitID, &assignment.OrganisationUnitName); err != nil {
 			return nil, fmt.Errorf("scan active user role: %w", err)
 		}
-		result[userID] = append(result[userID], roleName)
+		result[userID] = append(result[userID], assignment)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate active user roles: %w", err)
@@ -57,7 +66,22 @@ func (r *RoleRepository) ListActiveByUser(ctx context.Context) (map[int64][]stri
 	return result, nil
 }
 
-func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID, roleNames []string, assignedBy string) error {
+// PrimaryUnit returns the user's primary active organisation unit, or nil.
+func (r *RoleRepository) PrimaryUnit(ctx context.Context, userUUID pgtype.UUID) (*int64, error) {
+	var userID int64
+	if err := r.db.QueryRow(ctx, `SELECT id FROM "user" WHERE is_current=TRUE AND uuid = $1`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrUserNotFound
+	} else if err != nil {
+		return nil, fmt.Errorf("find user: %w", err)
+	}
+	var unitID *int64
+	if err := r.db.QueryRow(ctx, `SELECT `+primaryUnit, userID).Scan(&unitID); err != nil {
+		return nil, fmt.Errorf("find primary unit: %w", err)
+	}
+	return unitID, nil
+}
+
+func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID, assignments []model.RoleAssignment, assignedBy string) error {
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {
 		return errors.New("replace roles: database does not support transactions")
@@ -73,13 +97,13 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 	} else if err != nil {
 		return fmt.Errorf("find user for roles: %w", err)
 	}
-	roleIDs := make([]int64, 0, len(roleNames))
-	for _, roleName := range roleNames {
+	roleIDs := make([]int64, 0, len(assignments))
+	for _, assignment := range assignments {
 		var roleID int64
-		if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, roleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, assignment.RoleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
 			return ErrRoleNotFound
 		} else if err != nil {
-			return fmt.Errorf("find role %q: %w", roleName, err)
+			return fmt.Errorf("find role %q: %w", assignment.RoleName, err)
 		}
 		roleIDs = append(roleIDs, roleID)
 	}
@@ -87,7 +111,9 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 		return fmt.Errorf("expire user roles: %w", err)
 	}
 	for index, roleID := range roleIDs {
-		if _, err := tx.Exec(ctx, `INSERT INTO user_role (user_id, role_id, effective_start_date, is_primary, assigned_at, assigned_by) VALUES ($1, $2, CURRENT_TIMESTAMP, $3, CURRENT_TIMESTAMP, $4)`, userID, roleID, index == 0, assignedBy); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO user_role (user_id, role_id, organisation_unit_id, effective_start_date, is_primary, assigned_at, assigned_by)
+ VALUES ($1, $2, COALESCE($3, `+primaryUnit+`), CURRENT_TIMESTAMP, $4, CURRENT_TIMESTAMP, $5)
+ ON CONFLICT DO NOTHING`, userID, roleID, assignments[index].OrganisationUnitID, index == 0, assignedBy); err != nil {
 			return fmt.Errorf("insert user role: %w", err)
 		}
 	}
@@ -97,7 +123,7 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 	return nil
 }
 
-func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID, roleName, assignedBy string) error {
+func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID, assignment model.RoleAssignment, assignedBy string) error {
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {
 		return errors.New("assign role: database does not support transactions")
@@ -113,7 +139,7 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 	} else if err != nil {
 		return fmt.Errorf("find user for role assignment: %w", err)
 	}
-	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, roleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, assignment.RoleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
 		return ErrRoleNotFound
 	} else if err != nil {
 		return fmt.Errorf("find assigned role: %w", err)
@@ -121,7 +147,8 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 	if _, err := tx.Exec(ctx, `UPDATE user_role SET effective_end_date = CURRENT_TIMESTAMP WHERE user_id = $1 AND is_primary = TRUE AND (effective_end_date IS NULL OR effective_end_date > CURRENT_TIMESTAMP)`, userID); err != nil {
 		return fmt.Errorf("expire primary role: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO user_role (user_id, role_id, effective_start_date, is_primary, assigned_at, assigned_by) VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, CURRENT_TIMESTAMP, $3)`, userID, roleID, assignedBy); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO user_role (user_id, role_id, organisation_unit_id, effective_start_date, is_primary, assigned_at, assigned_by)
+ VALUES ($1, $2, COALESCE($3, `+primaryUnit+`), CURRENT_TIMESTAMP, TRUE, CURRENT_TIMESTAMP, $4)`, userID, roleID, assignment.OrganisationUnitID, assignedBy); err != nil {
 		return fmt.Errorf("assign primary role: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
@@ -60,5 +61,55 @@ func TestScopeFollowsRoleAssignments(t *testing.T) {
 		if got != c.want {
 			t.Errorf("privileges %v unit %d: got %v, want %v", c.privileges, c.unit, got, c.want)
 		}
+	}
+}
+
+// Opt-in PostgreSQL test: replaced roles keep their units, and a missing unit falls back to the primary unit.
+func TestReplaceActiveRolesAtUnits(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE "user"(id bigint,uuid uuid,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean);
+ CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_name text);
+ CREATE TEMP TABLE user_organization(id bigint,user_id bigint,organisation_unit_id bigint,is_primary boolean,status text,effective_to date);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,
+  effective_end_date timestamp,is_primary boolean,assigned_at timestamp,assigned_by text);
+ INSERT INTO "user" VALUES(7,'0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e',TRUE);
+ INSERT INTO role VALUES(1,'Clerk',TRUE),(2,'Manager',TRUE);
+ INSERT INTO organisation_unit_hierrachy VALUES(4,'Facility A'),(5,'Region B');
+ INSERT INTO user_organization VALUES(1,7,4,TRUE,'ACTIVE',NULL);
+ INSERT INTO user_role VALUES(7,1,4,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL,TRUE,CURRENT_TIMESTAMP,'seed');`); err != nil {
+		t.Fatal(err)
+	}
+	var uuid pgtype.UUID
+	_ = uuid.Scan("0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e")
+	region := int64(5)
+	roles := repository.NewRoleRepository(tx)
+	if err := roles.ReplaceActive(ctx, uuid, []model.RoleAssignment{{RoleName: "Manager", OrganisationUnitID: &region}, {RoleName: "Clerk"}}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	active, err := roles.ListActiveByUser(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := active[7]
+	if len(got) != 2 || got[0].RoleName != "Manager" || *got[0].OrganisationUnitID != 5 || got[0].OrganisationUnitName != "Region B" ||
+		got[1].RoleName != "Clerk" || *got[1].OrganisationUnitID != 4 {
+		t.Fatalf("active assignments %+v", got)
+	}
+	if unit, err := roles.PrimaryUnit(ctx, uuid); err != nil || unit == nil || *unit != 4 {
+		t.Fatalf("primary unit %v, %v", unit, err)
 	}
 }

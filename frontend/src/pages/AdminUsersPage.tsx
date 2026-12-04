@@ -17,7 +17,7 @@ import {
 import type { AuthUser } from "../api/auth";
 import { OperationsConsole } from "../components/admin/OperationsConsole";
 import { ResourceBrowser } from "../components/admin/ResourceBrowser";
-import { listUsers } from "../api/users";
+import { listUsers, type RoleAssignment } from "../api/users";
 import { UserCreatePanel } from "../components/admin/UserCreatePanel";
 import { UserEditPanel } from "../components/admin/UserEditPanel";
 import { DashboardPage } from "../components/reports/DashboardPage";
@@ -33,6 +33,7 @@ type AdminUser = {
   email: string;
   role: string;
   roles: string[];
+  roleAssignments: RoleAssignment[];
   status: UserStatus;
   lastLogin: string;
   organisation: string;
@@ -139,8 +140,9 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
           initials,
           username: user.username,
           email: user.email,
-          role: user.roles?.length ? user.roles.join(", ") : "Not assigned",
+          role: user.role_assignments?.length ? user.role_assignments.map((item) => item.organisation_unit_name ? `${item.role_name} (${item.organisation_unit_name})` : item.role_name).join(", ") : user.roles?.length ? user.roles.join(", ") : "Not assigned",
           roles: user.roles ?? [],
+          roleAssignments: user.role_assignments ?? [],
           status: user.is_active && user.status.toLowerCase() === "active" ? "Active" : "Inactive",
           lastLogin: "Not recorded",
           organisationUnitID: user.organisation_unit_id,

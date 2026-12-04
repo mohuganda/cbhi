@@ -29,9 +29,10 @@ type UserUpdater interface {
 
 type RoleLister interface {
 	List(context.Context) ([]model.Role, error)
-	ListActiveByUser(context.Context) (map[int64][]string, error)
-	AssignPrimary(context.Context, pgtype.UUID, string, string) error
-	ReplaceActive(context.Context, pgtype.UUID, []string, string) error
+	ListActiveByUser(context.Context) (map[int64][]model.RoleAssignment, error)
+	PrimaryUnit(context.Context, pgtype.UUID) (*int64, error)
+	AssignPrimary(context.Context, pgtype.UUID, model.RoleAssignment, string) error
+	ReplaceActive(context.Context, pgtype.UUID, []model.RoleAssignment, string) error
 }
 
 type MemberRegistrar interface {
@@ -243,6 +244,10 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 type OrganisationAccess interface {
 	AccessibleUnits(context.Context, int64) ([]repository.OrganisationUnit, error)
 	CanAccessUnit(context.Context, int64, int64) (bool, error)
+}
+
+func NewWithRoleManagement(roles RoleLister, access OrganisationAccess) *Handler {
+	return &Handler{roles: roles, organisationAccess: access}
 }
 
 func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access OrganisationAccess) *Handler {

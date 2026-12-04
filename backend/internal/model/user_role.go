@@ -4,6 +4,15 @@ package model
 type UserRole struct {
 	RoleName       string
 	OrganizationID *int64
-	IsPrimary      bool
-	AssignedBy     string
+	// OrganisationUnitID is where the role applies.
+	OrganisationUnitID *int64
+	IsPrimary          bool
+	AssignedBy         string
+}
+
+// RoleAssignment is a role held at an organisation unit; a nil unit means the user's primary unit.
+type RoleAssignment struct {
+	RoleName             string `json:"role_name"`
+	OrganisationUnitID   *int64 `json:"organisation_unit_id"`
+	OrganisationUnitName string `json:"organisation_unit_name,omitempty"`
 }

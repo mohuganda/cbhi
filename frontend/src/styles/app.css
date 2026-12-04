@@ -690,3 +690,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .resource-members .users-heading-actions .table-search .cds--search-input:placeholder-shown { padding-left: 64px; }
 .resource-members .users-heading-actions .table-search .cds--search-magnifier-icon { left: calc(50% - 92px); transition: opacity .12s; }
 .resource-members .users-heading-actions .table-search:has(.cds--search-input:not(:placeholder-shown)) .cds--search-magnifier-icon { opacity: 0; visibility: hidden; }
+
+.user-role-assignments { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.user-role-assignment { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; }
+@media (max-width: 640px) { .user-role-assignment { grid-template-columns: 1fr auto; } .user-role-assignment > :nth-child(2) { grid-column: 1; } }

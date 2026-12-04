@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
@@ -31,13 +33,16 @@ type updateUserRequest struct {
 }
 
 type assignUserRoleRequest struct {
-	RoleName   string `json:"role_name"`
-	AssignedBy string `json:"assigned_by"`
+	RoleName           string `json:"role_name"`
+	OrganisationUnitID *int64 `json:"organisation_unit_id"`
+	AssignedBy         string `json:"assigned_by"`
 }
 
 type replaceUserRolesRequest struct {
-	RoleNames  []string `json:"role_names"`
-	AssignedBy string   `json:"assigned_by"`
+	// Roles pairs each role with a unit; RoleNames assigns roles at the user's primary unit.
+	Roles      []model.RoleAssignment `json:"roles"`
+	RoleNames  []string               `json:"role_names"`
+	AssignedBy string                 `json:"assigned_by"`
 }
 
 type createUserRequest struct {
@@ -74,9 +79,15 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for index := range users {
-		users[index].Roles = rolesByUser[users[index].ID]
-		if users[index].Roles == nil {
-			users[index].Roles = []string{}
+		users[index].Roles = []string{}
+		users[index].RoleAssignments = rolesByUser[users[index].ID]
+		if users[index].RoleAssignments == nil {
+			users[index].RoleAssignments = []model.RoleAssignment{}
+		}
+		for _, assignment := range users[index].RoleAssignments {
+			if !slices.Contains(users[index].Roles, assignment.RoleName) {
+				users[index].Roles = append(users[index].Roles, assignment.RoleName)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, users)
@@ -113,7 +124,11 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role_name is required"})
 		return
 	}
-	if err := h.roles.AssignPrimary(r.Context(), uuid, request.RoleName, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
+	assignments := []model.RoleAssignment{{RoleName: request.RoleName, OrganisationUnitID: request.OrganisationUnitID}}
+	if !h.resolveRoleUnits(w, r, uuid, assignments) {
+		return
+	}
+	if err := h.roles.AssignPrimary(r.Context(), uuid, assignments[0], request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
@@ -144,11 +159,18 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 	if request.AssignedBy, ok = actor(w, r); !ok {
 		return
 	}
-	if len(request.RoleNames) == 0 {
+	assignments := request.Roles
+	for _, name := range request.RoleNames {
+		assignments = append(assignments, model.RoleAssignment{RoleName: name})
+	}
+	if len(assignments) == 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "at least one role is required"})
 		return
 	}
-	if err := h.roles.ReplaceActive(r.Context(), uuid, request.RoleNames, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
+	if !h.resolveRoleUnits(w, r, uuid, assignments) {
+		return
+	}
+	if err := h.roles.ReplaceActive(r.Context(), uuid, assignments, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
@@ -159,7 +181,52 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update roles"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]string{"roles": request.RoleNames})
+	writeJSON(w, http.StatusOK, map[string][]model.RoleAssignment{"roles": assignments})
+}
+
+// resolveRoleUnits fills missing units with the user's primary unit and requires each unit in the caller's scope.
+func (h *Handler) resolveRoleUnits(w http.ResponseWriter, r *http.Request, uuid pgtype.UUID, assignments []model.RoleAssignment) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.organisationAccess == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organisation access check is unavailable"})
+		return false
+	}
+	for index := range assignments {
+		if strings.TrimSpace(assignments[index].RoleName) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role_name is required"})
+			return false
+		}
+		if assignments[index].OrganisationUnitID == nil {
+			unit, err := h.roles.PrimaryUnit(r.Context(), uuid)
+			if errors.Is(err, repository.ErrUserNotFound) {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+				return false
+			} else if err != nil {
+				slog.Error("find primary unit", "error", err)
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update roles"})
+				return false
+			} else if unit == nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "organisation_unit_id is required: the user has no organisation unit"})
+				return false
+			}
+			assignments[index].OrganisationUnitID = unit
+		}
+		allowed, err := h.organisationAccess.CanAccessUnit(r.Context(), principal.UserID, *assignments[index].OrganisationUnitID)
+		if err != nil {
+			slog.Error("check organisation access", "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check organisation access"})
+			return false
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "organisation is outside your access scope"})
+			return false
+		}
+	}
+	return true
 }
 
 func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {

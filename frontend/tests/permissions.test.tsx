@@ -6,6 +6,7 @@ import { hasPrivilege, canAccessSection } from '../src/utils/permissions';
 import { AdminUsersPage } from '../src/pages/AdminUsersPage';
 import { DashboardPage } from '../src/components/reports/DashboardPage';
 import { OperationsConsole } from '../src/components/admin/OperationsConsole';
+import { UserEditPanel } from '../src/components/admin/UserEditPanel';
 
 const h = React.createElement;
 test('sections and actions follow privileges, not role names', () => {
@@ -51,4 +52,12 @@ test('operations catalog hides configuration endpoints while retaining enrollmen
   const admin = renderToStaticMarkup(h(OperationsConsole, { searchQuery: '', canAdminister: true }));
   assert.match(admin, /List schemes/);
   assert.match(admin, /List users/);
+});
+
+test('user edit panel lists each role with the organisation it applies to', () => {
+  const user = { uuid: 'u', username: 'clerk', firstName: '', middleName: '', lastName: '', email: 'c@example.org', phoneNumber: '', gender: '', rawStatus: 'active', isActive: true, organisationUnitID: 4, roles: ['Clerk', 'Manager'], roleAssignments: [{ role_name: 'Clerk', organisation_unit_id: 4, organisation_unit_name: 'Facility A' }, { role_name: 'Manager', organisation_unit_id: 2, organisation_unit_name: 'Region' }] };
+  const html = renderToStaticMarkup(h(UserEditPanel, { user, updatedBy: 'admin', onClose: () => {}, onUpdated: () => {} }));
+  assert.match(html, /Roles and where they apply/);
+  assert.equal((html.match(/id="edit-user-role-unit-\d"/g) ?? []).length, 2);
+  assert.match(html, /Add role/);
 });

@@ -43,7 +43,7 @@ export function UserCreatePanel({ createdBy, onClose, onCreated }: { createdBy: 
     setFieldErrors(contact.errors);
     if (Object.keys(contact.errors).length > 0) return;
     setSubmitting(true);
-    try { const status = "active"; const created = await createUser({ username: value("username"), password: value("password"), first_name: optional("first_name"), middle_name: optional("middle_name"), last_name: optional("last_name"), email: contact.values.email ?? "", phone_number: contact.values.phone_number, gender: optional("gender"), status, is_active: status === "active", created_by: createdBy, organisation_unit_id: selectedUnit, role_name: selectedRoles[0], is_primary: true }); if (selectedRoles.length > 1) await replaceUserRoles(created.uuid, selectedRoles, createdBy); onCreated(); }
+    try { const status = "active"; const created = await createUser({ username: value("username"), password: value("password"), first_name: optional("first_name"), middle_name: optional("middle_name"), last_name: optional("last_name"), email: contact.values.email ?? "", phone_number: contact.values.phone_number, gender: optional("gender"), status, is_active: status === "active", created_by: createdBy, organisation_unit_id: selectedUnit, role_name: selectedRoles[0], is_primary: true }); if (selectedRoles.length > 1) await replaceUserRoles(created.uuid, selectedRoles.map((role_name) => ({ role_name, organisation_unit_id: selectedUnit })), createdBy); onCreated(); }
     catch (cause) { setFieldErrors((current) => ({ ...current, ...apiFieldErrors(apiErrorFields(cause)) })); setError(cause instanceof Error ? cause.message : "User creation failed."); } finally { setSubmitting(false); }
   }
 

@@ -84,15 +84,16 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 
 	const assignRoleQuery = `
 		INSERT INTO user_role (
-			user_id, role_id, organization_id, effective_start_date,
+			user_id, role_id, organization_id, organisation_unit_id, effective_start_date,
 			is_primary, assigned_at, assigned_by
-		) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, $4, CURRENT_TIMESTAMP, $5)`
+		) VALUES ($1, $2, $3, $6, CURRENT_TIMESTAMP, $4, CURRENT_TIMESTAMP, $5)`
 	if _, err := tx.Exec(ctx, assignRoleQuery,
 		created.ID,
 		roleID,
 		role.OrganizationID,
 		role.IsPrimary,
 		role.AssignedBy,
+		unitID,
 	); err != nil {
 		return nil, fmt.Errorf("assign role to user: %w", err)
 	}
