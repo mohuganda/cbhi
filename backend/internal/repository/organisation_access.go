@@ -7,8 +7,9 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// UNION deduplicates overlapping memberships and terminates even if parent links cycle.
-const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
+// AccessibleOrganisationUnits (user ID as $1) defines "accessible": the user's active units and
+// their descendants, or every active unit for an IMIS Administrator.
+const AccessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
@@ -39,7 +40,7 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, accessibleOrganisationUnits, true)
+	return r.listUnits(ctx, userID, AccessibleOrganisationUnits, true)
 }
 
 func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
@@ -76,22 +77,6 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 
 func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
-
-// Assigned units and their active descendants. UNION deduplicates overlapping
-// assignments and terminates even if parent links contain a cycle.
-// AssignedOrganisationHierarchy scopes queries to the user’s assigned organisations.
-const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
- WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
- AND membership.effective_from <= CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
- UNION
- SELECT child.id FROM organisation_unit_hierrachy child
- JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
-) `
