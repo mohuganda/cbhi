@@ -1,12 +1,12 @@
-# Route-to-Privilege Matrix (for sign-off)
+# Route-to-Privilege Matrix
 
 Phase 2 of the RBAC plan (`docs/RBAC.md`, Tasks 31–34) replaces the single "Scheme Administrator or not" check with **privilege checks**. Each API route requires a privilege, such as `MEMBER_CREATE`, and users hold privileges through their roles (`user_role → role_privilege → privilege`). The checking code is in #54.
 
-**No route is switched over until this matrix is approved.** The seeded role grants differ a lot from what users can do today, so applying them as they are would remove access every role relies on (see [Impact by role](#impact-by-role)).
+**Status:** applied. Migration `20261204100000_phase2_privileges` adds the new privileges and the recommended grants for D1–D5 (D4: receptionists do not get `CLAIM_CREATE`). `routeAccess` in `backend/internal/server/server.go` wires every route below, and `tests/server/access_test.go` fails if a route has no decision. The "Roles that would have it" column and [Impact by role](#impact-by-role) show the seeded grants **before** these decisions.
 
 Generated from the routes registered in `backend/internal/server/server.go` and the role grants in `backend/db/cbhi.sql`. Privileges marked **\*** do not exist yet and would be added by a migration (Task 31). "Roles that would have it" uses the **seeded** grants, before any decisions below.
 
-## Decisions needed
+## Decisions (applied as recommended)
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
@@ -210,9 +210,9 @@ Routes each role could use today but not under the proposal (**loses**), and the
 - **Organisation scope still applies.** Privileges decide *what* a user may do; the organisation checks (Phase 1) still decide *which records*.
 - **Reference data stays open.** Pick-list routes (locations, nationalities, relationship, organisation and group types, the organisation register, the user's own organisation units) stay open to every logged-in user.
 
-## After sign-off
+## Implementation
 
-1. Migration (Task 31): add the new privileges and apply the agreed grants (D1–D5).
-2. Wire every route to its privilege (Task 32), replacing `handleSchemeAdmin`.
-3. Route-protection test (Task 34): every registered route must have an explicit entry, so a new route cannot be added without a decision.
-4. Frontend (Tasks 35–36): return privileges from `/auth/me` and show actions based on them.
+1. Migration (Tasks 31, 33): new privileges and the D1–D5 grants.
+2. Every route wired to its privilege (Task 32) in `routeAccess`, replacing `handleSchemeAdmin`.
+3. Route-protection test (Task 34): `server.New` panics on a route without a decision; the test checks every route fails closed and every privilege exists.
+4. Frontend (Tasks 35–36): privileges from login, refresh and `/auth/me`; sections and user actions use `hasPrivilege`.
