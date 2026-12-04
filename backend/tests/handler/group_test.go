@@ -25,7 +25,7 @@ func TestRegisterGroup(t *testing.T) {
 	t.Parallel()
 
 	registrar := &groupRegistrarStub{}
-	h := handler.NewWithGroupRegistrar(registrar)
+	h := handler.NewWithGroupRegistrarAndMemberAccess(registrar, &memberAccessStub{allowed: true})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/groups", strings.NewReader(`{
 		"group_number":"GRP-001",
 		"group_name":"Bukoto Traders",

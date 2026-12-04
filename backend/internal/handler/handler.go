@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -132,6 +133,7 @@ type AccountChecker interface {
 
 type Handler struct {
 	userScope            UserScope
+	memberAccess         middleware.MemberAccessChecker
 	accounts             AccountChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
@@ -194,6 +196,14 @@ func NewWithGroupRegistrar(groups GroupRegistrar) *Handler {
 	return &Handler{groups: groups}
 }
 
+func NewWithGroupMemberAssignerAndMemberAccess(groupMembers GroupMemberAssigner, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{groupMembers: groupMembers, memberAccess: access}
+}
+
+func NewWithGroupRegistrarAndMemberAccess(groups GroupRegistrar, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{groups: groups, memberAccess: access}
+}
+
 func NewWithGroupMemberAssigner(groupMembers GroupMemberAssigner) *Handler {
 	return &Handler{groupMembers: groupMembers}
 }
@@ -210,6 +220,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 	return &Handler{
 		userScope:            repository.NewOrganisationRepository(db),
+		memberAccess:         memberRepository,
 		accounts:             accounts,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),

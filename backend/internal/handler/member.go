@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -365,4 +366,35 @@ func memberLookupError(err error) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// requireAccessibleMember writes 400 "member not found" for a member outside the caller's scope.
+func (h *Handler) requireAccessibleMember(w http.ResponseWriter, r *http.Request, memberID int64, memberNumber string) bool {
+	memberNumber = strings.TrimSpace(memberNumber)
+	if memberID <= 0 {
+		memberID = 0
+		if memberNumber == "" {
+			return true
+		}
+	}
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.memberAccess == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "member access check is unavailable"})
+		return false
+	}
+	allowed, err := h.memberAccess.CanAccessMember(r.Context(), principal.UserID, memberID, memberNumber)
+	if err != nil {
+		slog.Error("check member access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify member access"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member not found"})
+		return false
+	}
+	return true
 }
