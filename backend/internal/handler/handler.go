@@ -27,6 +27,11 @@ type UserUpdater interface {
 	Update(context.Context, *model.User) (*model.User, error)
 }
 
+// RoleGrantChecker stops users granting roles with privileges they don't hold at that unit.
+type RoleGrantChecker interface {
+	CanGrantRole(context.Context, int64, string, int64) (bool, error)
+}
+
 type RoleLister interface {
 	List(context.Context) ([]model.Role, error)
 	ListActiveByUser(context.Context) (map[int64][]model.RoleAssignment, error)
@@ -143,6 +148,7 @@ type Handler struct {
 	userLister           UserLister
 	userUpdater          UserUpdater
 	roles                RoleLister
+	grants               RoleGrantChecker
 	members              MemberRegistrar
 	memberUpdater        MemberUpdater
 	dependants           MemberDependantLister
@@ -220,6 +226,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		userLister:           userService,
 		userUpdater:          userService,
 		roles:                repository.NewRoleRepository(db),
+		grants:               repository.NewRoleRepository(db),
 		members:              memberService,
 		memberUpdater:        memberService,
 		dependants:           memberRepository,
@@ -246,13 +253,18 @@ type OrganisationAccess interface {
 	CanAccessUnit(context.Context, int64, int64) (bool, error)
 }
 
-func NewWithRoleManagement(roles RoleLister, access OrganisationAccess) *Handler {
-	return &Handler{roles: roles, organisationAccess: access}
+func NewWithRoleManagement(roles RoleLister, access OrganisationAccess, grants RoleGrantChecker) *Handler {
+	return &Handler{roles: roles, organisationAccess: access, grants: grants}
 }
 
+// NewWithUserCreatorAndOrganisationAccess is for user creation tests that don't exercise role grants.
 func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access OrganisationAccess) *Handler {
-	return &Handler{users: users, organisationAccess: access}
+	return &Handler{users: users, organisationAccess: access, grants: anyGrant{}}
 }
+
+type anyGrant struct{}
+
+func (anyGrant) CanGrantRole(context.Context, int64, string, int64) (bool, error) { return true, nil }
 
 func NewWithAccountChecker(accounts AccountChecker) *Handler {
 	return &Handler{accounts: accounts}

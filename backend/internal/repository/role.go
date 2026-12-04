@@ -156,3 +156,35 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 	}
 	return nil
 }
+
+// CanGrantRole reports whether the actor holds every privilege of the role through a role assigned at the unit or an ancestor.
+func (r *RoleRepository) CanGrantRole(ctx context.Context, actorID int64, roleName string, unitID int64) (bool, error) {
+	const query = `WITH RECURSIVE ancestors(id) AS (
+  SELECT id FROM organisation_unit_hierrachy WHERE id = $3
+  UNION
+  SELECT unit.parent_id FROM organisation_unit_hierrachy unit JOIN ancestors ON unit.id = ancestors.id WHERE unit.parent_id IS NOT NULL
+ ), held AS (
+  SELECT grant_row.privilege_id FROM user_role assignment
+  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+  JOIN role_privilege grant_row ON grant_row.role_id = role.id
+  WHERE assignment.user_id = $1 AND assignment.organisation_unit_id IN (SELECT id FROM ancestors)
+  AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
+  AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+  AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)
+ )
+ SELECT NOT EXISTS (
+  SELECT 1 FROM role
+  JOIN role_privilege grant_row ON grant_row.role_id = role.id
+  JOIN privilege ON privilege.id = grant_row.privilege_id AND UPPER(privilege.status) = 'ACTIVE'
+  WHERE role.role_name = $2 AND role.is_current = TRUE
+  AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+  AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)
+  AND grant_row.privilege_id NOT IN (SELECT privilege_id FROM held)
+ )`
+	var allowed bool
+	if err := r.db.QueryRow(ctx, query, actorID, roleName, unitID).Scan(&allowed); err != nil {
+		return false, fmt.Errorf("check role grant: %w", err)
+	}
+	return allowed, nil
+}

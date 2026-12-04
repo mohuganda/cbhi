@@ -34,6 +34,13 @@ func (s *roleAssignmentStub) ReplaceActive(_ context.Context, _ pgtype.UUID, ass
 	return nil
 }
 
+// grantStub refuses the listed roles.
+type grantStub map[string]bool
+
+func (s grantStub) CanGrantRole(_ context.Context, _ int64, role string, _ int64) (bool, error) {
+	return !s[role], nil
+}
+
 // unitsStub allows only the listed units.
 type unitsStub map[int64]bool
 
@@ -58,11 +65,12 @@ func TestReplaceUserRolesAssignsRolesAtUnits(t *testing.T) {
 		{"unit outside scope", &primary, `{"roles":[{"role_name":"Clerk","organisation_unit_id":9}]}`, http.StatusForbidden, nil},
 		{"no primary unit", nil, `{"role_names":["Clerk"]}`, http.StatusBadRequest, nil},
 		{"empty role name", &primary, `{"roles":[{"role_name":" ","organisation_unit_id":4}]}`, http.StatusBadRequest, nil},
+		{"role with privileges the caller lacks", &primary, `{"roles":[{"role_name":"Clerk","organisation_unit_id":4},{"role_name":"IMIS Administrator","organisation_unit_id":4}]}`, http.StatusForbidden, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			roles := &roleAssignmentStub{primary: c.primary}
-			h := handler.NewWithRoleManagement(roles, unitsStub{4: true, 5: true})
+			h := handler.NewWithRoleManagement(roles, unitsStub{4: true, 5: true}, grantStub{"IMIS Administrator": true})
 			req := httptest.NewRequest(http.MethodPut, "/api/v1/users/0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e/roles", strings.NewReader(c.body))
 			req.SetPathValue("uuid", "0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e")
 			res := httptest.NewRecorder()

@@ -113,3 +113,52 @@ func TestReplaceActiveRolesAtUnits(t *testing.T) {
 		t.Fatalf("primary unit %v, %v", unit, err)
 	}
 }
+
+// Opt-in PostgreSQL test: a role can be granted only by someone holding all its privileges at that unit or above.
+func TestCanGrantRole(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// Region 2 > facility 3. User 7 is an HF administrator (USER_ROLE_ASSIGN, MEMBER_VIEW) at region 2.
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint);
+ CREATE TEMP TABLE privilege(id bigint,status text);
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean);
+ CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ INSERT INTO organisation_unit_hierrachy VALUES(1,NULL),(2,1),(3,2),(4,1);
+ INSERT INTO privilege VALUES(1,'ACTIVE'),(2,'ACTIVE'),(3,'ACTIVE');
+ INSERT INTO role VALUES(1,'HF Administrator',TRUE),(2,'Receptionist',TRUE),(3,'Clerk',TRUE);
+ INSERT INTO role_privilege VALUES(1,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),
+  (2,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(3,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(3,3,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL);
+ INSERT INTO user_role VALUES(7,1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL);`); err != nil {
+		t.Fatal(err)
+	}
+	roles := repository.NewRoleRepository(tx)
+	for _, c := range []struct {
+		role string
+		unit int64
+		want bool
+	}{
+		{"Receptionist", 3, true}, {"Receptionist", 2, true}, {"HF Administrator", 3, true},
+		{"Receptionist", 4, false}, {"Receptionist", 1, false}, {"Clerk", 3, false},
+	} {
+		got, err := roles.CanGrantRole(ctx, 7, c.role, c.unit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("grant %s at %d: got %v, want %v", c.role, c.unit, got, c.want)
+		}
+	}
+}

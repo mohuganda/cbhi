@@ -225,6 +225,28 @@ func (h *Handler) resolveRoleUnits(w http.ResponseWriter, r *http.Request, uuid 
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "organisation is outside your access scope"})
 			return false
 		}
+		if !h.requireGrantableRole(w, r, principal.UserID, assignments[index].RoleName, *assignments[index].OrganisationUnitID) {
+			return false
+		}
+	}
+	return true
+}
+
+// requireGrantableRole enforces Task 46: only roles whose privileges the caller already holds at that unit.
+func (h *Handler) requireGrantableRole(w http.ResponseWriter, r *http.Request, actorID int64, roleName string, unitID int64) bool {
+	if h.grants == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "role grant check is unavailable"})
+		return false
+	}
+	allowed, err := h.grants.CanGrantRole(r.Context(), actorID, roleName, unitID)
+	if err != nil {
+		slog.Error("check role grant", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check role grant"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "you can only grant roles whose privileges you hold at that organisation"})
+		return false
 	}
 	return true
 }
@@ -259,6 +281,9 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if !allowed {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "organisation is outside your access scope"})
+		return
+	}
+	if request.RoleName != "" && !h.requireGrantableRole(w, r, principal.UserID, request.RoleName, request.OrganisationUnitID) {
 		return
 	}
 	request.CreatedBy = principal.Username
