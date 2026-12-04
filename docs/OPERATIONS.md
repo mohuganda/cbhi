@@ -434,6 +434,29 @@ preserving its persistent volume. The development, optional database, and produc
 commands use separate Compose file selections and env files; check them before
 running operational commands on a host with several environments.
 
+## Access audit log
+
+Every change to role assignments (`user_role`), organisation unit assignments
+(`user_organization`) and role privileges (`role_privilege`) is recorded in
+`access_audit_log` by database triggers, whether it came from the API, a seed
+script or manual SQL. Each row holds the operation, the record, the user or role
+affected, when it happened, who made it, and the row before and after as JSON.
+
+- `actor` is the signed-in username for API changes, or `db:<database role>` for
+  changes made directly in the database. `actor_user_id` is set for API changes.
+- The table is append-only: updates and deletes on it are refused.
+- Rolling back migration `20261203120000_access_audit_log` deletes the history, so
+  back up the table first.
+
+To see a user's access history:
+
+```sql
+SELECT occurred_at, table_name, operation, actor, before, after
+FROM access_audit_log
+WHERE subject_user_id = (SELECT id FROM "user" WHERE username = 'someone')
+ORDER BY occurred_at;
+```
+
 ## Common overrides
 
 ```sh

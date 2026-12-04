@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
@@ -61,11 +62,33 @@ type createUserRequest struct {
 }
 
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := h.userLister.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	if h.userScope == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "user access check is unavailable"})
+		return
+	}
+	all, err := h.userLister.List(r.Context())
 	if err != nil {
 		slog.Error("list users", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
 		return
+	}
+	// Only users inside the administrator's organisation scope are listed.
+	manageable, err := h.userScope.ManageableUserIDs(r.Context(), principal.UserID)
+	if err != nil {
+		slog.Error("list manageable users", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
+		return
+	}
+	users := make([]model.User, 0, len(all))
+	for _, user := range all {
+		if manageable[user.ID] {
+			users = append(users, user)
+		}
 	}
 	rolesByUser, err := h.roles.ListActiveByUser(r.Context())
 	if err != nil {
@@ -113,11 +136,20 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role_name is required"})
 		return
 	}
+	if rejectSelf(w, r, uuid, "you cannot change your own roles") {
+		return
+	}
+	if !h.requireManageableUser(w, r, uuid) {
+		return
+	}
 	if err := h.roles.AssignPrimary(r.Context(), uuid, request.RoleName, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role not found"})
+		return
+	} else if errors.Is(err, repository.ErrLastAdministrator) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	} else if err != nil {
 		slog.Error("assign user role", "error", err)
@@ -148,11 +180,20 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "at least one role is required"})
 		return
 	}
+	if rejectSelf(w, r, uuid, "you cannot change your own roles") {
+		return
+	}
+	if !h.requireManageableUser(w, r, uuid) {
+		return
+	}
 	if err := h.roles.ReplaceActive(r.Context(), uuid, request.RoleNames, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "one or more roles were not found"})
+		return
+	} else if errors.Is(err, repository.ErrLastAdministrator) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	} else if err != nil {
 		slog.Error("replace user roles", "error", err)
@@ -271,6 +312,13 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if deactivates(request.Status, request.IsActive) && rejectSelf(w, r, uuid, "you cannot deactivate your own account") {
+		return
+	}
+	// The target user must be in scope.
+	if !h.requireManageableUser(w, r, uuid) {
+		return
+	}
 	var unitID int64
 	if request.OrganisationUnitID != nil {
 		if *request.OrganisationUnitID <= 0 {
@@ -311,10 +359,66 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	}
+	if errors.Is(err, repository.ErrLastAdministrator) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		slog.Error("update user", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update user"})
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// requireManageableUser writes 404 for a user outside the administrator's scope.
+func (h *Handler) requireManageableUser(w http.ResponseWriter, r *http.Request, uuid pgtype.UUID) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.userScope == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "user access check is unavailable"})
+		return false
+	}
+	allowed, err := h.userScope.CanManageUser(r.Context(), principal.UserID, uuid)
+	if err != nil {
+		slog.Error("check user management access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify user access"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return false
+	}
+	return true
+}
+
+// isSelf reports whether the target user is the authenticated user.
+func isSelf(r *http.Request, target pgtype.UUID) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		return false
+	}
+	var own pgtype.UUID
+	if err := own.Scan(principal.UserUUID); err != nil || !own.Valid {
+		return false
+	}
+	return own.Bytes == target.Bytes
+}
+
+// rejectSelf writes 403 when the target user is the authenticated user.
+func rejectSelf(w http.ResponseWriter, r *http.Request, target pgtype.UUID, message string) bool {
+	if !isSelf(r, target) {
+		return false
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": message})
+	return true
+}
+
+// deactivates reports whether an update leaves the account inactive.
+func deactivates(status string, isActive bool) bool {
+	status = strings.TrimSpace(status)
+	return !isActive || (status != "" && !strings.EqualFold(status, "active"))
 }

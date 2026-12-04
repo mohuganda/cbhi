@@ -52,12 +52,15 @@ func (r *SoftDeleteRepository) Delete(ctx context.Context, resource string, key 
 	if !ok {
 		return ErrDeleteResource
 	}
-	scope := AssignedOrganisationHierarchy
+	scope := OrganisationHierarchyScope
 	// Scheme and provider management use direct organisation assignments.
 	if resource == "schemes" || resource == "providers" || resource == "provider-services" {
 		scope = schemeOrganisationUnits
 	}
 	query := scope + fmt.Sprintf("UPDATE %s AS target SET is_current=FALSE WHERE target.%s=$2 AND target.is_current=TRUE AND (%s)", target.table, target.key, target.scope)
+	if resource == "users" {
+		return r.deleteUser(ctx, query, userID, key)
+	}
 	tag, err := r.db.Exec(ctx, query, userID, key)
 	if err != nil {
 		return fmt.Errorf("soft delete %s: %w", resource, err)
@@ -66,4 +69,32 @@ func (r *SoftDeleteRepository) Delete(ctx context.Context, resource string, key 
 		return ErrDeleteNotFound
 	}
 	return nil
+}
+
+// deleteUser deletes a user, guarded against removing the last administrator.
+func (r *SoftDeleteRepository) deleteUser(ctx context.Context, query string, userID int64, key any) error {
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return errors.New("soft delete users: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin user delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	checkAdministrators, err := guardAdministrators(ctx, tx)
+	if err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, query, userID, key)
+	if err != nil {
+		return fmt.Errorf("soft delete users: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrDeleteNotFound
+	}
+	if err := checkAdministrators(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

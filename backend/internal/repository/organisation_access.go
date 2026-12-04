@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// UNION deduplicates overlapping memberships and terminates even if parent links cycle.
-const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
+// OrganisationHierarchyScope (user ID as $1) defines "accessible": the user's active units and
+// their descendants, or every active unit for an IMIS Administrator.
+const OrganisationHierarchyScope = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
@@ -39,7 +41,7 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, accessibleOrganisationUnits, true)
+	return r.listUnits(ctx, userID, OrganisationHierarchyScope, true)
 }
 
 func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
@@ -76,22 +78,45 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 
 func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, OrganisationHierarchyScope+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
 
-// Assigned units and their active descendants. UNION deduplicates overlapping
-// assignments and terminates even if parent links contain a cycle.
-// AssignedOrganisationHierarchy scopes queries to the user’s assigned organisations.
-const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
- WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
- AND membership.effective_from <= CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
- UNION
- SELECT child.id FROM organisation_unit_hierrachy child
- JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
-) `
+const activeUserAssignment = `uo.status = 'ACTIVE' AND uo.effective_from <= CURRENT_DATE
+ AND (uo.effective_to IS NULL OR uo.effective_to >= CURRENT_DATE)`
+
+// manageableUser matches users assigned inside the accessible units, or unassigned users for national administrators.
+const manageableUser = `(EXISTS (SELECT 1 FROM user_organization uo JOIN accessible a ON a.id = uo.organisation_unit_id
+ WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
+ OR (NOT EXISTS (SELECT 1 FROM user_organization uo WHERE uo.user_id = target.id AND ` + activeUserAssignment + `)
+ AND EXISTS (SELECT 1 FROM accessible a JOIN organisation_unit_hierrachy root ON root.id = a.id WHERE root.parent_id IS NULL)))`
+
+// CanManageUser reports whether the administrator may manage the user.
+func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, OrganisationHierarchyScope+`SELECT EXISTS (SELECT 1 FROM "user" target
+ WHERE target.is_current = TRUE AND target.uuid = $2 AND `+manageableUser+`)`, adminID, uuid).Scan(&allowed)
+	if err != nil {
+		return false, fmt.Errorf("check user management access: %w", err)
+	}
+	return allowed, nil
+}
+
+// ManageableUserIDs returns the users the administrator may manage.
+func (r *OrganisationRepository) ManageableUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
+	rows, err := r.db.Query(ctx, OrganisationHierarchyScope+`SELECT target.id FROM "user" target
+ WHERE target.is_current = TRUE AND `+manageableUser, adminID)
+	if err != nil {
+		return nil, fmt.Errorf("list manageable users: %w", err)
+	}
+	defer rows.Close()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}

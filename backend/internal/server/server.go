@@ -30,7 +30,9 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	verify := middleware.Authenticate(tokens)
 	authenticate := func(next http.Handler) http.Handler { return verify(limitUser(next)) }
-	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(next)) }
+	// Idempotency runs after authentication because keys are scoped to the user.
+	idempotent := middleware.Idempotency(repository.NewIdempotencyRepository(db), middleware.IdempotencyOptions{})
+	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(idempotent(next))) }
 	handleProtected := func(pattern string, next http.HandlerFunc) {
 		mux.Handle(pattern, protected(next))
 	}
@@ -40,7 +42,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	// Check the token's roles first, then the reloaded ones.
 	requireSchemeAdmin := middleware.RequireRoles(model.RoleSchemeAdministrator)
 	handleSchemeAdmin := func(pattern string, next http.HandlerFunc) {
-		mux.Handle(pattern, authenticate(requireSchemeAdmin(h.RequireCurrentUser(requireSchemeAdmin(next)))))
+		mux.Handle(pattern, authenticate(requireSchemeAdmin(h.RequireCurrentUser(requireSchemeAdmin(idempotent(next))))))
 	}
 
 	memberAccess := repository.NewMemberRepository(db)
@@ -80,7 +82,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("POST /api/v1/groups", h.RegisterGroup)
 	handleProtected("GET /api/v1/groups", h.ListGroups)
 	handleProtected("PUT /api/v1/groups/{id}", h.UpdateGroup)
-	handleProtected("GET /api/v1/organisation-units", h.ListAccessibleOrganisationUnits)
+	handleProtected("GET /api/v1/organisation-units", h.ListOrganisationHierarchyScope)
 	handleProtected("GET /api/v1/organisations", h.ListOrganisations)
 	handleProtected("POST /api/v1/organisations", h.CreateOrganisation)
 	handleProtected("GET /api/v1/organisation-types", h.ListOrganisationTypes)

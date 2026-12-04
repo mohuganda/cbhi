@@ -1,0 +1,85 @@
+package model
+
+import (
+	"net/http"
+	"time"
+)
+
+const (
+	IdempotencyStatusInProgress = "IN_PROGRESS"
+	IdempotencyStatusCompleted  = "COMPLETED"
+)
+
+// IdempotencyRequest identifies a request made with an Idempotency-Key; keys are per user.
+type IdempotencyRequest struct {
+	UserID      int64
+	Key         string
+	Method      string
+	Path        string
+	Fingerprint string
+	LockToken   string
+	LockedUntil time.Time
+	ExpiresAt   time.Time
+}
+
+// StoredResponse is the response captured from the first execution of a request.
+type StoredResponse struct {
+	Status  int
+	Headers http.Header
+	Body    []byte
+}
+
+// IdempotencyRecord is the stored state of an idempotency key.
+type IdempotencyRecord struct {
+	Method      string
+	Path        string
+	Fingerprint string
+	Status      string
+	LockedUntil time.Time
+	ExpiresAt   time.Time
+	Response    *StoredResponse
+}
+
+type IdempotencyOutcome int
+
+const (
+	// IdempotencyExecute means the caller holds the lock and must run the request.
+	IdempotencyExecute IdempotencyOutcome = iota
+	// IdempotencyReplay means the request already completed; replay its response.
+	IdempotencyReplay
+	// IdempotencyInProgress means another request with the key is still running.
+	IdempotencyInProgress
+	// IdempotencyMismatch means the key was used for a different request.
+	IdempotencyMismatch
+)
+
+// DecideIdempotency: expired or missing records run as new, a reused key for a different
+// request is rejected, completed records replay, and running ones block until their lock lapses.
+func DecideIdempotency(existing *IdempotencyRecord, req IdempotencyRequest, now time.Time) IdempotencyOutcome {
+	if existing == nil || !existing.ExpiresAt.After(now) {
+		return IdempotencyExecute
+	}
+	if existing.Method != req.Method || existing.Path != req.Path || existing.Fingerprint != req.Fingerprint {
+		return IdempotencyMismatch
+	}
+	if existing.Status == IdempotencyStatusCompleted && existing.Response != nil {
+		return IdempotencyReplay
+	}
+	if existing.LockedUntil.After(now) {
+		return IdempotencyInProgress
+	}
+	return IdempotencyExecute
+}
+
+// ShouldStoreIdempotentResponse is false for responses that may change on retry.
+func ShouldStoreIdempotentResponse(status int) bool {
+	switch {
+	case status >= 500:
+		return false
+	case status == http.StatusUnauthorized, status == http.StatusForbidden,
+		status == http.StatusRequestTimeout, status == http.StatusTooEarly,
+		status == http.StatusTooManyRequests:
+		return false
+	}
+	return true
+}
