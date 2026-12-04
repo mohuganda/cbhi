@@ -11,7 +11,7 @@ import (
 // invoice row when no payment was received. Allocation counts the same members
 // returned by the report, so household payments are never multiplied by family size.
 func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, start, end string) (json.RawMessage, error) {
-	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, invoices AS (
+	rows, err := db.Query(ctx, repository.OrganisationHierarchyScope+`, invoices AS (
  SELECT i.*, s.name AS scheme_name,s.scheme_code,s.organisation_unit_id AS unit_id,
  pp.payment_frequency,
  COALESCE((SELECT SUM(pay.payment_amount) FROM premium_payment pay
