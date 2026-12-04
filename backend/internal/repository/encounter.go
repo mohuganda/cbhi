@@ -89,10 +89,10 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	item := &model.ServiceEncounter{ProviderName: providerName}
 	err = tx.QueryRow(ctx, `INSERT INTO service_encounter (
 		encounter_number, policy_member_id, provider_id, encounter_type,
-		encounter_date, status, notes, created_by)
+		encounter_date, status, notes, created_by, organisation_unit_id)
 	VALUES ('ENC-' || TO_CHAR(clock_timestamp(), 'YYYYMMDDHH24MISSMS') || '-' ||
 		UPPER(SUBSTRING(gen_random_uuid()::text, 1, 8)), $1, $2, $3,
-		CURRENT_DATE, 'IN_PROGRESS', $4, $5)
+		CURRENT_DATE, 'IN_PROGRESS', $4, $5, (SELECT organisation_unit_id FROM provider WHERE id = $2))
 	RETURNING id, encounter_number, policy_member_id, provider_id, encounter_type,
 		encounter_date, started_at, completed_at, status, notes, created_at, created_by`,
 		policyMemberID, providerID, input.EncounterType, input.Notes, input.CreatedBy).

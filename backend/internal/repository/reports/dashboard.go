@@ -61,18 +61,8 @@ func Dashboard(ctx context.Context, db repository.DBTX, userID int64, start, end
 ), registrations AS (
  SELECT id, unit_id FROM enrolled
  UNION ALL
- SELECT m.id, affiliation.unit_id
- FROM member m
- JOIN LATERAL (
- SELECT membership.organisation_unit_id AS unit_id
- FROM "user" creator
- JOIN user_organization membership ON membership.user_id=creator.id
- JOIN accessible a ON a.id=membership.organisation_unit_id
- WHERE creator.username=m.created_by AND creator.is_current=TRUE
- AND membership.status='ACTIVE' AND membership.effective_from<=CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to>=CURRENT_DATE)
- ORDER BY membership.organisation_unit_id DESC LIMIT 1
- ) affiliation ON TRUE
+ SELECT m.id, m.organisation_unit_id
+ FROM member m JOIN accessible a ON a.id=m.organisation_unit_id
  WHERE m.is_current=TRUE AND (m.created_at IS NULL OR m.created_at < $3::date+1)
  AND NOT EXISTS (SELECT 1 FROM policy_member pm WHERE pm.member_id=m.id AND pm.is_current=TRUE)
 ), registered_totals AS (

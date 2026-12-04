@@ -63,8 +63,8 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 	created := &model.PolicyMember{}
 	err = tx.QueryRow(ctx, `INSERT INTO policy_member (
 		member_id, relationship_type, principal_policy_member_id, is_principal,
-		effective_date, expiry_date, status, policy_id, created_by
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		effective_date, expiry_date, status, policy_id, created_by, organisation_unit_id
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT scheme.organisation_unit_id FROM policy JOIN scheme ON scheme.id = policy.scheme_id WHERE policy.id = $8))
 	RETURNING id, member_id, relationship_type, principal_policy_member_id,
 		is_principal, effective_date, expiry_date, status, policy_id, created_at,
 		created_by`, item.MemberID, item.RelationshipType,

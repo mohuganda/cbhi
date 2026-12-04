@@ -27,7 +27,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_uid text,org_unit_name text,hierarchy_level int,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
- CREATE TEMP TABLE member(id bigint,status text,deceased boolean,created_by text,created_at timestamp,is_current boolean DEFAULT TRUE,date_of_birth date,gender text,level_of_education text);
+ CREATE TEMP TABLE member(id bigint,status text,deceased boolean,created_by text,created_at timestamp,is_current boolean DEFAULT TRUE,date_of_birth date,gender text,level_of_education text,organisation_unit_id bigint);
  CREATE TEMP TABLE "user"(id bigint,username text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
@@ -41,7 +41,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
  INSERT INTO member(id,status,deceased) VALUES(1,'active',FALSE),(2,'active',FALSE);
  INSERT INTO "user"(id,username) VALUES(10,'registrar-a'),(12,'registrar-b');
  INSERT INTO user_organization VALUES(12,4,'ACTIVE',CURRENT_DATE,NULL);
- INSERT INTO member(id,status,deceased,created_by,created_at) VALUES(3,'active',FALSE,'registrar-a','2026-02-01'),(4,'active',FALSE,'registrar-b','2026-02-01'),(5,'active',FALSE,'registrar-a','2026-03-01');
+ INSERT INTO member(id,status,deceased,created_by,created_at,organisation_unit_id) VALUES(3,'active',FALSE,'registrar-a','2026-02-01',3),(4,'active',FALSE,'registrar-b','2026-02-01',4),(5,'active',FALSE,'registrar-a','2026-03-01',3);
  UPDATE member SET date_of_birth='2000-02-29',gender='female',level_of_education='primary' WHERE id=1;
  INSERT INTO scheme(id,organisation_unit_id) VALUES(1,3),(2,4);
  INSERT INTO policy(id,scheme_id,status,effective_date) VALUES(1,1,'active','2025-01-01'),(2,2,'active','2025-01-01');

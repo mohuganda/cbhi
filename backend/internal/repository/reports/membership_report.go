@@ -7,7 +7,7 @@ import (
 )
 
 // MembershipReport includes every current enrollment in the user's hierarchy,
-// including inactive and expired enrollments. Unenrolled registrations use their creator's scope.
+// including inactive and expired enrollments. Unenrolled registrations use their registration unit.
 func MembershipReport(ctx context.Context, db repository.DBTX, userID int64) (json.RawMessage, error) {
 	rows, err := db.Query(ctx, repository.AccessibleUnits(ctx)+`, report AS (
  SELECT m.*, affiliation.unit_id, affiliation.scheme_name, affiliation.scheme_code,
@@ -24,12 +24,8 @@ func MembershipReport(ctx context.Context, db repository.DBTX, userID int64) (js
  JOIN accessible a ON a.id=s.organisation_unit_id
  WHERE pm.member_id=m.id AND pm.is_current=TRUE
  UNION ALL
- SELECT membership.organisation_unit_id,'','',NULL::bigint,NULL::bigint,NULL::date,NULL::text,NULL::date,NULL::text,NULL::date,NULL::date
- FROM "user" creator JOIN user_organization membership ON membership.user_id=creator.id
- JOIN accessible a ON a.id=membership.organisation_unit_id
- WHERE creator.username=m.created_by AND creator.is_current=TRUE
- AND membership.status='ACTIVE' AND membership.effective_from<=CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to>=CURRENT_DATE)
+ SELECT m.organisation_unit_id,'','',NULL::bigint,NULL::bigint,NULL::date,NULL::text,NULL::date,NULL::text,NULL::date,NULL::date
+ FROM accessible a WHERE a.id=m.organisation_unit_id
  AND NOT EXISTS(SELECT 1 FROM policy_member pm WHERE pm.member_id=m.id AND pm.is_current=TRUE)
 
  ) affiliation ON TRUE WHERE m.is_current=TRUE

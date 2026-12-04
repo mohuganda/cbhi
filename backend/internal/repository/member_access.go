@@ -2,7 +2,7 @@ package repository
 
 import "context"
 
-// Unenrolled registrations inherit the creator's active organisation scope.
+// Unenrolled registrations belong to the unit they were registered at.
 // Once enrolled, access is determined exclusively by the enrollment's scheme.
 const memberAffiliation = `JOIN LATERAL (
  SELECT s.name AS scheme_name, unit.org_unit_name AS organisation_name, 0 AS priority, pm.id AS source_id
@@ -14,13 +14,9 @@ const memberAffiliation = `JOIN LATERAL (
  WHERE pm.is_current=TRUE AND pm.member_id=member.id AND LOWER(pm.status)='active'
  UNION ALL
  SELECT '' AS scheme_name, unit.org_unit_name AS organisation_name, 1 AS priority, unit.id AS source_id
- FROM "user" creator
- JOIN user_organization membership ON membership.user_id=creator.id
- JOIN organisation_unit_hierrachy unit ON unit.id=membership.organisation_unit_id
+ FROM organisation_unit_hierrachy unit
  JOIN accessible ON accessible.id=unit.id
- WHERE creator.username=member.created_by AND creator.is_current=TRUE
- AND membership.status='ACTIVE' AND membership.effective_from<=CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to>=CURRENT_DATE)
+ WHERE unit.id=member.organisation_unit_id
  AND NOT EXISTS (SELECT 1 FROM policy_member enrollment WHERE enrollment.member_id=member.id AND enrollment.is_current=TRUE)
  ORDER BY priority, source_id DESC LIMIT 1
  ) affiliation ON TRUE `

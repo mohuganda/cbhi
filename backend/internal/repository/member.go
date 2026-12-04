@@ -228,10 +228,15 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			date_of_birth, deceased, date_of_death, primary_phone_number,
 			alternate_phone_number, email, occupation, level_of_education,
 			photo_url, biometric_id, status, is_current, location, created_by,
-			updated_by, nationality
+			updated_by, nationality, organisation_unit_id
 		) VALUES (
 			NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-			$14, $15, $16, $17, $18, $19, $20, $21
+			$14, $15, $16, $17, $18, $19, $20, $21,
+			-- Registered at the creator's primary unit.
+			(SELECT membership.organisation_unit_id FROM "user" creator
+			 JOIN user_organization membership ON membership.user_id = creator.id AND membership.status = 'ACTIVE'
+			 AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+			 WHERE creator.username = $19 AND creator.is_current ORDER BY membership.is_primary DESC, membership.id LIMIT 1)
 		)
 		RETURNING id, uuid, COALESCE(number, '') AS number, national_id_number, first_name, last_name,
 			gender, date_of_birth, deceased, date_of_death, primary_phone_number,
@@ -340,8 +345,8 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		var policyMemberID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO policy_member (
 			member_id, relationship_type, principal_policy_member_id, is_principal,
-			effective_date, expiry_date, status, policy_id, created_by
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			effective_date, expiry_date, status, policy_id, created_by, organisation_unit_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT scheme.organisation_unit_id FROM policy JOIN scheme ON scheme.id = policy.scheme_id WHERE policy.id = $8)) RETURNING id`,
 			created.ID, enrollment.RelationshipType, enrollment.PrincipalPolicyMemberID,
 			enrollment.IsPrincipal, enrollment.EffectiveDate, enrollment.ExpiryDate,
 			enrollment.Status, enrollment.PolicyID, enrollment.CreatedBy).Scan(&policyMemberID); err != nil {

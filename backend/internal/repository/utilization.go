@@ -226,8 +226,8 @@ func (r *EncounterRepository) RecordUtilization(ctx context.Context, input *mode
 	err = tx.QueryRow(ctx, `INSERT INTO service_utilization (encounter_id, service_id,
 		policy_service_id, service_date, quantity, unit_amount, total_amount,
 		coverage_percentage, covered_amount, member_amount, authorization_number,
-		status, notes, created_by) VALUES ($1, $2, $3, CURRENT_DATE, $4, $5, $6,
-		$7, $8, $9, $10, 'RECORDED', $11, $12)
+		status, notes, created_by, organisation_unit_id) VALUES ($1, $2, $3, CURRENT_DATE, $4, $5, $6,
+		$7, $8, $9, $10, 'RECORDED', $11, $12, (SELECT organisation_unit_id FROM service_encounter WHERE id = $1))
 		RETURNING id, encounter_id, service_id, policy_service_id, service_date,
 		quantity, unit_amount, total_amount, coverage_percentage, covered_amount,
 		member_amount, authorization_number, status, notes, created_at, created_by`,
