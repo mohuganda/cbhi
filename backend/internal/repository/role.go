@@ -35,28 +35,6 @@ func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
 	return roles, nil
 }
 
-func (r *RoleRepository) ListActiveByUser(ctx context.Context) (map[int64][]string, error) {
-	const query = `SELECT user_role.user_id, role.role_name FROM user_role JOIN role ON role.id = user_role.role_id WHERE role.is_current=TRUE AND user_role.effective_start_date <= CURRENT_TIMESTAMP AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP) ORDER BY user_role.user_id, user_role.is_primary DESC, role.role_name`
-	rows, err := r.db.Query(ctx, query)
-	if err != nil {
-		return nil, fmt.Errorf("list active roles by user: %w", err)
-	}
-	defer rows.Close()
-	result := make(map[int64][]string)
-	for rows.Next() {
-		var userID int64
-		var roleName string
-		if err := rows.Scan(&userID, &roleName); err != nil {
-			return nil, fmt.Errorf("scan active user role: %w", err)
-		}
-		result[userID] = append(result[userID], roleName)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate active user roles: %w", err)
-	}
-	return result, nil
-}
-
 func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID, roleNames []string, assignedBy string) error {
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {
