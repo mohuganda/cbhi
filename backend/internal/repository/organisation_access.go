@@ -8,9 +8,9 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-// AccessibleOrganisationUnits (user ID as $1) defines "accessible": the user's active units and
+// OrganisationHierarchyScope (user ID as $1) defines "accessible": the user's active units and
 // their descendants, or every active unit for an IMIS Administrator.
-const AccessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
+const OrganisationHierarchyScope = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
@@ -41,7 +41,7 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, AccessibleOrganisationUnits, true)
+	return r.listUnits(ctx, userID, OrganisationHierarchyScope, true)
 }
 
 func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
@@ -78,7 +78,7 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 
 func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, OrganisationHierarchyScope+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
 
@@ -94,7 +94,7 @@ const manageableUser = `(EXISTS (SELECT 1 FROM user_organization uo JOIN accessi
 // CanManageUser reports whether the administrator may manage the user.
 func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "user" target
+	err := r.db.QueryRow(ctx, OrganisationHierarchyScope+`SELECT EXISTS (SELECT 1 FROM "user" target
  WHERE target.is_current = TRUE AND target.uuid = $2 AND `+manageableUser+`)`, adminID, uuid).Scan(&allowed)
 	if err != nil {
 		return false, fmt.Errorf("check user management access: %w", err)
@@ -104,7 +104,7 @@ func (r *OrganisationRepository) CanManageUser(ctx context.Context, adminID int6
 
 // ManageableUserIDs returns the users the administrator may manage.
 func (r *OrganisationRepository) ManageableUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
-	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT target.id FROM "user" target
+	rows, err := r.db.Query(ctx, OrganisationHierarchyScope+`SELECT target.id FROM "user" target
  WHERE target.is_current = TRUE AND `+manageableUser, adminID)
 	if err != nil {
 		return nil, fmt.Errorf("list manageable users: %w", err)
