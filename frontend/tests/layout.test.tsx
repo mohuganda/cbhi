@@ -7,6 +7,7 @@ import { AdminUsersPage } from "../src/pages/AdminUsersPage";
 import './reports/dashboard.test';
 import './reports/premiumPayments.test';
 import './permissions.test';
+import './client.test';
 import './validation.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
