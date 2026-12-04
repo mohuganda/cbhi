@@ -60,11 +60,16 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context) ([]model.Group, error)
+	List(context.Context, int64) ([]model.Group, error)
 }
 
 type GroupUpdater interface {
-	Update(context.Context, *model.Group, string) (*model.Group, error)
+	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
+}
+
+// GroupAccessChecker checks a group, by number, against the user's hierarchy.
+type GroupAccessChecker interface {
+	CanAccessGroup(context.Context, int64, string) (bool, error)
 }
 
 type OrganisationLister interface {
@@ -134,6 +139,7 @@ type AccountChecker interface {
 type Handler struct {
 	userScope            UserScope
 	memberAccess         middleware.MemberAccessChecker
+	groupAccess          GroupAccessChecker
 	accounts             AccountChecker
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
@@ -192,12 +198,28 @@ func NewWithGroupTypeManager(groupTypes GroupTypeManager) *Handler {
 	return &Handler{groupTypes: groupTypes}
 }
 
+func NewWithMemberRegistrarAndGroupAccess(members MemberRegistrar, groupAccess GroupAccessChecker) *Handler {
+	return &Handler{members: members, groupAccess: groupAccess}
+}
+
+func NewWithGroupListerAndUpdater(lister GroupLister, updater GroupUpdater) *Handler {
+	return &Handler{groupLister: lister, groupUpdater: updater}
+}
+
+func NewWithMemberUpdaterAndGroupAccess(updater MemberUpdater, groupAccess GroupAccessChecker) *Handler {
+	return &Handler{memberUpdater: updater, groupAccess: groupAccess}
+}
+
+func NewWithGroupAccess(groupAccess GroupAccessChecker) *Handler {
+	return &Handler{groupAccess: groupAccess}
+}
+
 func NewWithGroupRegistrar(groups GroupRegistrar) *Handler {
 	return &Handler{groups: groups}
 }
 
-func NewWithGroupMemberAssignerAndMemberAccess(groupMembers GroupMemberAssigner, access middleware.MemberAccessChecker) *Handler {
-	return &Handler{groupMembers: groupMembers, memberAccess: access}
+func NewWithGroupMemberAssignerAndAccess(groupMembers GroupMemberAssigner, members middleware.MemberAccessChecker, groups GroupAccessChecker) *Handler {
+	return &Handler{groupMembers: groupMembers, memberAccess: members, groupAccess: groups}
 }
 
 func NewWithGroupRegistrarAndMemberAccess(groups GroupRegistrar, access middleware.MemberAccessChecker) *Handler {
@@ -221,6 +243,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	return &Handler{
 		userScope:            repository.NewOrganisationRepository(db),
 		memberAccess:         memberRepository,
+		groupAccess:          repository.NewGroupRepository(db),
 		accounts:             accounts,
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),

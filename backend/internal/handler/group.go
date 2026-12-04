@@ -7,14 +7,21 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
 func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
-	groups, err := h.groupLister.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	groups, err := h.groupLister.List(r.Context(), principal.UserID)
 	if err != nil {
 		slog.Error("list groups", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list groups"})
@@ -62,9 +69,18 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "registration_date must use YYYY-MM-DD"})
 		return
 	}
-	updated, err := h.groupUpdater.Update(r.Context(), &model.Group{TotalMembers: request.TotalMembers, MaleMembers: request.MaleMembers, FemaleMembers: request.FemaleMembers, ID: id, GroupNumber: request.GroupNumber, GroupName: request.GroupName, RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy}, request.GroupType)
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	updated, err := h.groupUpdater.Update(r.Context(), principal.UserID, &model.Group{TotalMembers: request.TotalMembers, MaleMembers: request.MaleMembers, FemaleMembers: request.FemaleMembers, ID: id, GroupNumber: request.GroupNumber, GroupName: request.GroupName, RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy}, request.GroupType)
 	if errors.Is(err, service.ErrInvalidGroupRegistration) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, repository.ErrGroupNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "group not found"})
 		return
 	}
 	if err != nil {
@@ -182,7 +198,18 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 		Members: members,
 	}
 
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	registration.CreatorUserID = principal.UserID
+
 	created, err := h.groups.Register(r.Context(), registration)
+	if errors.Is(err, repository.ErrNoOrganisationUnit) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		return
+	}
 	if errors.Is(err, service.ErrInvalidGroupRegistration) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -197,4 +224,32 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// requireAccessibleGroup writes 400 "group not found" for a group outside the caller's hierarchy.
+func (h *Handler) requireAccessibleGroup(w http.ResponseWriter, r *http.Request, groupNumber string) bool {
+	groupNumber = strings.TrimSpace(groupNumber)
+	if groupNumber == "" {
+		return true
+	}
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.groupAccess == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "group access check is unavailable"})
+		return false
+	}
+	allowed, err := h.groupAccess.CanAccessGroup(r.Context(), principal.UserID, groupNumber)
+	if err != nil {
+		slog.Error("check group access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify group access"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "group not found"})
+		return false
+	}
+	return true
 }

@@ -16,7 +16,7 @@ type deleteTarget struct{ table, key, scope string }
 var deleteTargets = map[string]deleteTarget{
 	"users":                {`"user"`, "uuid", `EXISTS (SELECT 1 FROM user_organization uo JOIN accessible a ON a.id=uo.organisation_unit_id WHERE uo.user_id=target.id AND uo.status='ACTIVE' AND uo.effective_from<=CURRENT_DATE AND (uo.effective_to IS NULL OR uo.effective_to>=CURRENT_DATE))`},
 	"members":              {"member", "id", memberDeleteScope("target.id")},
-	"groups":               {`"group"`, "id", "TRUE"},
+	"groups":               {`"group"`, "id", "target.organisation_unit_id IN (SELECT id FROM accessible)"},
 	"group-types":          {"group_type", "id", "TRUE"},
 	"group-members":        {"group_member", "id", memberDeleteScope("target.member_id")},
 	"organisations":        {"organization", "id", "TRUE"},

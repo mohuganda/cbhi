@@ -9,7 +9,19 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-var ErrGroupTypeNotFound = errors.New("group type not found")
+var (
+	ErrGroupTypeNotFound = errors.New("group type not found")
+	// ErrNoOrganisationUnit means the creator has no current organisation assignment.
+	ErrNoOrganisationUnit = errors.New("your account must be assigned to an organisation unit to register groups")
+)
+
+const groupColumns = `"group".id, "group".uuid, "group".group_number, "group".group_name, "group".group_type_id,
+	"group".registration_date, "group".registration_number, "group".phone_number, "group".email, "group".status,
+	"group".created_at, "group".created_by, "group".updated_at, "group".updated_by, "group".is_current,
+	"group".total_members, "group".male_members, "group".female_members, "group".organisation_unit_id`
+
+// groupInScope limits "group" rows to the accessible units.
+const groupInScope = `"group".organisation_unit_id IN (SELECT id FROM accessible)`
 
 type GroupRepository struct {
 	db DBTX
@@ -19,15 +31,16 @@ func NewGroupRepository(db DBTX) *GroupRepository {
 	return &GroupRepository{db: db}
 }
 
-func (r *GroupRepository) List(ctx context.Context) ([]model.Group, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, uuid, group_number, group_name, group_type_id,
-		registration_date, registration_number, phone_number, email, status,
-		created_at, created_by, updated_at, updated_by, is_current, total_members, male_members, female_members
-		FROM "group" WHERE is_current=TRUE ORDER BY group_name, id`)
+// List returns current groups in the user's hierarchy.
+func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group, error) {
+	rows, err := r.db.Query(ctx, AccessibleOrganisationUnits+`SELECT `+groupColumns+`
+		FROM "group" WHERE "group".is_current=TRUE AND `+groupInScope+`
+		ORDER BY "group".group_name, "group".id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list groups: %w", err)
 	}
 	defer rows.Close()
+
 	groups := make([]model.Group, 0)
 	for rows.Next() {
 		group, err := scanGroup(rows)
@@ -42,24 +55,34 @@ func (r *GroupRepository) List(ctx context.Context) ([]model.Group, error) {
 	return groups, nil
 }
 
-func (r *GroupRepository) Update(ctx context.Context, group *model.Group, groupType string) (*model.Group, error) {
-	updated, err := scanGroup(r.db.QueryRow(ctx, `UPDATE "group" SET
-		group_number = $2, group_name = $3,
-		group_type_id = (SELECT id FROM group_type WHERE is_current=TRUE AND type_name = $4),
-		registration_date = $5, registration_number = $6, phone_number = $7,
-		email = $8, status = $9, updated_by = $10, updated_at = CURRENT_TIMESTAMP,
-		total_members = COALESCE($12, total_members),
-		male_members = CASE WHEN $12::integer IS NULL THEN male_members ELSE $13 END,
-		female_members = CASE WHEN $12::integer IS NULL THEN female_members ELSE $14 END,
-		is_current = $11 WHERE id = $1 AND is_current=TRUE
-		RETURNING id, uuid, group_number, group_name, group_type_id,
-		registration_date, registration_number, phone_number, email, status,
-		created_at, created_by, updated_at, updated_by, is_current, total_members, male_members, female_members`,
-		group.ID, group.GroupNumber, group.GroupName, groupType,
+// CanAccessGroup reports whether the group is in the user's hierarchy.
+func (r *GroupRepository) CanAccessGroup(ctx context.Context, userID int64, groupNumber string) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, AccessibleOrganisationUnits+`SELECT EXISTS (SELECT 1 FROM "group"
+		WHERE "group".is_current=TRUE AND "group".group_number=$2 AND `+groupInScope+`)`, userID, groupNumber).Scan(&allowed)
+	if err != nil {
+		return false, fmt.Errorf("check group access: %w", err)
+	}
+	return allowed, nil
+}
+
+// Update changes a group in the user's hierarchy; others are not found.
+func (r *GroupRepository) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {
+	updated, err := scanGroup(r.db.QueryRow(ctx, AccessibleOrganisationUnits+`UPDATE "group" SET
+		group_number = $3, group_name = $4,
+		group_type_id = (SELECT id FROM group_type WHERE is_current=TRUE AND type_name = $5),
+		registration_date = $6, registration_number = $7, phone_number = $8,
+		email = $9, status = $10, updated_by = $11, updated_at = CURRENT_TIMESTAMP,
+		total_members = COALESCE($13, total_members),
+		male_members = CASE WHEN $13::integer IS NULL THEN male_members ELSE $14 END,
+		female_members = CASE WHEN $13::integer IS NULL THEN female_members ELSE $15 END,
+		is_current = $12 WHERE "group".id = $2 AND "group".is_current=TRUE AND `+groupInScope+`
+		RETURNING `+groupColumns,
+		userID, group.ID, group.GroupNumber, group.GroupName, groupType,
 		group.RegistrationDate, group.RegistrationNumber, group.PhoneNumber,
 		group.Email, group.Status, group.UpdatedBy, group.IsCurrent, group.TotalMembers, group.MaleMembers, group.FemaleMembers))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errors.New("group not found")
+		return nil, ErrGroupNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("update group: %w", err)
@@ -87,21 +110,36 @@ func (r *GroupRepository) Register(ctx context.Context, registration *model.Grou
 		return nil, fmt.Errorf("find group type: %w", err)
 	}
 
+	// Owned by the creator's primary current unit.
+	var ownerUnitID int64
+	if err := tx.QueryRow(ctx, `SELECT unit.id FROM user_organization membership
+		JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
+		WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
+		AND membership.effective_from <= CURRENT_DATE
+		AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+		AND unit.is_current = TRUE AND unit.status = 'ACTIVE'
+		ORDER BY membership.is_primary DESC, membership.effective_from DESC, membership.id DESC
+		LIMIT 1`, registration.CreatorUserID).Scan(&ownerUnitID); errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNoOrganisationUnit
+	} else if err != nil {
+		return nil, fmt.Errorf("resolve group owner unit: %w", err)
+	}
+
 	g := &registration.Group
 	const createGroupQuery = `
 		INSERT INTO "group" (
 			group_number, group_name, group_type_id, registration_date,
 			registration_number, phone_number, email, status, created_by,
-			updated_by, is_current, total_members, male_members, female_members
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-		RETURNING id, uuid, group_number, group_name, group_type_id,
-			registration_date, registration_number, phone_number, email, status,
-			created_at, created_by, updated_at, updated_by, is_current, total_members, male_members, female_members`
+			updated_by, is_current, total_members, male_members, female_members,
+			organisation_unit_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		RETURNING ` + groupColumns
 	g.GroupTypeID = groupTypeID
 	created, err := scanGroup(tx.QueryRow(ctx, createGroupQuery,
 		g.GroupNumber, g.GroupName, groupTypeID, g.RegistrationDate,
 		g.RegistrationNumber, g.PhoneNumber, g.Email, g.Status, g.CreatedBy,
 		g.UpdatedBy, g.IsCurrent, g.TotalMembers, g.MaleMembers, g.FemaleMembers,
+		ownerUnitID,
 	))
 	if err != nil {
 		return nil, fmt.Errorf("create group: %w", err)
@@ -146,6 +184,7 @@ func scanGroup(row rowScanner) (*model.Group, error) {
 		&group.GroupTypeID, &group.RegistrationDate, &group.RegistrationNumber,
 		&group.PhoneNumber, &group.Email, &group.Status, &group.CreatedAt,
 		&group.CreatedBy, &group.UpdatedAt, &group.UpdatedBy, &group.IsCurrent, &group.TotalMembers, &group.MaleMembers, &group.FemaleMembers,
+		&group.OrganisationUnitID,
 	); err != nil {
 		return nil, err
 	}

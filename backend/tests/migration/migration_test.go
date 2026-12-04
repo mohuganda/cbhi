@@ -95,9 +95,11 @@ func migrationSchema(t *testing.T) string {
 	defer conn.Close(ctx)
 	schema := fmt.Sprintf("migration_test_%d", time.Now().UnixNano())
 	if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %[1]s;
-		CREATE TABLE %[1]s."user" (id bigint PRIMARY KEY);
-		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY);
-		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY);
+		CREATE TABLE %[1]s."user" (id bigint PRIMARY KEY, username text);
+		CREATE TABLE %[1]s.organisation_unit_hierrachy (id bigint PRIMARY KEY, parent_id bigint, hierarchy_level integer);
+		CREATE TABLE %[1]s.user_organization (id bigint PRIMARY KEY, user_id bigint, organisation_unit_id bigint,
+			is_primary boolean, status text, effective_from date, effective_to date);
+		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY, created_by text);
 		-- The data migrations from #52 read and change real scheme and provider
 		-- columns, so these copy their structure from the loaded schema.
 		CREATE TABLE %[1]s.scheme (LIKE public.scheme INCLUDING ALL);
@@ -142,7 +144,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261201000002") {
+	if err != nil || !strings.Contains(out, "version: 20261201120000") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Re-running the two pre-golang-migrate migrations over their own changes must succeed.

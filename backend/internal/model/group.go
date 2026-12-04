@@ -26,6 +26,8 @@ type Group struct {
 	UpdatedAt          time.Time   `json:"updated_at"`
 	UpdatedBy          *string     `json:"updated_by,omitempty"`
 	IsCurrent          bool        `json:"is_current"`
+	// OrganisationUnitID is the owning unit: the creator's primary unit.
+	OrganisationUnitID *int64 `json:"organisation_unit_id,omitempty"`
 }
 
 type GroupAddress struct {
@@ -51,4 +53,6 @@ type GroupRegistration struct {
 	GroupType string
 	Address   GroupAddress
 	Members   []GroupMemberAssignment
+	// CreatorUserID is the authenticated user registering the group.
+	CreatorUserID int64
 }

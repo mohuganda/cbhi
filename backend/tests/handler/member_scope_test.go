@@ -50,7 +50,7 @@ func TestAssignGroupMemberRequiresMemberAccess(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assigner := &groupMemberAssignerStub{}
-			h := handler.NewWithGroupMemberAssignerAndMemberAccess(assigner, tc.access)
+			h := handler.NewWithGroupMemberAssignerAndAccess(assigner, tc.access, &groupAccessStub{allowed: true})
 			res := httptest.NewRecorder()
 			authenticated(h.AssignGroupMember, res, httptest.NewRequest(http.MethodPost, "/api/v1/group-members", strings.NewReader(tc.body)))
 			if res.Code != tc.want {
