@@ -1,8 +1,11 @@
 package server_test
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -11,49 +14,80 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/server"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
+	"github.com/moh-uganda/cbhi/backend/migrations"
 )
 
-func TestConfigurationRoutesRequireSchemeAdministrator(t *testing.T) {
+// TestEveryRouteHasAnAccessDecision is the route-protection check: server.New panics on a route
+// without a routeAccess entry, and every entry must be registered and fail closed.
+func TestEveryRouteHasAnAccessDecision(t *testing.T) {
 	tokens := service.NewTokenManager("01234567890123456789012345678901", time.Minute)
 	app := server.New(":0", nil, tokens, []string{"UGANDA"}, config.RateLimits{})
-	routes := []string{
-		"DELETE /api/v1/users/test", "DELETE /api/v1/schemes/1", "DELETE /api/v1/policies/1", "DELETE /api/v1/locations/1", "DELETE /api/v1/provider-services/1",
-		"GET /api/v1/users", "POST /api/v1/users", "PUT /api/v1/users/test",
-		"GET /api/v1/roles", "PUT /api/v1/users/test/role", "PUT /api/v1/users/test/roles",
-		"GET /api/v1/schemes", "POST /api/v1/schemes", "PUT /api/v1/schemes/1",
-		"GET /api/v1/schemes/organisation-units", "GET /api/v1/schemes/1/services",
-		"GET /api/v1/services", "GET /api/v1/providers", "GET /api/v1/provider-services", "POST /api/v1/provider-services",
-		"GET /api/v1/policies", "GET /api/v1/policies/1", "POST /api/v1/policies", "PUT /api/v1/policies/1",
+	token, err := tokens.Issue(model.Principal{UserID: 1, UserUUID: "test", Roles: []string{model.RoleSchemeAdministrator}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, roles := range [][]string{nil, {"Member"}, {"Data Entry Clerk"}, {"Administrator"}} {
-		token, err := tokens.Issue(model.Principal{UserID: 1, UserUUID: "test", Roles: roles})
-		if err != nil {
-			t.Fatal(err)
+	public := map[string]bool{"GET /health": true, "POST /api/v1/auth/login": true}
+	for route, access := range server.RouteAccess() {
+		if len(access) == 0 {
+			t.Errorf("%s: empty access decision", route)
+			continue
 		}
-		for _, route := range routes {
-			t.Run(route+strings.Join(roles, ","), func(t *testing.T) {
-				method, path, _ := strings.Cut(route, " ")
-				for _, authenticated := range []bool{false, true} {
-					req := httptest.NewRequest(method, path, nil)
-					if authenticated {
-						req.Header.Set("Authorization", "Bearer "+token)
-					}
-					res := httptest.NewRecorder()
-					app.Handler.ServeHTTP(res, req)
-					want := http.StatusUnauthorized
-					if authenticated {
-						want = http.StatusForbidden
-					}
-					if res.Code != want {
-						t.Fatalf("got %d, want %d: %s", res.Code, want, res.Body.String())
-					}
-				}
-			})
+		if (access[0] == server.Public) != public[route] {
+			t.Errorf("%s: unexpected public decision %v", route, access)
+		}
+		if public[route] {
+			continue
+		}
+		method, pattern, _ := strings.Cut(route, " ")
+		path := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(pattern, "1")
+		for _, authenticated := range []bool{false, true} {
+			req := httptest.NewRequest(method, path, nil)
+			want := http.StatusUnauthorized
+			if authenticated {
+				// Without the account store the request stops before any handler runs.
+				req.Header.Set("Authorization", "Bearer "+token)
+				want = http.StatusServiceUnavailable
+			}
+			res := httptest.NewRecorder()
+			app.Handler.ServeHTTP(res, req)
+			if res.Code != want {
+				t.Errorf("%s (authenticated=%v): got %d, want %d", route, authenticated, res.Code, want)
+			}
 		}
 	}
 }
 
-func TestSchemeAdministratorRequiresCurrentAccount(t *testing.T) {
+// TestRoutePrivilegesExist catches typos: every privilege must be seeded or added by a migration.
+func TestRoutePrivilegesExist(t *testing.T) {
+	seed, err := os.ReadFile("../../db/cbhi.sql")
+	if err != nil {
+		t.Skip("db/cbhi.sql is not available")
+	}
+	known := map[string]bool{server.Public: true, server.Authenticated: true}
+	_, rows, _ := strings.Cut(string(seed), "COPY public.privilege (")
+	rows, _, _ = strings.Cut(rows, "\\.")
+	for _, row := range strings.Split(rows, "\n")[1:] {
+		if fields := strings.Split(row, "\t"); len(fields) > 2 {
+			known[fields[2]] = true
+		}
+	}
+	entries, _ := fs.Glob(migrations.Files, "*.up.sql")
+	for _, name := range entries {
+		data, _ := fs.ReadFile(migrations.Files, name)
+		for _, match := range regexp.MustCompile(`\('([A-Z_]+)',`).FindAllStringSubmatch(string(data), -1) {
+			known[match[1]] = true
+		}
+	}
+	for route, access := range server.RouteAccess() {
+		for _, code := range access {
+			if !known[code] {
+				t.Errorf("%s: privilege %s is not seeded or migrated", route, code)
+			}
+		}
+	}
+}
+
+func TestPrivilegedRoutesRequireCurrentAccount(t *testing.T) {
 	tokens := service.NewTokenManager("01234567890123456789012345678901", time.Minute)
 	token, err := tokens.Issue(model.Principal{UserID: 1, UserUUID: "test", Roles: []string{model.RoleSchemeAdministrator}})
 	if err != nil {
