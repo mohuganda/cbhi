@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
@@ -182,6 +183,10 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede effective_date"})
 		return
 	}
+	// Both the existing enrolment and the requested package must be in scope.
+	if !h.requireAccessiblePolicyMember(w, r, id) {
+		return
+	}
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
@@ -211,4 +216,48 @@ func (h *Handler) ListRelationshipTypes(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, items)
+}
+
+// requireAccessiblePolicyMember writes 404 unless the enrolment's member and current package are in scope.
+func (h *Handler) requireAccessiblePolicyMember(w http.ResponseWriter, r *http.Request, id int64) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.policyMemberLocator == nil || h.memberAccess == nil || h.policies == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "enrollment access check is unavailable"})
+		return false
+	}
+	notFound := func() bool {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": repository.ErrPolicyMemberNotFound.Error()})
+		return false
+	}
+	failed := func(err error) bool {
+		slog.Error("check policy member access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify enrollment access"})
+		return false
+	}
+	memberID, policyID, err := h.policyMemberLocator.Locate(r.Context(), id)
+	if errors.Is(err, repository.ErrPolicyMemberNotFound) {
+		return notFound()
+	}
+	if err != nil {
+		return failed(err)
+	}
+	allowed, err := h.memberAccess.CanAccessMember(r.Context(), principal.UserID, memberID, "")
+	if err != nil {
+		return failed(err)
+	}
+	if !allowed {
+		return notFound()
+	}
+	allowed, err = h.policies.CanEnrollPolicy(r.Context(), principal.UserID, policyID)
+	if err != nil {
+		return failed(err)
+	}
+	if !allowed {
+		return notFound()
+	}
+	return true
 }

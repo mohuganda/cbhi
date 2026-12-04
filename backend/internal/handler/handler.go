@@ -105,6 +105,11 @@ type PolicyMemberManager interface {
 	ListPrincipals(context.Context, int64) ([]model.PrincipalPolicyMember, error)
 }
 
+// PolicyMemberLocator finds the member and current package of an enrolment.
+type PolicyMemberLocator interface {
+	Locate(context.Context, int64) (int64, int64, error)
+}
+
 type EligibilityDeterminer interface {
 	Determine(context.Context, string, time.Time) (*model.MemberEligibility, error)
 }
@@ -137,6 +142,7 @@ type AccountChecker interface {
 }
 
 type Handler struct {
+	policyMemberLocator  PolicyMemberLocator
 	userScope            UserScope
 	memberAccess         middleware.MemberAccessChecker
 	groupAccess          GroupAccessChecker
@@ -241,6 +247,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		accounts = repository.NewAuthRepository(db)
 	}
 	return &Handler{
+		policyMemberLocator:  repository.NewPolicyMemberRepository(db),
 		userScope:            repository.NewOrganisationRepository(db),
 		memberAccess:         memberRepository,
 		groupAccess:          repository.NewGroupRepository(db),
@@ -307,6 +314,10 @@ func NewWithPolicyEnrollment(policies PolicyManager, policyMembers PolicyMemberM
 	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: access}
 }
 
+func NewWithPolicyMemberUpdate(policies PolicyManager, policyMembers PolicyMemberManager, locator PolicyMemberLocator, access middleware.MemberAccessChecker) *Handler {
+	return &Handler{policies: policies, policyMembers: policyMembers, policyMemberLocator: locator, memberAccess: access}
+}
+
 func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
 }
@@ -323,7 +334,7 @@ func NewWithPrivilegeLister(privileges PrivilegeLister) *Handler {
 
 // NewWithPolicyMemberEnrollment is for enrolment tests that don't exercise member scope.
 func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
-	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: anyMember{}}
+	return &Handler{policies: policies, policyMembers: policyMembers, memberAccess: anyMember{}, policyMemberLocator: anyEnrolment{}}
 }
 
 type anyMember struct{}
@@ -331,3 +342,7 @@ type anyMember struct{}
 func (anyMember) CanAccessMember(context.Context, int64, int64, string) (bool, error) {
 	return true, nil
 }
+
+type anyEnrolment struct{}
+
+func (anyEnrolment) Locate(context.Context, int64) (int64, int64, error) { return 1, 1, nil }
