@@ -133,7 +133,8 @@ test('financial form omits registry information and the entire scheme section', 
 });
 
 test('administrative costs are reachable from the application navigation', () => {
- const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:null,initialSection:'Administrative costs'}));
+ // Sections are shown by privilege, so the viewer holds the cost privilege.
+ const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'u',username:'accountant',roles:['ACCOUNTANT'],privileges:['ADMIN_COST_MANAGE']},initialSection:'Administrative costs'}));
  assert.match(html,/Scheme Monthly Report/);
  assert.match(html,/Financial ledger/);
  assert.match(html,/Select all/);
