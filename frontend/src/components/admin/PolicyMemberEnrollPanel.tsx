@@ -2,6 +2,7 @@ import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentF
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
 import { Close, UserFollow } from "@carbon/icons-react";
+import { FormActions } from "../layout/Registration";
 import { enrollPolicyMember, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes } from "../../api/resources";
 import type { MemberRecord, PolicyRecord, PrincipalPolicyMember, RelationshipTypeRecord } from "../../api/resources";
 
@@ -46,6 +47,6 @@ export function PolicyMemberEnrollPanel({ member, createdBy, onClose, onEnrolled
     {principal && <EnrollmentPaymentFields policyID={selectedPolicy} payer={`${member.first_name} ${member.last_name}`} />}
     {!principal && <><Select id="enrollment-principal-member" name="principal_policy_member_id" labelText="Principal member" disabled={!selectedPolicy || loadingPrincipals} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : principals.length ? "Select principal member" : "No principal member enrolled in this package"} />{principals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select>
     <Select id="enrollment-relationship" name="relationship_type" labelText="Relationship to principal" required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
-    <Button type="submit" renderIcon={UserFollow} disabled={saving || loading || policies.length === 0 || (!principal && selectedPolicy !== "" && principals.length === 0)}>{saving ? "Enrolling…" : "Enroll member"}</Button>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={UserFollow} disabled={saving || loading || policies.length === 0 || (!principal && selectedPolicy !== "" && principals.length === 0)}>{saving ? "Enrolling…" : "Enroll member"}</Button></FormActions>
   </form></div>;
 }

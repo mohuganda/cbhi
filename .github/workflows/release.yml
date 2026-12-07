@@ -84,9 +84,9 @@ jobs:
           IS_PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: bash scripts/publish-release.sh
 
+  # Every published release from main deploys, candidates included.
   deploy:
     needs: [version, release]
-    if: needs.version.outputs.prerelease == 'false'
     permissions:
       contents: read
       packages: read

@@ -216,15 +216,16 @@ Drafts reserve versions, so failed attempts can leave numbering gaps.
 
 The pipeline reserves a draft, validates the triggering commit with tests, static
 analysis, vulnerability scans, builds, and smoke tests, publishes both architectures,
-attaches deployment assets, and publishes the GitHub prerelease. Prereleases do
-not replace GitHub's latest final release. Final releases already published under
+attaches deployment assets, publishes the GitHub prerelease and deploys it to
+production (see [DEPLOYMENT.md](DEPLOYMENT.md)). Prereleases do not replace
+GitHub's latest final release. Final releases already published under
 the former policy remain unchanged.
 
 The images are `ghcr.io/mohuganda/cbhi-backend` and
 `ghcr.io/mohuganda/cbhi-frontend`. Candidate builds receive `vX.Y.Z-rc.N`,
 `sha-<full commit SHA>`, and `edge`. The `latest` image alias is updated only by a
-final release from a merged release PR. Use candidate tags for staging and final
-version tags for production. `release.json` records the commit, prerelease flag,
+final release from a merged release PR. Production runs the latest candidate from
+`main`; final versions mark reviewed milestones. `release.json` records the commit, prerelease flag,
 and immutable image digests.
 
 ```sh
@@ -309,7 +310,7 @@ account, so no bot PR creation setting or additional publishing secret is needed
 
 ## 8. Prepare the production host
 
-For automatic SSH deployment after a final release, follow
+For automatic SSH deployment after every merge to `main`, follow
 [DEPLOYMENT.md](DEPLOYMENT.md). It documents server setup, GitHub environment
 variables and secrets, digest-pinned deployments, health checks, and recovery.
 The steps below describe running Compose directly on a host before adopting the

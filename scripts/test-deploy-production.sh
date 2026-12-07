@@ -21,6 +21,8 @@ case " $* " in
   *' config --services '*) [ "${TEST_DATABASE:-0}" != 1 ] || echo database; exit 0 ;;
   *' psql '*) if [ "${TEST_SCHEMA_MISSING:-0}" = 1 ]; then echo 0; else echo 1; fi; exit 0 ;;
   *' pg_dump '*) echo fixture-db-dump; exit 0 ;;
+  *v1.0.6-*' migrate up'*) exit 1 ;;
+  *' migrate up'*) exit 0 ;;
 esac
 case " $* " in
   *v1.0.1-*' exec '*) exit 1 ;;
@@ -62,7 +64,15 @@ export TEST_SCHEMA_MISSING=0
 run_deploy v1.0.5 6-1
 test "$(readlink -f "$fixture/production/current")" = "$fixture/production/releases/v1.0.5-6-1"
 grep -qx fixture-db-dump "$fixture/production/backups/v1.0.5-6-1.dump"
+# Migrations run after the backup and before the new containers start.
+grep -n 'v1.0.5-6-1' "$DOCKER_LOG" | grep -E 'pg_dump|migrate up|up -d' | awk -F: '{print $2}' | tr '\n' ' ' | grep -q 'pg_dump.* run --rm --no-TTY backend api migrate up .* up -d'
+if run_deploy v1.0.6 7-1; then echo 'Expected failed migration.' >&2; exit 1; fi
+test "$(readlink -f "$fixture/production/current")" = "$fixture/production/releases/v1.0.5-6-1"
+grep -q 'Migration failed; the previous deployment is still running' "$fixture/output-7-1"
+if grep 'v1.0.6-7-1' "$DOCKER_LOG" | grep ' up -d ' | grep -qv ' database$'; then echo 'Containers started after a failed migration.' >&2; exit 1; fi
+run_deploy v1.0.7-rc.2 8-1
+test "$(readlink -f "$fixture/production/current")" = "$fixture/production/releases/v1.0.7-rc.2-8-1"
 if grep -q fixture-token-never-log "$fixture"/output-* "$DOCKER_LOG"; then
   echo 'Registry token leaked into test output.' >&2; exit 1
 fi
-echo 'Deployment rollout, rollback, pull-failure, and credential cleanup tests passed.'
+echo 'Deployment rollout, rollback, pull-failure, migration, candidate and credential cleanup tests passed.'

@@ -3,13 +3,13 @@
 set -euo pipefail
 umask 077
 deploy_path=${1:?Deployment directory required}
-tag=${2:?Final release tag required}
+tag=${2:?Release tag required}
 registry_user=${3:?Registry username required}
 deployment_id=${4:?Deployment ID required}
 health_url=${5:-}
 incoming=$(cd "$(dirname "$0")" && pwd -P)
 [[ "$deploy_path" =~ ^/[A-Za-z0-9/_-]+$ && "$deploy_path" != / && "$deploy_path" != *..* ]]
-[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]
 [[ "$deployment_id" =~ ^[0-9]+-[0-9]+$ ]]
 deploy_path=$(cd "$deploy_path" && pwd -P)
 test "$deploy_path" != /
@@ -72,6 +72,11 @@ SQL
   compose_at "$target" exec -T database sh -c 'exec pg_dump -U cbhi -d "$POSTGRES_DB" -Fc' > "$backup.partial"
   mv "$backup.partial" "$backup"
   echo 'Pre-deployment database backup saved on the server.'
+fi
+# Apply the release's pending migrations before switching; on failure the previous containers keep running.
+if ! compose_at "$target" run --rm --no-TTY backend api migrate up; then
+  echo "Migration failed; the previous deployment is still running. Fix the schema (see backups/) and run make prod-migrate-version." >&2
+  exit 1
 fi
 if compose_at "$target" up -d --wait --wait-timeout 120 && verify "$target"; then
   ln -s "$target" "$deploy_path/.current-$deployment_id"

@@ -3,6 +3,7 @@ import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentF
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
 import { Close, Save, UserFollow } from "@carbon/icons-react";
+import { FormActions } from "../layout/Registration";
 import { enrollPolicyMember, listMemberPolicyEnrollments, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes, updatePolicyMember } from "../../api/resources";
 import type { MemberRecord, PolicyEnrollmentRecord, PolicyRecord, PrincipalPolicyMember, RelationshipTypeRecord } from "../../api/resources";
 
@@ -97,8 +98,7 @@ export function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }:
       {!principal && <><Select id="edit-enrollment-principal-member" name="principal_policy_member_id" labelText="Principal member" disabled={!selectedPolicy || loadingPrincipals} defaultValue={selected?.principal_policy_member_id ? String(selected.principal_policy_member_id) : ""} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : selectablePrincipals.length ? "Select principal member" : "No principal member enrolled in this package"} />{selectablePrincipals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="edit-enrollment-relationship" name="relationship_type" labelText="Relationship to principal" defaultValue={selected?.relationship_type ? String(selected.relationship_type) : ""} required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
       <Select id="edit-enrollment-status" name="status" labelText="Status" defaultValue={selected?.status ?? "active"} required><SelectItem value="active" text="Active" /><SelectItem value="inactive" text="Inactive" /><SelectItem value="suspended" text="Suspended" /></Select>
       {!creating && selected?.is_principal && <TextInput id="enrollment-covered-dependants" labelText="Dependants covered" value={String(selected.dependants_covered ?? 0)} readOnly />}
-      {!creating && selected && <Button type="button" kind="danger--ghost" disabled={saving} onClick={() => void deleteEnrollment()}>Delete enrollment</Button>}
-      <Button type="submit" renderIcon={creating ? UserFollow : Save} disabled={saving || loading || !selectedPolicy || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))}>{saving ? "Saving…" : creating ? "Enroll member" : "Save enrollment"}</Button>
+      <FormActions>{!creating && selected && <Button type="button" kind="danger--ghost" className="form-action-start" disabled={saving} onClick={() => void deleteEnrollment()}>Delete enrollment</Button>}<Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={creating ? UserFollow : Save} disabled={saving || loading || !selectedPolicy || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))}>{saving ? "Saving…" : creating ? "Enroll member" : "Save enrollment"}</Button></FormActions>
     </form>
   </div>;
 }

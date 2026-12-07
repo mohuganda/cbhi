@@ -1,12 +1,14 @@
-# Deploy final releases over SSH
+# Deploy every merge to main over SSH
 
-The `Release` workflow calls `Deploy production` after publishing a final release
-from a merged release PR. RC prereleases do not deploy. The deployment is called
+The `Release` workflow calls `Deploy production` after publishing any release from
+`main`: the `vX.Y.Z-rc.N` candidate built for every merge, and final releases from
+release PRs. Every successful merge is therefore deployed. The deployment is called
 directly as a reusable workflow because releases created with `GITHUB_TOKEN` do
 not trigger a separate `release: published` workflow.
 
-The pipeline downloads the final release's `release.json` and Compose file,
-checks the published/final flags, verifies the tag's source commit, and validates
+The pipeline downloads the release's `release.json` and Compose file, checks that
+it is published and that its prerelease flag matches the tag, verifies the tag's
+source commit is on `main`, and validates
 both image names and digests. It deploys the immutable digest references, not
 `latest` or mutable version aliases. A dedicated SSH key and trusted host-key
 entries authenticate the server. Database and JWT secrets stay on the server.
@@ -23,7 +25,10 @@ Production Compose publishes PostgreSQL on host port 5432 by default
 (configurable with `POSTGRES_PORT`). Restrict access to trusted client addresses. Follow
 [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) to configure its passwords, start
 it, and import the CBHF schema before deploying the application. The pipeline saves
-a pre-deployment dump but does not apply schema migrations or restore data.
+a pre-deployment dump, then applies the release's pending migrations
+(`api migrate up`) before starting the new containers. If a migration fails, the
+deployment stops and the previous containers keep running; fix the schema with the
+dump in `backups/` and `make prod-migrate-version`. It never restores data itself.
 
 Create a deployment directory owned by the SSH account. For this deployment the
 SSH username is `sevvume`. After an administrator configures that account's Docker
@@ -202,7 +207,7 @@ database/JWT GitHub secret is required. The repository's package permissions mus
 allow this workflow to read both private GHCR images.
 
 Environment approval rules, if configured by your organization, apply to the
-deployment job. Without such rules the final-release deployment runs automatically.
+deployment job. Without such rules every release from `main` deploys automatically.
 Missing server settings or secrets cause an explicit deployment failure; they do
 not silently skip deployment. Configure them before merging the next release PR.
 Deployment runs support only `main`; configure the environment's allowed deployment
@@ -240,7 +245,7 @@ Plan a maintenance window when replacement downtime matters.
 
 ## 4. Manual deployment and rollback
 
-To deploy an existing final release or intentionally restore an earlier final
+To deploy an existing release from `main` or intentionally restore an earlier
 version, run:
 
 ```sh
@@ -250,7 +255,8 @@ make deploy-watch RUN_ID=THE_DEPLOYMENT_RUN_ID
 ```
 
 Or use **Actions → Deploy production → Run workflow** on `main` and supply the
-published final version. Prereleases are rejected even when manually dispatched.
+published version (`vX.Y.Z` or `vX.Y.Z-rc.N`). Releases whose commit is not on
+`main` are rejected.
 Automatic deployments appear inside `Release`; standalone manual deployments
 appear under `Deploy production`. Both use the same `production` environment,
 SSH settings, digest validation, health checks, and deployment lock.
@@ -264,6 +270,7 @@ automatic rollback is unavailable. An existing manual deployment must have its
 own recovery plan for that first transition.
 
 A container rollback never reverses schema migrations or restores database data.
+Migrations must therefore stay compatible with the previous release's code.
 Recovery uses the server's current env file, including any rotated credentials.
 Do not alternate the repository's local `make prod-deploy` command with pipeline
 deployments against this project: local commands do not maintain this snapshot
@@ -276,15 +283,17 @@ make deploy-test
 make deploy-smoke
 ```
 
-The unit tests check final-release identity and digest validation. The Linux
-integration fixture checks successful rollout, health-failure rollback, failed
-pull behavior, symlink history, and temporary registry credential cleanup. Its
+The unit tests check release identity (final and candidate) and digest validation.
+The Linux integration fixture checks successful rollout, health-failure rollback,
+failed pull behavior, migrations before startup, a failed migration leaving the
+previous release running, candidate tags, symlink history, and temporary registry
+credential cleanup. Its
 Docker commands are controlled fixtures; it does not prove SSH connectivity,
 real server permissions, proxy certificates, database schema, or real application
 behavior. A live deployment requires the configured production server and secrets.
 
 Review the GitHub deployment record, public HTTPS endpoint, login, permissions,
-and key workflows after deployment. If a deployment fails after the final release
-was published, the release remains published. Fix connectivity/settings and retry
+and key workflows after deployment. If a deployment fails after the release was
+published, the release remains published. Fix connectivity/settings and retry
 the deployment jobs, or use `make deploy VERSION=...`; there is no need to create
-another final release just to retry deployment.
+another release just to retry deployment.

@@ -694,3 +694,75 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .user-role-assignments { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
 .user-role-assignment { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; }
 @media (max-width: 640px) { .user-role-assignment { grid-template-columns: 1fr auto; } .user-role-assignment > :nth-child(2) { grid-column: 1; } }
+/* Pop-up forms: the panel fits the screen, the fields scroll and Cancel / Save stay pinned to the bottom. */
+.member-registration-modal .member-create-panel { max-height: calc(100vh - 42px); }
+.member-registration-modal .member-create-panel > * { flex-shrink: 0; }
+.member-registration-modal .member-create-panel > .member-registration-form { flex: 1 1 auto; height: auto; max-height: none; min-height: 0; }
+:is(.member-registration-modal, .member-edit-modal) .cds--modal-content.cds--modal-scroll-content { border-block-end: 0; -webkit-mask-image: none; mask-image: none; }
+:is(.member-registration-modal, .member-edit-modal) .cds--modal-content.cds--modal-scroll-content > *:last-child { margin-block-end: 0; }
+.member-edit-modal .cds--modal-container { max-height: calc(100vh - 32px); }
+.member-edit-modal .cds--modal-content:has(> .group-create-panel) { margin-bottom: 0; padding: 0; overflow: hidden; }
+.member-edit-modal .group-create-panel { max-height: calc(100vh - 34px); padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
+.member-edit-modal .group-create-panel > * { flex-shrink: 0; }
+.member-edit-modal .group-create-panel > form { flex: 1 1 auto; min-height: 0; margin: 0 -20px; padding: 2px 20px 0; overflow-y: auto; }
+.member-edit-modal .group-create-panel .member-form-actions { margin: auto -20px 0; padding: 8px 20px; align-items: center; }
+.member-form-actions .form-action-start { margin-right: auto; }
+.member-form-actions .cds--btn.cds--btn--danger--ghost { min-width: 0; color: #da1e28; background: transparent; border-color: transparent; }
+.member-form-actions .cds--btn.cds--btn--danger--ghost:hover { color: #fff; background: #da1e28; border-color: #da1e28; }
+
+/* Responsive layout. */
+/* Phones and small tablets: the side navigation opens as a drawer over the page. */
+@media (max-width: 860px) {
+  .admin-sidebar.admin-nav-drawer { position: fixed; z-index: 60; inset: 0 auto 0 0; width: min(280px, 86vw); padding: 12px; display: flex; overflow-y: auto; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 8px 0 28px rgb(42 34 28 / 18%); }
+  .admin-sidebar.admin-nav-drawer.open { transform: none; visibility: visible; transition: transform .22s ease; }
+  .admin-nav-backdrop { position: fixed; z-index: 55; inset: 0; background: rgb(22 18 15 / 38%); }
+  .admin-topbar { padding: 0 16px; }
+  .users-pane, .resource-browser { padding-inline: 16px; }
+}
+/* Page headings: the search, filters and buttons wrap under the title instead of running off the page. */
+@media (max-width: 1200px) {
+  .users-heading { flex-wrap: wrap; }
+  .users-heading > div:first-child { flex: 1 1 240px; min-width: 0; }
+  .users-heading-actions { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+  .users-heading-actions > * { flex-shrink: 0; }
+  .users-heading-actions .table-search { flex: 1 1 220px; width: auto; min-width: 200px; }
+  /* The details panel slides over the table instead of squeezing it. */
+  .admin-content:not(.operations-page-layout):has(.context-panel.open) { grid-template-columns: minmax(0, 1fr); }
+  .admin-content:not(.operations-page-layout) > .context-panel { position: fixed; z-index: 30; top: 56px; right: 0; bottom: 0; width: min(340px, 92vw); min-width: 0; overflow-y: auto; border-left: 1px solid #eee8e2; box-shadow: -10px 0 28px rgb(42 34 28 / 14%); }
+}
+@media (max-width: 620px) {
+  .users-heading-actions { justify-content: stretch; }
+  .users-heading-actions .table-search { flex-basis: 100%; min-width: 0; }
+  .users-heading-actions > :not(.table-search) { flex: 1 1 auto; }
+  .selection-toolbar { flex-wrap: wrap; }
+}
+/* Forms with a step list: one column on small screens, and the step list is hidden on phones. */
+@media (max-width: 800px) {
+  .member-registration-modal .member-create-panel > .member-registration-form:has(> .member-step-rail) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .member-registration-form:has(> .member-step-rail) > .member-step-rail { grid-column: 1; grid-row: 1; }
+  .member-registration-form:has(> .member-step-rail) > .member-form-sections { grid-column: 1; grid-row: 2; }
+  .member-registration-form:has(> .member-step-rail) > .member-form-actions { grid-column: 1; grid-row: 3; }
+  /* Member details: the name sits beside the avatar and the actions move to their own row at their natural width. */
+  .member-portal-page.embedded .member-identity-card, .member-identity-card { grid-template-columns: auto minmax(0, 1fr); }
+  .member-identity-card .member-identity-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .member-identity-card .member-identity-actions button { flex: 0 0 auto; }
+}
+@media (max-width: 520px) {
+  /* The avatar is hidden on phones, so the name and details take the full width. */
+  .member-portal-page.embedded .member-identity-card, .member-identity-card { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .member-registration-form:has(> .member-step-rail) > .member-step-rail { display: none; }
+  .member-registration-modal .member-form-header { min-height: 0; padding: 14px 16px 12px; }
+  .member-registration-modal .member-form-sections { padding: 12px; }
+  .member-form-actions { padding-inline: 12px; }
+  .member-form-actions .cds--btn--primary { min-width: 0; flex: 1 1 auto; }
+}
+@media (max-width: 620px) {
+  /* The heading stacks here, so the title block must not take its row width as height. */
+  .users-heading > div:first-child { flex: 0 0 auto; }
+}
+@media (max-width: 1000px) {
+  /* Eligible services: the column header is hidden, so each value shows its own label. */
+  .eligible-services-list dt { position: static; width: auto; height: auto; margin-bottom: 2px; overflow: visible; clip: auto; color: #6f6963; font-size: 10px; font-weight: 400; white-space: normal; }
+}

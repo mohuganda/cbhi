@@ -6,7 +6,7 @@ See [the development, production, and release guide](docs/OPERATIONS.md) for the
 complete workflow. Run `make help` for development, database, validation,
 production deployment, and release commands.
 See [the SSH deployment pipeline guide](docs/DEPLOYMENT.md) to configure automatic
-production deployment after final releases.
+production deployment after every merge to `main`.
 
 ## Start development
 
@@ -120,10 +120,11 @@ without creating a GitHub release or updating the final `latest` alias.
 
 ## Deploy production
 
-Final releases now call the SSH production deployment workflow after publication;
-prereleases do not deploy. Configure the GitHub `production` environment and server
-first, following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing final
-release with `make deploy VERSION=vX.Y.Z`. The local-host instructions below are
+Every release from `main` (the candidate built for each merge, and final releases)
+calls the SSH production deployment workflow after publication, applying pending
+migrations first. Configure the GitHub `production` environment and server first,
+following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing release with
+`make deploy VERSION=vX.Y.Z` (or `vX.Y.Z-rc.N`). The local-host instructions below are
 for manual Compose deployments; use the pipeline once a server is pipeline-managed.
 
 1. Start the bundled PostgreSQL service and import the existing CBHF schema,

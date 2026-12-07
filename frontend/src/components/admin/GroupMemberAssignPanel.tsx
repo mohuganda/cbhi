@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
 import { Close, Group } from "@carbon/icons-react";
+import { FormActions } from "../layout/Registration";
 import { assignGroupMember, listGroups } from "../../api/resources";
 import type { GroupRecord, MemberRecord } from "../../api/resources";
 
@@ -34,6 +35,6 @@ export function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned 
     <TextInput id="assignment-join-date" name="join_date" type="date" labelText="Join date" defaultValue={today} required />
     <TextInput id="assignment-exit-date" name="exit_date" type="date" labelText="Exit date" />
     <Checkbox id="assignment-current" labelText="Current group membership" checked={current} onChange={(_, data) => setCurrent(data.checked)} />
-    <Button type="submit" renderIcon={Group} disabled={saving || loading || groups.length === 0}>{saving ? "Assigning…" : "Assign to group"}</Button>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Group} disabled={saving || loading || groups.length === 0}>{saving ? "Assigning…" : "Assign to group"}</Button></FormActions>
   </form></div>;
 }

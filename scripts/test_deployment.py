@@ -25,6 +25,16 @@ class DeploymentManifestTests(unittest.TestCase):
         del self.manifest["prerelease"]
         self.validate()
 
+    def test_candidate_from_main_is_supported(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest.update(version="v1.2.3-rc.4", prerelease=True)
+        for service in ("backend", "frontend"):
+            manifest["images"][service]["tag"] = f"ghcr.io/mohuganda/cbhi-{service}:v1.2.3-rc.4"
+        self.validate(manifest, tag="v1.2.3-rc.4")
+        manifest["prerelease"] = False
+        with self.assertRaises(ValueError):
+            self.validate(manifest, tag="v1.2.3-rc.4")
+
     def test_prerelease_and_changed_identity_are_rejected(self):
         for field, value in [("prerelease", True), ("prerelease", "false"),
                              ("version", "v1.2.4"), ("commit", "c" * 40)]:
@@ -32,8 +42,9 @@ class DeploymentManifestTests(unittest.TestCase):
             manifest[field] = value
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                 self.validate(manifest)
-        with self.assertRaises(ValueError):
-            self.validate(tag="v1.2.3-rc.1")
+        for tag in ("v1.2.3-rc.1", "v1.2.3-rc.0", "v1.2.3-beta.1"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                self.validate(tag=tag)
 
     def test_cross_repository_and_retagged_images_are_rejected(self):
         for field, value in [("tag", "ghcr.io/another/repo-backend:v1.2.3"),

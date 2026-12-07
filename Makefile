@@ -237,8 +237,8 @@ release-show: ## Show a published release: VERSION=vX.Y.Z (empty means latest)
 release-download: ## Download deployment assets: VERSION=vX.Y.Z (empty means latest)
 	$(GH) release download $(if $(VERSION),"$(VERSION)",) --repo "$(REPO)" --dir release-assets
 
-deploy: ## Manually deploy or roll back to a published final version: VERSION=vX.Y.Z
-	@test -n "$(VERSION)" || { echo 'Set VERSION to a published final release.'; exit 1; }
+deploy: ## Manually deploy or roll back to a published release from main: VERSION=vX.Y.Z or vX.Y.Z-rc.N
+	@test -n "$(VERSION)" || { echo 'Set VERSION to a published release.'; exit 1; }
 	$(GH) workflow run deploy.yml --repo "$(REPO)" --ref main -f release_tag="$(VERSION)"
 
 deploy-status: ## List standalone deployment runs (automatic deployments appear under Release)

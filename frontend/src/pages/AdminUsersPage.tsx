@@ -50,6 +50,8 @@ type AdminUser = {
 
 type NavigationItem = { label: string; section?: string; icon: typeof Dashboard; tree?: "root" | "child" | "grandchild"; systemParent?: boolean; systemChild?: boolean };
 
+const compactNavigationQuery = "(max-width: 860px)";
+
 const membershipNavigation: NavigationItem[] = [
   { label: "Dashboard", icon: Dashboard },
   { label: "Members", icon: UserMultiple },
@@ -109,9 +111,26 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [memberNumber, setMemberNumber] = useState(initialMemberNumber ?? "");
   const [resettingPassword, setResettingPassword] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem("cbhi.sidebar") !== "closed"; } catch { return true; } });
-  const toggleSidebar = () => setSidebarOpen((open) => { try { localStorage.setItem("cbhi.sidebar", open ? "closed" : "open"); } catch { /* storage unavailable */ } return !open; });
+  // Phones and small tablets show the navigation as a drawer over the page instead of a side column.
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(compactNavigationQuery).matches);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(compactNavigationQuery);
+    const update = () => { setCompact(query.matches); setDrawerOpen(false); };
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawerOpen(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [drawerOpen]);
+  const toggleSidebar = () => compact ? setDrawerOpen((open) => !open) : setSidebarOpen((open) => { try { localStorage.setItem("cbhi.sidebar", open ? "closed" : "open"); } catch { /* storage unavailable */ } return !open; });
+  const navigationShown = compact ? drawerOpen : sidebarOpen;
   const selectedSystem = systems[0];
-  const sidebarToggle = <button type="button" className="admin-sidebar-toggle" aria-label={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} title={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} aria-expanded={sidebarOpen} onClick={toggleSidebar}><Menu size={20} /></button>;
+  const sidebarToggle = <button type="button" className="admin-sidebar-toggle" aria-label={compact ? (drawerOpen ? "Close navigation" : "Open navigation") : sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} title={compact ? (drawerOpen ? "Close navigation" : "Open navigation") : sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} aria-expanded={navigationShown} onClick={toggleSidebar}><Menu size={20} /></button>;
   const roles = currentUser?.roles?.length ? currentUser.roles : [];
   const privileges = currentUser?.privileges ?? [];
   const canAdminister = hasPrivilege(privileges, "USER_VIEW", "SCHEME_CREATE", "SYSTEM_CONFIG_UPDATE");
@@ -211,6 +230,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
     setMemberNumber("");
     setActiveSection(section);
     setSectionQuery("");
+    setDrawerOpen(false);
     if (window.location.pathname.startsWith("/members/")) window.history.pushState({}, "", "/dashboard");
   }
 
@@ -222,8 +242,8 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md"><UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); loadUsers(); }} /></RegistrationModal>
       <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} isSelf={Boolean(currentUser?.user_uuid) && selectedUser.uuid === currentUser?.user_uuid} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
 </> : null}</>}
-      sidebar={      <aside className={`admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
-        <div className="admin-brand">{!sidebarOpen && sidebarToggle}<img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
+      sidebar={<>{compact && drawerOpen && <div className="admin-nav-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}      <aside className={compact ? `admin-sidebar admin-nav-drawer${drawerOpen ? " open" : ""}` : `admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
+        <div className="admin-brand">{(compact || !sidebarOpen) && sidebarToggle}<img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
           {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, privileges)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>
@@ -231,11 +251,9 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
           {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, privileges)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users") openSection("Users"); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>}
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
-      </aside>
-
-}
+      </aside></>}
       topbar={        <header className="admin-topbar">
-          <div className="admin-topbar-spacer">{sidebarOpen && sidebarToggle}{!sidebarOpen && <div className="admin-topbar-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>}</div>
+          <div className="admin-topbar-spacer">{(compact || sidebarOpen) && sidebarToggle}{(compact || !sidebarOpen) && <div className="admin-topbar-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>}</div>
           <div className="admin-account">
             <button className="admin-account-button" aria-label={`${accountName}, ${primaryRole}. Account options`} aria-haspopup="menu" popoverTarget="account-options">
               <span className="admin-avatar" aria-hidden="true">{accountInitials}</span>

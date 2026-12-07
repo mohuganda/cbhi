@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Published final version to deploy (vX.Y.Z)
+        description: Published version from main to deploy (vX.Y.Z or vX.Y.Z-rc.N)
         type: string
         required: true
 
@@ -31,17 +31,20 @@ jobs:
       url: ${{ vars.PRODUCTION_URL }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Validate final release and prepare immutable deployment
+      - name: Validate release and prepare immutable deployment
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          python3 -c 'import os,re,sys; re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", os.environ["RELEASE_TAG"]) or sys.exit("Only final stable tags can deploy")'
+          python3 -c 'import os,re,sys; re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?", os.environ["RELEASE_TAG"]) or sys.exit("Only vX.Y.Z or vX.Y.Z-rc.N tags can deploy")'
           gh release view "$RELEASE_TAG" --json isDraft,isPrerelease > "$RUNNER_TEMP/release-state.json"
-          python3 -c 'import json,os,sys; r=json.load(open(os.environ["RUNNER_TEMP"]+"/release-state.json")); (r["isDraft"] is False and r["isPrerelease"] is False) or sys.exit("Release must be published and final")'
+          python3 -c 'import json,os,sys; r=json.load(open(os.environ["RUNNER_TEMP"]+"/release-state.json")); r["isDraft"] is False or sys.exit("Release must be published"); (r["isPrerelease"] == ("-rc." in os.environ["RELEASE_TAG"])) or sys.exit("Release state does not match its tag")'
           git fetch --depth=1 origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           source_sha=$(git rev-parse "$RELEASE_TAG^{commit}")
+          # Only commits that are on main can reach production.
+          on_main=$(gh api "repos/$GH_REPO/compare/$source_sha...main" --jq .status)
+          [ "$on_main" = ahead ] || [ "$on_main" = identical ] || { echo "Release commit is not on main"; exit 1; }
           gh release download "$RELEASE_TAG" --pattern release.json --pattern compose.production.yaml --dir deployment-assets
           python3 scripts/deployment_manifest.py --manifest deployment-assets/release.json \
             --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$source_sha" --output deployment-assets/compose.images.json
@@ -60,4 +63,4 @@ jobs:
       - name: Record successful deployment
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: echo "Deployed final release \`$RELEASE_TAG\` to the production environment." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Deployed release \`$RELEASE_TAG\` to the production environment." >> "$GITHUB_STEP_SUMMARY"

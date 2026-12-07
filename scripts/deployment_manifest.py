@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate final release identity and render digest-pinned Compose overrides."""
+"""Validate release identity and render digest-pinned Compose overrides."""
 import argparse
 import json
 import re
@@ -7,15 +7,15 @@ from pathlib import Path
 
 
 def deployment_images(manifest, repository, tag, commit):
-    if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
-        raise ValueError("only stable final version tags can deploy")
+    if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?", tag):
+        raise ValueError("only vX.Y.Z or vX.Y.Z-rc.N tags can deploy")
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("invalid source commit")
     if manifest.get("version") != tag or manifest.get("commit") != commit:
         raise ValueError("release manifest does not match the selected tag and source commit")
-    # Older final release manifests predate the prerelease field.
-    if manifest.get("prerelease", False) is not False:
-        raise ValueError("prereleases cannot deploy to production")
+    # Older final release manifests predate the prerelease field; it must match the tag.
+    if manifest.get("prerelease", False) is not ("-rc." in tag):
+        raise ValueError("release manifest prerelease flag does not match the tag")
     services = {}
     for service in ("backend", "frontend"):
         image = manifest.get("images", {}).get(service, {})

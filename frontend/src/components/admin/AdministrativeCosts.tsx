@@ -2,12 +2,12 @@ import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
-import { Calendar, Cost, Save, Add, TrashCan, Download, Edit } from "@carbon/icons-react";
+import { Building, Calendar, Cost, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
-import { administrativeCostEntries, administrativeCostTypeLabel, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
+import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
 import "./AdministrativeCosts.css";
-import { downloadFinancialRecordsCSV } from "./financialRecordsCSV";
+import { costCategories, downloadFinancialLedgerCSV, formatMonth, ledgerLines } from "./financialRecordsCSV";
 
 const addCostsTitle = "Additional Revenue and Administrative Costs";
 
@@ -15,7 +15,6 @@ const currentMonth = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 };
-const formatMonth = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString("en-UG", { month: "long", year: "numeric" });
 const currency = (amount: number) => amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { searchQuery?: string; onSearchChange: (value: string) => void }) {
@@ -30,6 +29,10 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   const [deleting, setDeleting] = useState<AdministrativeCost[]>([]);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [monthFilter, setMonthFilter] = useState("all");
+  const [facilityFilter, setFacilityFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   function load() {
     setLoading(true); setError("");
     listAdministrativeCosts().then(setCosts).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false));
@@ -55,19 +58,28 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       setDeleteBusy(false);
     }
   }
-  const visible = costs.filter(cost => `${formatMonth(cost.month)} ${cost.organisation_name} ${cost.amount} ${cost.details?.scheme_name ?? ""} ${cost.details?.facility_name ?? ""} ${administrativeCostEntries(cost).map(entry => `${administrativeCostTypeLabel(entry)} ${entry.amount}`).join(" ")} ${cost.details?.hr_cost ?? ""} ${(cost.details?.revenues ?? []).map(entry => `${entry.type} ${entry.category} ${entry.source} ${entry.entity_name} ${entry.amount}`).join(" ")}`.toLowerCase().includes(searchQuery.toLowerCase()));
+  const lines = costs.flatMap(ledgerLines);
+  const months = [...new Set(lines.map(line => line.cost.month))].sort((a, b) => b.localeCompare(a));
+  const facilities = [...new Set(lines.map(line => line.facility))].sort((a, b) => a.localeCompare(b));
+  const typeOptions = [...new Set(lines.filter(line => categoryFilter === "all" || line.costCategory === categoryFilter).map(line => line.type))].sort((a, b) => a.localeCompare(b));
+  const search = searchQuery.trim().toLowerCase();
+  const visibleLines = lines.filter(line =>
+    (monthFilter === "all" || line.cost.month === monthFilter)
+    && (facilityFilter === "all" || line.facility === facilityFilter)
+    && (categoryFilter === "all" || line.costCategory === categoryFilter)
+    && (typeFilter === "all" || line.type === typeFilter)
+    && (!search || `${line.month} ${line.cost.organisation_name} ${line.scheme} ${line.facility} ${line.costCategory} ${line.type} ${line.revenueCategory} ${line.revenueSource} ${line.amount} ${currency(line.amount)}`.toLowerCase().includes(search)));
+  const filtersActive = monthFilter !== "all" || facilityFilter !== "all" || categoryFilter !== "all" || typeFilter !== "all";
+  const clearFilters = () => { setMonthFilter("all"); setFacilityFilter("all"); setCategoryFilter("all"); setTypeFilter("all"); };
   const selectedCosts = costs.filter(cost => selected.includes(cost.id));
-  const { pageItems, pager } = usePagination(visible, searchQuery);
-  const allVisibleSelected = pageItems.length > 0 && pageItems.every(cost => selected.includes(cost.id));
+  const { pageItems, pager } = usePagination(visibleLines, `${searchQuery}|${monthFilter}|${facilityFilter}|${categoryFilter}|${typeFilter}`);
+  const pageRecordIDs = [...new Set(pageItems.map(line => line.cost.id))];
+  const allVisibleSelected = pageRecordIDs.length > 0 && pageRecordIDs.every(id => selected.includes(id));
   const toggle = (id: number, checked: boolean) => setSelected(current => checked ? [...new Set([...current, id])] : current.filter(item => item !== id));
-  const toggleAll = (checked: boolean) => { const ids = pageItems.map(cost => cost.id); setSelected(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id))); };
+  const toggleAll = (checked: boolean) => setSelected(current => checked ? [...new Set([...current, ...pageRecordIDs])] : current.filter(id => !pageRecordIDs.includes(id)));
   const openEditor = (cost: AdministrativeCost | null) => { setEditing(cost); setBusy(false); setOpen(true); };
   return <ListPage className="administrative-costs-page actions-table-page">
-    <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div><div className="users-heading-actions">
-      <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
-      <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visible.length} onClick={() => downloadFinancialRecordsCSV(visible)}>Export CSV</Button>
-      <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Add costs</Button>
-    </div></PageHeading>
+    <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div></PageHeading>
     {error && <InlineNotification kind="error" title="Could not load financial records" subtitle={error} lowContrast onClose={() => setError("")} />}
     {notice && <InlineNotification kind="success" title="Financial records updated" subtitle={notice} lowContrast onClose={() => setNotice("")} />}
     {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
@@ -77,6 +89,18 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <p>{deleting.length === 1 ? `Delete costs for ${formatMonth(deleting[0].month)} at ${deleting[0].details?.facility_name ?? deleting[0].organisation_name}?` : `Delete the ${deleting.length} selected records?`} This removes the costs and revenue entries in {deleting.length === 1 ? "this record" : "these records"}.</p>
       {deleteError && <InlineNotification kind="error" title="Could not delete record" subtitle={deleteError} hideCloseButton />}
     </Modal>}
+    <section className="financial-ledger-filters" aria-label="Filter and manage financial records">
+      <div className="filter-control"><Calendar size={16} /><Select id="administrative-costs-month-filter" labelText="Month" hideLabel size="md" value={monthFilter} onChange={event => setMonthFilter(event.target.value)}><SelectItem value="all" text="All months" />{months.map(month => <SelectItem key={month} value={month} text={formatMonth(month)} />)}</Select></div>
+      <div className="filter-control"><Building size={16} /><Select id="administrative-costs-facility-filter" labelText="Facility" hideLabel size="md" value={facilityFilter} onChange={event => setFacilityFilter(event.target.value)}><SelectItem value="all" text="All facilities" />{facilities.map(facility => <SelectItem key={facility} value={facility} text={facility} />)}</Select></div>
+      <div className="filter-control"><Filter size={16} /><Select id="administrative-costs-category-filter" labelText="Cost category" hideLabel size="md" value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setTypeFilter("all"); }}><SelectItem value="all" text="All categories" />{costCategories.map(category => <SelectItem key={category} value={category} text={category} />)}</Select></div>
+      <div className="filter-control"><Tag size={16} /><Select id="administrative-costs-type-filter" labelText="Type" hideLabel size="md" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><SelectItem value="all" text="All types" />{typeOptions.map(type => <SelectItem key={type} value={type} text={type} />)}</Select></div>
+      {filtersActive && <Button kind="ghost" size="md" onClick={clearFilters}>Clear filters</Button>}
+      <div className="financial-ledger-actions users-heading-actions">
+        <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
+        <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visibleLines.length} onClick={() => downloadFinancialLedgerCSV(visibleLines)}>Export CSV</Button>
+        <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Add costs</Button>
+      </div>
+    </section>
     {selected.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
       <strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
         {selectedCosts.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => openEditor(selectedCosts[0])}>Edit</Button>}
@@ -84,41 +108,25 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
         <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
 
     </div>}
-    <section className="resource-table-wrap administrative-cost-table" aria-label="Saved financial records" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visible.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th></tr></thead>
-        <tbody>{!loading && pageItems.map(cost => <FinancialRecordRows key={cost.id} cost={cost} selected={selected.includes(cost.id)} onToggle={checked => toggle(cost.id, checked)} />)}</tbody>
+    <section className="resource-table-wrap administrative-cost-table" aria-label="Financial ledger" aria-busy={loading}>
+      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Month</th><th>Facility</th><th>Scheme</th><th>Organisation</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
+        <tbody>{!loading && pageItems.map(line => {
+          const isSelected = selected.includes(line.cost.id);
+          return <tr key={line.key} className={`financial-ledger-row${isSelected ? " selected" : ""}`} onClick={() => toggle(line.cost.id, !isSelected)}>
+            <td onClick={event => event.stopPropagation()}><Checkbox id={`administrative-cost-line-${line.key}`} labelText={`Select costs for ${formatMonth(line.cost.month)} at ${line.facility}`} hideLabel checked={isSelected} onChange={(_, data) => toggle(line.cost.id, data.checked)} /></td>
+            <td>{line.month}</td><td>{line.facility}</td><td>{line.scheme}</td><td>{line.cost.organisation_name}</td>
+            <td><span className={`financial-entry-tag ${line.costCategory === "Revenue" ? "revenue" : "cost"}`}>{line.costCategory}</span></td>
+            <td>{line.type}</td><td>{line.revenueCategory}</td><td>{line.revenueSource}</td><td>{REPORT_CATEGORY}</td>
+            <td className="financial-amount">{currency(line.amount)}</td>
+          </tr>;
+        })}</tbody>
       </table>
       {loading && <div className="resource-empty" role="status"><Cost size={28} /><p>Loading administrative costs…</p></div>}
-      {!loading && !visible.length && <div className="resource-empty"><Cost size={28} /><p>{costs.length ? "No financial records match your search." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
+      {!loading && !visibleLines.length && <div className="resource-empty"><Cost size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
       {!loading && error && <Button size="sm" kind="ghost" onClick={load}>Reload records</Button>}
     </section>
     <ListPageFooter>{pager}</ListPageFooter>
   </ListPage>;
-}
-
-// Cost and revenue entries each appear once; shared record cells span the rows, and the whole record is selected together.
-export function FinancialRecordRows({ cost, selected = false, onToggle }: { cost: AdministrativeCost; selected?: boolean; onToggle: (checked: boolean) => void }) {
-  const costEntries = administrativeCostEntries(cost);
-  const entries = Array.from({ length: Math.max(costEntries.length, cost.details?.revenues?.length ?? 0) }, (_, index) => cost.details?.revenues?.[index] ?? null);
-  const recordedCurrency = (amount: number | null | undefined) => amount == null ? "Not recorded" : currency(amount);
-  const label = `costs for ${formatMonth(cost.month)} at ${cost.organisation_name}`;
-  return <>{entries.map((entry, index) => <tr key={`${cost.id}-${index}`} className={`financial-record-row${selected ? " selected" : ""}${index === 0 ? " financial-record-start" : ""}`} onClick={() => onToggle(!selected)}>
-    {index === 0 && <>
-      <td rowSpan={entries.length} onClick={event => event.stopPropagation()}><Checkbox id={`administrative-cost-${cost.id}`} labelText={`Select ${label}`} hideLabel checked={selected} onChange={(_, data) => onToggle(data.checked)} /></td>
-      <td rowSpan={entries.length}>{REPORT_CATEGORY}</td>
-      <td rowSpan={entries.length}>{formatMonth(cost.month)}</td>
-      <td rowSpan={entries.length}>{cost.organisation_name}</td>
-      <td rowSpan={entries.length}>{cost.details?.scheme_name ?? "Legacy record"}</td>
-      <td rowSpan={entries.length}>{cost.details?.facility_name ?? "—"}</td>
-    </>}
-    <td>{(costEntries[index] && administrativeCostTypeLabel(costEntries[index])) || (costEntries[index] ? "Not recorded" : "—")}</td>
-    <td className="financial-amount">{costEntries[index] ? currency(costEntries[index].amount) : "—"}</td>
-    {index === 0 && <td rowSpan={entries.length} className="financial-amount">{recordedCurrency(cost.details?.hr_cost)}</td>}
-    <td>{entry?.type ?? "Not recorded"}</td>
-    <td>{entry?.category ?? "Not recorded"}</td>
-    <td>{entry ? `${entry.source}${entry.entity_name ? `: ${entry.entity_name}` : ""}` : "Not recorded"}</td>
-    <td className="financial-amount">{recordedCurrency(entry?.amount)}</td>
-  </tr>)}</>;
 }
 
 export function FinancialCostForm({ record: editing = null, onSaved, onCancel, onBusyChange }: { record?: AdministrativeCost | null; onSaved: (cost: AdministrativeCost) => void; onCancel: () => void; onBusyChange?: (busy: boolean) => void }) {
@@ -182,7 +190,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
         <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add Administrative Cost entry</Button>
         <p className="administrative-cost-form-note">Add each administration cost separately. Scheme, facility and location information is linked automatically. Edit updates only the selected record.</p>
       </FormSection>
-      <FormSection id="financial-revenues" title="Addtional Revenue information" icon={<Cost size={19} />}>
+      <FormSection id="financial-revenues" title="Additional Revenue information" icon={<Cost size={19} />}>
         {revenueKeys.map((key,index) => { const entry=editing?.details?.revenues?.[key];
           const source = sources[key] ?? (entry?.source === "Clients" ? "" : entry?.source) ?? "";
           const category = categories[key] ?? entry?.category ?? "Financial";
