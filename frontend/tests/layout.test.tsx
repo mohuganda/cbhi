@@ -225,3 +225,9 @@ test('a waived premium needs a reason', () => {
  assert.equal(enrollmentPayment(form('Indigent household')).waiver_reason, 'Indigent household');
 });
 
+
+test('the Roles & Privileges section opens the roles page', () => {
+ const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'u',username:'imis',roles:['IMIS_ADMINISTRATOR'],privileges:['ROLE_VIEW','ROLE_CREATE']},initialSection:'Roles & Privileges'}));
+ assert.ok(html.includes('What each role may do'), 'roles page');
+ assert.ok(!html.includes('is coming next'));
+});
