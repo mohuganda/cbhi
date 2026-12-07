@@ -9,19 +9,21 @@ import { OperationsConsole } from '../src/components/admin/OperationsConsole';
 
 const h = React.createElement;
 test('only the scheme administrator role grants restricted resource access', () => {
-  // The display name "Scheme Administrator" is editable and no longer grants access.
   for (const roles of [[], ['Member'], ['Administrator'], ['SCHEME_ADMINISTRATOR_ASSISTANT'], ['Scheme Administrator']]) {
     assert.equal(isSchemeAdministrator(roles), false);
     for (const section of ['Schemes', 'Policies', 'Services', 'Users', 'Roles & Privileges']) assert.equal(canAccessSection(section, roles), false);
-    assert.equal(canAccessSection('Members', roles), true);
+    assert.equal(canAccessSection('Members', roles), false);
   }
-  assert.equal(isSchemeAdministrator(['MEMBER', 'SCHEME_ADMINISTRATOR']), true);
+  assert.equal(isSchemeAdministrator(['SCHEME_USER']), false);
+  assert.equal(canAccessSection('Members', ['SCHEME_USER']), true);
+  assert.equal(canAccessSection('Users', ['SCHEME_USER']), false);
+  assert.equal(canAccessSection('Members', ['SCHEME_ADMINISTRATOR']), true);
   assert.equal(isSchemeAdministrator([' scheme_administrator ']), true);
 });
 
 test('restricted initial pages fall back to the dashboard and hide navigation', () => {
   for (const initialSection of ['Schemes', 'Policies', 'Services', 'Users']) {
-    const html = renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 1, user_uuid: 'test', username: 'clerk', roles: ['Data Entry Clerk'] }, initialSection }));
+    const html = renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 1, user_uuid: 'test', username: 'clerk', roles: ['SCHEME_USER'] }, initialSection }));
     assert.match(html, /aria-label="CBHF overview for clerk"/);
     for (const label of ['Schemes', 'Packages', 'Services', 'Users', 'Roles &amp; Privileges']) assert.ok(!html.includes(`>${label}</`), label);
     assert.doesNotMatch(html, /Create scheme|Create package|Add user|Register scheme/);

@@ -68,7 +68,7 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 
 	var roleID int64
 	if err := tx.QueryRow(ctx,
-		`SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`,
+		findSelectableRole,
 		role.RoleName,
 	).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrRoleNotFound

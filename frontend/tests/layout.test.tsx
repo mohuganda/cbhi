@@ -132,7 +132,7 @@ test('financial form omits registry information and the entire scheme section', 
 });
 
 test('administrative costs are reachable from the application navigation', () => {
- const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:null,initialSection:'Administrative costs'}));
+ const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'test',username:'user',roles:['SCHEME_USER']},initialSection:'Administrative costs'}));
  assert.match(html,/Administrative costs/);
  assert.match(html,/Saved financial records/);
  assert.match(html,/Select all/);

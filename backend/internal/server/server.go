@@ -30,7 +30,10 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	verify := middleware.Authenticate(tokens)
 	authenticate := func(next http.Handler) http.Handler { return verify(limitUser(next)) }
-	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(next)) }
+	requireSchemeAccess := middleware.RequireRoles(model.RoleSchemeAdministrator, model.RoleSchemeUser)
+	protected := func(next http.Handler) http.Handler {
+		return authenticate(h.RequireCurrentUser(requireSchemeAccess(next)))
+	}
 	handleProtected := func(pattern string, next http.HandlerFunc) {
 		mux.Handle(pattern, protected(next))
 	}
@@ -138,7 +141,6 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleSchemeAdmin("DELETE /api/v1/services/{id}", h.DeleteResource("services"))
 	handleProtected("DELETE /api/v1/encounters/{id}", h.DeleteResource("encounters"))
 	handleProtected("DELETE /api/v1/service-utilizations/{id}", h.DeleteResource("service-utilizations"))
-	handleSchemeAdmin("DELETE /api/v1/roles/{id}", h.DeleteResource("roles"))
 	handleSchemeAdmin("DELETE /api/v1/relationship-types/{id}", h.DeleteResource("relationship-types"))
 
 	return &http.Server{

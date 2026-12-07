@@ -3,31 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
-
-	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
-
-// UNION deduplicates overlapping memberships and terminates even if parent links cycle.
-const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
- WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
- AND membership.effective_from <= CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
- UNION
- SELECT unit.id FROM organisation_unit_hierrachy unit
- WHERE unit.is_current=TRUE AND unit.status = 'ACTIVE' AND EXISTS (
- SELECT 1 FROM user_role assignment JOIN role ON role.id = assignment.role_id
- WHERE role.is_current=TRUE AND assignment.user_id = $1 AND role.role_code = '` + model.RoleIMISAdministrator + `'
- AND assignment.effective_start_date <= CURRENT_TIMESTAMP
- AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
- )
- UNION
- SELECT child.id FROM organisation_unit_hierrachy child
- JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
-) `
 
 type OrganisationUnit struct {
 	ID         int64  `json:"id"`
@@ -39,7 +15,7 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, accessibleOrganisationUnits, true)
+	return r.listUnits(ctx, userID, AssignedOrganisationHierarchy, true)
 }
 
 func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
@@ -76,7 +52,7 @@ func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, sc
 
 func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
 }
 

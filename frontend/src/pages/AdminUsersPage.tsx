@@ -2,7 +2,7 @@ import { AccountPasswordModal } from "../components/admin/AccountPasswordModal";
 import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
-import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
+import { canAccessSection, isSchemeAdministrator, roleLabel } from "../utils/permissions";
 import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
 import { AppLayout } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
@@ -122,7 +122,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const accountName = currentUser?.username ?? "Authenticated user";
   const accountFullName = [currentUser?.first_name, currentUser?.last_name].filter((part) => part?.trim()).join(" ") || accountName;
   const accountInitials = accountName.split(/[._\s-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SA";
-  const primaryRole = roles[0] ?? "No role assigned";
+  const primaryRole = roles[0] ? roleLabel(roles[0]) : "No role assigned";
 
   function loadUsers() {
     if (!canViewUsers) return;
