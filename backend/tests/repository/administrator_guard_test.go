@@ -40,10 +40,10 @@ func TestLastAdministratorCannotBeRemoved(t *testing.T) {
   (3,'00000000-0000-0000-0000-000000000003','c','x','c@example.com','active',TRUE,'test'),
   (4,'00000000-0000-0000-0000-000000000004','d','x','d@example.com','active',TRUE,'test'),
   (5,'00000000-0000-0000-0000-000000000005','e','x','e@example.com','inactive',FALSE,'test');
- INSERT INTO user_role(user_id,role_id,effective_start_date,is_primary,assigned_by) VALUES
-  (1,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),(2,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),
-  (3,2,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),(4,3,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),
-  (5,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test');`); err != nil {
+ INSERT INTO user_role(user_id,role_id,organisation_unit_id,effective_start_date,is_primary,assigned_by) VALUES
+  (1,1,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),(2,1,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),
+  (3,2,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),(4,3,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test'),
+  (5,1,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'test');`); err != nil {
 		t.Fatal(err)
 	}
 	uuid := func(id int) pgtype.UUID {
@@ -52,6 +52,7 @@ func TestLastAdministratorCannotBeRemoved(t *testing.T) {
 		return value
 	}
 	roles := repository.NewRoleRepository(tx)
+	unit := int64(1)
 	users := repository.NewUserRepository(tx)
 	isAdmin := func(id int, code string) bool {
 		var held bool
@@ -63,14 +64,14 @@ func TestLastAdministratorCannotBeRemoved(t *testing.T) {
 	}
 
 	// With two Scheme Administrators, one can lose the role.
-	if err := roles.ReplaceActive(ctx, uuid(1), []string{"Clerk"}, "test"); err != nil {
+	if err := roles.ReplaceActive(ctx, uuid(1), []model.RoleAssignment{{RoleName: "Clerk"}}, "test"); err != nil {
 		t.Fatalf("removing one of two administrators: %v", err)
 	}
 	// User 2 is now the last active one: every removal is refused.
-	if err := roles.ReplaceActive(ctx, uuid(2), []string{"Clerk"}, "test"); !errors.Is(err, repository.ErrLastAdministrator) {
+	if err := roles.ReplaceActive(ctx, uuid(2), []model.RoleAssignment{{RoleName: "Clerk"}}, "test"); !errors.Is(err, repository.ErrLastAdministrator) {
 		t.Fatalf("replace roles of the last administrator: %v", err)
 	}
-	if err := roles.AssignPrimary(ctx, uuid(2), "Clerk", "test"); !errors.Is(err, repository.ErrLastAdministrator) {
+	if err := roles.AssignPrimary(ctx, uuid(2), model.RoleAssignment{RoleName: "Clerk", OrganisationUnitID: &unit}, "test"); !errors.Is(err, repository.ErrLastAdministrator) {
 		t.Fatalf("assign another primary role to the last administrator: %v", err)
 	}
 	if _, err := users.Update(ctx, &model.User{UUID: uuid(2), Username: "b", Email: "b@example.com", Status: "inactive", IsActive: false, UpdatedBy: ptr("test")}); !errors.Is(err, repository.ErrLastAdministrator) {
@@ -87,15 +88,15 @@ func TestLastAdministratorCannotBeRemoved(t *testing.T) {
 		t.Fatalf("refused changes must leave the account active: active=%v current=%v %v", active, current, err)
 	}
 	// The same applies to the only IMIS Administrator.
-	if err := roles.ReplaceActive(ctx, uuid(3), []string{"Clerk"}, "test"); !errors.Is(err, repository.ErrLastAdministrator) {
+	if err := roles.ReplaceActive(ctx, uuid(3), []model.RoleAssignment{{RoleName: "Clerk"}}, "test"); !errors.Is(err, repository.ErrLastAdministrator) {
 		t.Fatalf("replace roles of the only IMIS administrator: %v", err)
 	}
 	// Changes that don't affect administrators are unaffected.
-	if err := roles.ReplaceActive(ctx, uuid(4), []string{"Clerk", "Scheme Administrator"}, "test"); err != nil {
+	if err := roles.ReplaceActive(ctx, uuid(4), []model.RoleAssignment{{RoleName: "Clerk"}, {RoleName: "Scheme Administrator"}}, "test"); err != nil {
 		t.Fatalf("granting a role: %v", err)
 	}
 	// Now there are two Scheme Administrators again, so user 2 can step down.
-	if err := roles.AssignPrimary(ctx, uuid(2), "Clerk", "test"); err != nil {
+	if err := roles.AssignPrimary(ctx, uuid(2), model.RoleAssignment{RoleName: "Clerk", OrganisationUnitID: &unit}, "test"); err != nil {
 		t.Fatalf("removing one of two administrators: %v", err)
 	}
 	if _, err := users.Update(ctx, &model.User{UUID: uuid(1), Username: "a", Email: "a@example.com", Status: "inactive", IsActive: false, UpdatedBy: ptr("test")}); err != nil {

@@ -15,6 +15,15 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
+const targetUUID = "11111111-2222-3333-4444-555555555555"
+
+type userUpdaterStub struct{ called bool }
+
+func (s *userUpdaterStub) Update(_ context.Context, user *model.User) (*model.User, error) {
+	s.called = true
+	return user, nil
+}
+
 // selfTokenStub authenticates as the target user of these requests.
 type selfTokenStub struct{}
 
@@ -47,8 +56,9 @@ func TestAdministratorsCannotChangeTheirOwnAccess(t *testing.T) {
 			func(h *handler.Handler) http.HandlerFunc { return h.UpdateUser }, http.StatusOK, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			roles, updater := &roleStub{}, &userUpdaterStub{}
-			h := handler.NewWithUserManagement(nil, roles, updater, &userScopeStub{allowed: true}, nil)
+			primary := int64(4)
+			roles, updater := &roleAssignmentStub{primary: &primary}, &userUpdaterStub{}
+			h := handler.NewWithUserManagement(nil, roles, updater, scopeStub{allowed: true}, unitsStub{4: true}, grantStub{})
 			req := httptest.NewRequest(tc.method, "/api/v1/users/"+targetUUID+tc.path, strings.NewReader(tc.body))
 			req.SetPathValue("uuid", targetUUID)
 			res := httptest.NewRecorder()
@@ -56,7 +66,7 @@ func TestAdministratorsCannotChangeTheirOwnAccess(t *testing.T) {
 			if res.Code != tc.want || !strings.Contains(res.Body.String(), tc.message) {
 				t.Fatalf("got %d %s, want %d %q", res.Code, res.Body.String(), tc.want, tc.message)
 			}
-			if changed := roles.assigned || roles.replaced || updater.called; changed != (tc.want == http.StatusOK) {
+			if changed := roles.replaced != nil || updater.called; changed != (tc.want == http.StatusOK) {
 				t.Fatalf("changed = %v for status %d", changed, res.Code)
 			}
 		})
@@ -77,12 +87,12 @@ func TestAdministratorsCannotDeleteTheirOwnAccount(t *testing.T) {
 
 var lastAdministrator = fmt.Errorf("%w: SCHEME_ADMINISTRATOR", repository.ErrLastAdministrator)
 
-type lastAdminRoleStub struct{ roleStub }
+type lastAdminRoleStub struct{ roleAssignmentStub }
 
-func (*lastAdminRoleStub) AssignPrimary(context.Context, pgtype.UUID, string, string) error {
+func (*lastAdminRoleStub) AssignPrimary(context.Context, pgtype.UUID, model.RoleAssignment, string) error {
 	return lastAdministrator
 }
-func (*lastAdminRoleStub) ReplaceActive(context.Context, pgtype.UUID, []string, string) error {
+func (*lastAdminRoleStub) ReplaceActive(context.Context, pgtype.UUID, []model.RoleAssignment, string) error {
 	return lastAdministrator
 }
 
@@ -94,7 +104,8 @@ func (lastAdminUpdaterStub) Update(context.Context, *model.User) (*model.User, e
 
 // Removing the last administrator is refused with 409 on every route that can.
 func TestRemovingTheLastAdministratorIsConflict(t *testing.T) {
-	h := handler.NewWithUserManagement(nil, &lastAdminRoleStub{}, lastAdminUpdaterStub{}, &userScopeStub{allowed: true}, nil)
+	primary := int64(4)
+	h := handler.NewWithUserManagement(nil, &lastAdminRoleStub{roleAssignmentStub{primary: &primary}}, lastAdminUpdaterStub{}, scopeStub{allowed: true}, unitsStub{4: true}, grantStub{})
 	for name, call := range map[string]struct {
 		path, body string
 		serve      http.HandlerFunc
@@ -107,7 +118,7 @@ func TestRemovingTheLastAdministratorIsConflict(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPut, "/api/v1/users/"+targetUUID+call.path, strings.NewReader(call.body))
 			req.SetPathValue("uuid", targetUUID)
 			res := httptest.NewRecorder()
-			asAdmin(call.serve, res, req)
+			serveAs("admin", call.serve, res, req)
 			if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "no active administrator") {
 				t.Fatalf("got %d %s, want 409", res.Code, res.Body.String())
 			}
@@ -117,7 +128,7 @@ func TestRemovingTheLastAdministratorIsConflict(t *testing.T) {
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/users/"+targetUUID, nil)
 	req.SetPathValue("uuid", targetUUID)
 	res := httptest.NewRecorder()
-	asAdmin(handler.NewWithSoftDeleter(stub).DeleteResource("users"), res, req)
+	serveAs("admin", handler.NewWithSoftDeleter(stub).DeleteResource("users"), res, req)
 	if res.Code != http.StatusConflict {
 		t.Fatalf("delete: got %d %s, want 409", res.Code, res.Body.String())
 	}

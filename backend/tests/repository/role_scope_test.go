@@ -81,8 +81,8 @@ func TestReplaceActiveRolesAtUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE "user"(id bigint,uuid uuid,is_current boolean);
- CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean);
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE "user"(id bigint,uuid uuid,is_current boolean,is_active boolean DEFAULT TRUE,status text DEFAULT 'active');
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean,role_code text);
  CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_name text);
  CREATE TEMP TABLE user_organization(id bigint,user_id bigint,organisation_unit_id bigint,is_primary boolean,status text,effective_to date);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,
