@@ -92,6 +92,13 @@ on loopback port 3000 by default. Put your HTTPS reverse proxy on that host in f
 of it and configure your production domain and certificate before serving users.
 `/healthz` checks Nginx; backend `/health` checks its database connection.
 
+Nginx sends a Content-Security-Policy that only runs the site's own scripts, so an
+injected script cannot run and read the access token from browser storage. It allows
+fonts from Google Fonts and Carbon's CDN (`1.www.s81c.com`). If you add a script,
+stylesheet, font, image or API host from another origin, add it to the policy in
+`frontend/nginx.conf` or the browser will block it. The Vite development server does
+not send the policy.
+
 Before a release, back up the database and verify a restore. To roll back application
 images, set `IMAGE_TAG` to a previously published SHA or release tag and repeat pull
 and up. Database changes need a separate compatibility and rollback plan.
