@@ -26,8 +26,9 @@ func (r *OrganisationRepository) ListPage(ctx context.Context, userID int64, pag
 		organization.type_id, organisation_type.name, organization.parent, organization.location,
 		organization.registration_number, organization.tax_identificationo_number,
 		organization.phone_number, organization.email, organization.registration_date,
-		organization.created_by, organization.created_at
+		organization.created_by, organization.created_at, organization.organisation_unit_id, COALESCE(unit.org_unit_name, '')
 		FROM organization JOIN organisation_type ON organisation_type.id = organization.type_id
+		LEFT JOIN organisation_unit_hierrachy unit ON unit.id = organization.organisation_unit_id
 		WHERE organization.is_current=TRUE AND organization.organisation_unit_id IN (SELECT id FROM accessible)
 		ORDER BY organization.name, organization.id LIMIT $2 OFFSET $3`, userID, pageSize, (page-1)*pageSize)
 	if err != nil {
@@ -55,25 +56,26 @@ func (r *OrganisationRepository) Create(ctx context.Context, item *model.Organis
 		code, name, type_id, parent, location, registration_number,
 		tax_identificationo_number, phone_number, email, registration_date, created_by, organisation_unit_id
 	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-		-- Owned by the creator's primary unit.
-		(SELECT membership.organisation_unit_id FROM "user" creator
+		-- Owned by the chosen unit, otherwise the creator's primary unit.
+		COALESCE($12, (SELECT membership.organisation_unit_id FROM "user" creator
 		 JOIN user_organization membership ON membership.user_id = creator.id
 		 WHERE creator.username = $11 AND creator.is_current = TRUE AND membership.status = 'ACTIVE'
 		 AND membership.effective_from <= CURRENT_DATE AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
-		 ORDER BY membership.is_primary DESC, membership.effective_from DESC, membership.id DESC LIMIT 1))
+		 ORDER BY membership.is_primary DESC, membership.effective_from DESC, membership.id DESC LIMIT 1)))
 	RETURNING id, code, name, type_id, parent, location, registration_number,
 		tax_identificationo_number, phone_number, email, registration_date,
-		created_by, created_at
+		created_by, created_at, organisation_unit_id
 	)
 	SELECT inserted.id, inserted.code, inserted.name, inserted.type_id,
 		organisation_type.name, inserted.parent, inserted.location,
 		inserted.registration_number, inserted.tax_identificationo_number,
 		inserted.phone_number, inserted.email, inserted.registration_date,
-		inserted.created_by, inserted.created_at
-	FROM inserted JOIN organisation_type ON organisation_type.id = inserted.type_id`, item.Code, item.Name, item.TypeID,
+		inserted.created_by, inserted.created_at, inserted.organisation_unit_id, COALESCE(unit.org_unit_name, '')
+	FROM inserted JOIN organisation_type ON organisation_type.id = inserted.type_id
+	LEFT JOIN organisation_unit_hierrachy unit ON unit.id = inserted.organisation_unit_id`, item.Code, item.Name, item.TypeID,
 		item.ParentID, item.LocationID, item.RegistrationNumber,
 		item.TaxIdentificationNumber, item.PhoneNumber, item.Email,
-		item.RegistrationDate, item.CreatedBy), created)
+		item.RegistrationDate, item.CreatedBy, item.OrganisationUnitID), created)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errors.New("organisation type not found")
 	}
@@ -104,5 +106,21 @@ func scanOrganisation(row rowScanner, item *model.Organisation) error {
 	return row.Scan(&item.ID, &item.Code, &item.Name, &item.TypeID, &item.TypeName,
 		&item.ParentID, &item.LocationID, &item.RegistrationNumber,
 		&item.TaxIdentificationNumber, &item.PhoneNumber, &item.Email,
-		&item.RegistrationDate, &item.CreatedBy, &item.CreatedAt)
+		&item.RegistrationDate, &item.CreatedBy, &item.CreatedAt, &item.OrganisationUnitID, &item.OrganisationUnitName)
+}
+
+// ErrOrganisationNotFound means the organisation does not exist or is outside the user's scope.
+var ErrOrganisationNotFound = errors.New("organisation not found")
+
+// SetUnit moves an organisation the user can reach to another unit; the handler checks the new unit's scope.
+func (r *OrganisationRepository) SetUnit(ctx context.Context, userID, organisationID, unitID int64, updatedBy string) error {
+	tag, err := r.db.Exec(ctx, AccessibleUnits(ctx)+`UPDATE organization SET organisation_unit_id = $3, updated_by = $4, updated_at = CURRENT_TIMESTAMP
+ WHERE id = $2 AND is_current = TRUE AND organisation_unit_id IN (SELECT id FROM accessible)`, userID, organisationID, unitID, updatedBy)
+	if err != nil {
+		return fmt.Errorf("set organisation unit: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrOrganisationNotFound
+	}
+	return nil
 }

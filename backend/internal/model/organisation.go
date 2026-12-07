@@ -17,6 +17,8 @@ type Organisation struct {
 	RegistrationDate        *time.Time `json:"registration_date,omitempty"`
 	CreatedBy               string     `json:"created_by"`
 	CreatedAt               time.Time  `json:"created_at"`
+	OrganisationUnitID      *int64     `json:"organisation_unit_id,omitempty"`
+	OrganisationUnitName    string     `json:"organisation_unit_name,omitempty"`
 }
 
 type OrganisationType struct {

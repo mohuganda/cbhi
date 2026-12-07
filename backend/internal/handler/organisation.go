@@ -7,11 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
 func (h *Handler) ListOrganisations(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +45,7 @@ type createOrganisationRequest struct {
 	Email                   *string `json:"email"`
 	RegistrationDate        *string `json:"registration_date"`
 	CreatedBy               string  `json:"created_by"`
+	OrganisationUnitID      *int64  `json:"organisation_unit_id"`
 }
 
 func (h *Handler) CreateOrganisation(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +68,9 @@ func (h *Handler) CreateOrganisation(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.Code == "" || request.Name == "" || request.TypeID <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "code, name and type_id are required"})
+		return
+	}
+	if request.OrganisationUnitID != nil && !h.requireUnitInScope(w, r, *request.OrganisationUnitID) {
 		return
 	}
 	var registrationDate *time.Time
@@ -91,7 +97,7 @@ func (h *Handler) CreateOrganisation(w http.ResponseWriter, r *http.Request) {
 		RegistrationNumber:      trimNullable(request.RegistrationNumber),
 		TaxIdentificationNumber: trimNullable(request.TaxIdentificationNumber),
 		PhoneNumber:             trimNullable(request.PhoneNumber), Email: trimNullable(request.Email),
-		RegistrationDate: registrationDate, CreatedBy: request.CreatedBy,
+		RegistrationDate: registrationDate, CreatedBy: request.CreatedBy, OrganisationUnitID: request.OrganisationUnitID,
 	})
 	if err != nil {
 		slog.Error("create organisation", "error", err)
@@ -120,4 +126,66 @@ func trimNullable(value *string) *string {
 		return nil
 	}
 	return &trimmed
+}
+
+// SetOrganisationUnit moves an organisation to another unit; both must be in the caller's scope.
+func (h *Handler) SetOrganisationUnit(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id must be a positive integer"})
+		return
+	}
+	var request struct {
+		OrganisationUnitID int64 `json:"organisation_unit_id"`
+	}
+	if !decodeOne(w, r, &request) {
+		return
+	}
+	updatedBy, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	if request.OrganisationUnitID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "organisation_unit_id is required"})
+		return
+	}
+	if !h.requireUnitInScope(w, r, request.OrganisationUnitID) {
+		return
+	}
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	err = h.organisations.SetUnit(r.Context(), principal.UserID, id, request.OrganisationUnitID, updatedBy)
+	if errors.Is(err, repository.ErrOrganisationNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		slog.Error("set organisation unit", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to move organisation"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"id": id, "organisation_unit_id": request.OrganisationUnitID})
+}
+
+// requireUnitInScope writes 403 when the unit is outside the caller's scope.
+func (h *Handler) requireUnitInScope(w http.ResponseWriter, r *http.Request, unitID int64) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.organisationAccess == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organisation access check is unavailable"})
+		return false
+	}
+	allowed, err := h.organisationAccess.CanAccessUnit(r.Context(), principal.UserID, unitID)
+	if err != nil {
+		slog.Error("check organisation access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check organisation access"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "organisation unit is outside your access scope"})
+		return false
+	}
+	return true
 }

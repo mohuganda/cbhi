@@ -83,8 +83,8 @@ func TestHierarchyAccessMatrix(t *testing.T) {
 	user := func(name string) int64 { return id(`SELECT id FROM t50_ids WHERE name = $1`, "t50-"+name) }
 	type records struct {
 		member, enrolment, encounter, groupMember, organisation int64
-		memberNumber, groupNumber, orgCode                       string
-		staff                                                    pgtype.UUID
+		memberNumber, groupNumber, orgCode                      string
+		staff                                                   pgtype.UUID
 	}
 	at := func(unit string) records {
 		r := records{memberNumber: "T50M" + unit, groupNumber: "T50G" + unit, orgCode: "T50O" + unit}

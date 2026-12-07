@@ -154,7 +154,7 @@ func TestOrganisationScope(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	// Country 1 > regions 2, 3. User 101 national, 102 at region 2.
-	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE role(id bigint,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE organisation_type(id bigint,name text);
@@ -167,7 +167,18 @@ func TestOrganisationScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := repository.NewOrganisationRepository(tx)
-	for user, want := range map[int64][]string{101: {"A", "B", "N"}, 102: {"A"}, 103: {}} {
+	// The region user cannot move an organisation outside their scope; the national user can.
+	var regionB int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM organization WHERE code = 'B'`).Scan(&regionB); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetUnit(ctx, 102, regionB, 2, "test"); !errors.Is(err, repository.ErrOrganisationNotFound) {
+		t.Fatalf("region user moving an organisation from another region: %v", err)
+	}
+	if err := repo.SetUnit(ctx, 101, regionB, 2, "test"); err != nil {
+		t.Fatalf("national move: %v", err)
+	}
+	for user, want := range map[int64][]string{101: {"A", "B", "N"}, 102: {"A", "B"}, 103: {}} {
 		items, total, err := repo.ListPage(ctx, user, 1, 25)
 		if err != nil {
 			t.Fatal(err)

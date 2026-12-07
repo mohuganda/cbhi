@@ -115,6 +115,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handle("GET /api/v1/organisation-units", http.HandlerFunc(h.ListAccessibleOrganisationUnits))
 	handle("GET /api/v1/organisations", http.HandlerFunc(h.ListOrganisations))
 	handle("POST /api/v1/organisations", http.HandlerFunc(h.CreateOrganisation))
+	handle("PUT /api/v1/organisations/{id}/organisation-unit", http.HandlerFunc(h.SetOrganisationUnit))
 	handle("GET /api/v1/organisation-types", http.HandlerFunc(h.ListOrganisationTypes))
 	handle("GET /api/v1/schemes", http.HandlerFunc(h.ListSchemes))
 	handle("GET /api/v1/schemes/organisation-units", http.HandlerFunc(h.ListSchemeOrganisationUnits))
@@ -294,12 +295,13 @@ var routeAccess = map[string][]string{
 	"GET /api/v1/privileges":            {"ROLE_VIEW", "PRIVILEGE_VIEW"},
 	"DELETE /api/v1/roles/{id}":         {"ROLE_UPDATE"},
 
-	"POST /api/v1/organisations":             {"ORGANIZATION_CREATE"},
-	"DELETE /api/v1/organisations/{id}":      {"ORGANIZATION_UPDATE"},
-	"DELETE /api/v1/organisation-types/{id}": {"SYSTEM_CONFIG_UPDATE"},
-	"DELETE /api/v1/organisation-units/{id}": {"SYSTEM_CONFIG_UPDATE"},
-	"DELETE /api/v1/locations/{id}":          {"SYSTEM_CONFIG_UPDATE"},
-	"DELETE /api/v1/relationship-types/{id}": {"SYSTEM_CONFIG_UPDATE"},
+	"POST /api/v1/organisations":                       {"ORGANIZATION_CREATE"},
+	"PUT /api/v1/organisations/{id}/organisation-unit": {"ORGANIZATION_UPDATE"},
+	"DELETE /api/v1/organisations/{id}":                {"ORGANIZATION_UPDATE"},
+	"DELETE /api/v1/organisation-types/{id}":           {"SYSTEM_CONFIG_UPDATE"},
+	"DELETE /api/v1/organisation-units/{id}":           {"SYSTEM_CONFIG_UPDATE"},
+	"DELETE /api/v1/locations/{id}":                    {"SYSTEM_CONFIG_UPDATE"},
+	"DELETE /api/v1/relationship-types/{id}":           {"SYSTEM_CONFIG_UPDATE"},
 }
 
 // RouteAccess returns a copy of every route's access decision.

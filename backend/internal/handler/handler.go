@@ -100,6 +100,7 @@ type OrganisationLister interface {
 	ListPage(context.Context, int64, int, int) ([]model.Organisation, int64, error)
 	Create(context.Context, *model.Organisation) (*model.Organisation, error)
 	ListTypes(context.Context) ([]model.OrganisationType, error)
+	SetUnit(context.Context, int64, int64, int64, string) error
 }
 
 type SchemeManager interface {
@@ -329,6 +330,10 @@ func NewWithRoleManagement(roles RoleLister, access OrganisationAccess, grants R
 }
 
 func NewWithRoleManager(roles RoleManager) *Handler { return &Handler{roleManager: roles} }
+
+func NewWithOrganisations(organisations OrganisationLister, access OrganisationAccess) *Handler {
+	return &Handler{organisations: organisations, organisationAccess: access}
+}
 
 func NewWithUserManagement(users UserLister, roles RoleLister, updater UserUpdater, scope UserScope, access OrganisationAccess, grants RoleGrantChecker) *Handler {
 	return &Handler{userLister: users, roles: roles, userUpdater: updater, userScope: scope, organisationAccess: access, grants: grants}
