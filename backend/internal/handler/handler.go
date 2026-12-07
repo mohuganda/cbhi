@@ -27,9 +27,11 @@ type UserUpdater interface {
 	Update(context.Context, *model.User) (*model.User, error)
 }
 
-// RoleGrantChecker stops users granting roles with privileges they don't hold at that unit.
+// RoleGrantChecker stops users granting roles with privileges they don't hold at that unit,
+// and changing users who hold privileges they don't.
 type RoleGrantChecker interface {
 	CanGrantRole(context.Context, int64, string, int64) (bool, error)
+	CanManageUser(context.Context, int64, pgtype.UUID) (bool, error)
 }
 
 type RoleLister interface {
@@ -265,6 +267,7 @@ func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access Organisat
 type anyGrant struct{}
 
 func (anyGrant) CanGrantRole(context.Context, int64, string, int64) (bool, error) { return true, nil }
+func (anyGrant) CanManageUser(context.Context, int64, pgtype.UUID) (bool, error)  { return true, nil }
 
 func NewWithAccountChecker(accounts AccountChecker) *Handler {
 	return &Handler{accounts: accounts}

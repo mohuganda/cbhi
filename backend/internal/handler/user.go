@@ -125,7 +125,7 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	assignments := []model.RoleAssignment{{RoleName: request.RoleName, OrganisationUnitID: request.OrganisationUnitID}}
-	if !h.resolveRoleUnits(w, r, uuid, assignments) {
+	if !h.requireManageableUser(w, r, uuid) || !h.resolveRoleUnits(w, r, uuid, assignments) {
 		return
 	}
 	if err := h.roles.AssignPrimary(r.Context(), uuid, assignments[0], request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
@@ -167,7 +167,7 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "at least one role is required"})
 		return
 	}
-	if !h.resolveRoleUnits(w, r, uuid, assignments) {
+	if !h.requireManageableUser(w, r, uuid) || !h.resolveRoleUnits(w, r, uuid, assignments) {
 		return
 	}
 	if err := h.roles.ReplaceActive(r.Context(), uuid, assignments, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
@@ -246,6 +246,30 @@ func (h *Handler) requireGrantableRole(w http.ResponseWriter, r *http.Request, a
 	}
 	if !allowed {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "you can only grant roles whose privileges you hold at that organisation"})
+		return false
+	}
+	return true
+}
+
+// requireManageableUser stops admins changing users who hold privileges they don't, such as a national administrator.
+func (h *Handler) requireManageableUser(w http.ResponseWriter, r *http.Request, target pgtype.UUID) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	if h.grants == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "role grant check is unavailable"})
+		return false
+	}
+	allowed, err := h.grants.CanManageUser(r.Context(), principal.UserID, target)
+	if err != nil {
+		slog.Error("check user management", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check user management"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "you cannot change a user who holds privileges you don't"})
 		return false
 	}
 	return true
@@ -360,7 +384,7 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updatedBy, ok := actor(w, r)
-	if !ok {
+	if !ok || !h.requireManageableUser(w, r, uuid) {
 		return
 	}
 	var unitID int64

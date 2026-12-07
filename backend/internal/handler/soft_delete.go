@@ -16,7 +16,9 @@ type SoftDeleter interface {
 	Delete(context.Context, string, any, int64) error
 }
 
-func NewWithSoftDeleter(deleter SoftDeleter) *Handler { return &Handler{softDeleter: deleter} }
+func NewWithSoftDeleter(deleter SoftDeleter) *Handler {
+	return &Handler{softDeleter: deleter, grants: anyGrant{}}
+}
 
 func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -30,6 +32,9 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 			var uuid pgtype.UUID
 			if err := uuid.Scan(r.PathValue("uuid")); err != nil || !uuid.Valid {
 				writeJSON(w, 400, map[string]string{"error": "invalid user UUID"})
+				return
+			}
+			if !h.requireManageableUser(w, r, uuid) {
 				return
 			}
 			key = uuid

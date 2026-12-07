@@ -188,3 +188,41 @@ func (r *RoleRepository) CanGrantRole(ctx context.Context, actorID int64, roleNa
 	}
 	return allowed, nil
 }
+
+// CanManageUser reports whether the actor holds every privilege the target holds, at each unit the target holds it or above.
+func (r *RoleRepository) CanManageUser(ctx context.Context, actorID int64, target pgtype.UUID) (bool, error) {
+	const query = `WITH RECURSIVE target_grants AS (
+  SELECT DISTINCT assignment.organisation_unit_id AS unit, grant_row.privilege_id FROM "user" target
+  JOIN user_role assignment ON assignment.user_id = target.id
+  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+  JOIN role_privilege grant_row ON grant_row.role_id = role.id
+  JOIN privilege ON privilege.id = grant_row.privilege_id AND UPPER(privilege.status) = 'ACTIVE'
+  WHERE target.uuid = $2 AND target.is_current = TRUE
+  AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
+  AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+  AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)
+ ), ancestors(unit, id) AS (
+  SELECT DISTINCT unit, unit FROM target_grants
+  UNION
+  SELECT ancestors.unit, parent.parent_id FROM organisation_unit_hierrachy parent JOIN ancestors ON parent.id = ancestors.id WHERE parent.parent_id IS NOT NULL
+ ), held AS (
+  SELECT ancestors.unit, grant_row.privilege_id FROM ancestors
+  JOIN user_role assignment ON assignment.organisation_unit_id = ancestors.id AND assignment.user_id = $1
+  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+  JOIN role_privilege grant_row ON grant_row.role_id = role.id
+  WHERE assignment.effective_start_date <= CURRENT_TIMESTAMP
+  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
+  AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+  AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)
+ )
+ SELECT NOT EXISTS (
+  SELECT 1 FROM target_grants WHERE NOT EXISTS (
+   SELECT 1 FROM held WHERE held.unit = target_grants.unit AND held.privilege_id = target_grants.privilege_id)
+ )`
+	var allowed bool
+	if err := r.db.QueryRow(ctx, query, actorID, target).Scan(&allowed); err != nil {
+		return false, fmt.Errorf("check user management: %w", err)
+	}
+	return allowed, nil
+}

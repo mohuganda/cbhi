@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 
@@ -159,6 +160,59 @@ func TestCanGrantRole(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("grant %s at %d: got %v, want %v", c.role, c.unit, got, c.want)
+		}
+	}
+}
+
+// Opt-in PostgreSQL test: an admin may change a user only if they hold all of that user's privileges where the user holds them.
+func TestCanManageUser(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// National 1 > district 2 > facility 3; district 4 is a sibling. User 7 is an HF administrator
+	// (privileges 1, 2) at district 2. Targets: 10 receptionist at facility 3, 11 HF administrator at
+	// facility 3, 12 national administrator (1, 2, 3) at 1, 13 receptionist at district 4,
+	// 14 clerk (2, 3) at facility 3, 15 with no roles, 16 receptionist whose assignment has ended.
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint);
+ CREATE TEMP TABLE "user"(id bigint,uuid uuid,is_current boolean);
+ CREATE TEMP TABLE privilege(id bigint,status text);
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean);
+ CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ INSERT INTO organisation_unit_hierrachy VALUES(1,NULL),(2,1),(3,2),(4,1);
+ INSERT INTO "user" SELECT id, ('00000000-0000-0000-0000-0000000000' || id)::uuid, TRUE FROM generate_series(10,16) id;
+ INSERT INTO privilege VALUES(1,'ACTIVE'),(2,'ACTIVE'),(3,'ACTIVE');
+ INSERT INTO role VALUES(1,'HF Administrator',TRUE),(2,'Receptionist',TRUE),(3,'Clerk',TRUE),(4,'National Administrator',TRUE);
+ INSERT INTO role_privilege SELECT role_id, privilege_id, CURRENT_TIMESTAMP-INTERVAL '1 day', NULL FROM (VALUES (1,1),(1,2),(2,2),(3,2),(3,3),(4,1),(4,2),(4,3)) grant_row(role_id, privilege_id);
+ INSERT INTO user_role VALUES(7,1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),
+  (10,2,3,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(11,1,3,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),
+  (12,4,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(13,2,4,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),
+  (14,3,3,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(16,2,4,CURRENT_TIMESTAMP-INTERVAL '2 days',CURRENT_TIMESTAMP-INTERVAL '1 day');`); err != nil {
+		t.Fatal(err)
+	}
+	roles := repository.NewRoleRepository(tx)
+	for target, want := range map[int]bool{10: true, 11: true, 12: false, 13: false, 14: false, 15: true, 16: true} {
+		var uuid pgtype.UUID
+		if err := uuid.Scan(fmt.Sprintf("00000000-0000-0000-0000-0000000000%d", target)); err != nil {
+			t.Fatal(err)
+		}
+		got, err := roles.CanManageUser(ctx, 7, uuid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("manage user %d: got %v, want %v", target, got, want)
 		}
 	}
 }

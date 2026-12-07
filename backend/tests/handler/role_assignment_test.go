@@ -41,6 +41,13 @@ func (s grantStub) CanGrantRole(_ context.Context, _ int64, role string, _ int64
 	return !s[role], nil
 }
 
+// outranksActor in a grantStub marks every target user as holding privileges the caller lacks.
+const outranksActor = "<target outranks actor>"
+
+func (s grantStub) CanManageUser(context.Context, int64, pgtype.UUID) (bool, error) {
+	return !s[outranksActor], nil
+}
+
 // unitsStub allows only the listed units.
 type unitsStub map[int64]bool
 
@@ -85,6 +92,39 @@ func TestReplaceUserRolesAssignsRolesAtUnits(t *testing.T) {
 				if got := roles.replaced[i].OrganisationUnitID; got == nil || *got != unit {
 					t.Fatalf("assignment %d unit %v, want %d", i, got, unit)
 				}
+			}
+		})
+	}
+}
+
+func TestUserChangesRequireHoldingTheTargetsPrivileges(t *testing.T) {
+	const target = "0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e"
+	primary := int64(4)
+	for _, c := range []struct {
+		name, method, path, body string
+		serve                    func(*handler.Handler) http.HandlerFunc
+	}{
+		{"deactivate", http.MethodPut, "/api/v1/users/" + target, `{"username":"kisenyi","email":"k@example.com","status":"inactive","is_active":false}`,
+			func(h *handler.Handler) http.HandlerFunc { return h.UpdateUser }},
+		{"replace roles", http.MethodPut, "/api/v1/users/" + target + "/roles", `{"role_names":["Clerk"]}`,
+			func(h *handler.Handler) http.HandlerFunc { return h.ReplaceUserRoles }},
+		{"assign primary role", http.MethodPut, "/api/v1/users/" + target + "/role", `{"role_name":"Clerk"}`,
+			func(h *handler.Handler) http.HandlerFunc { return h.AssignUserRole }},
+		{"delete", http.MethodDelete, "/api/v1/users/" + target, ``,
+			func(h *handler.Handler) http.HandlerFunc { return h.DeleteResource("users") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			roles := &roleAssignmentStub{primary: &primary}
+			h := handler.NewWithRoleManagement(roles, unitsStub{4: true}, grantStub{outranksActor: true})
+			req := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
+			req.SetPathValue("uuid", target)
+			res := httptest.NewRecorder()
+			serveAs("district_admin", c.serve(h), res, req)
+			if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "holds privileges you don't") {
+				t.Fatalf("got %d: %s", res.Code, res.Body.String())
+			}
+			if roles.replaced != nil {
+				t.Fatalf("roles changed: %v", roles.replaced)
 			}
 		})
 	}
