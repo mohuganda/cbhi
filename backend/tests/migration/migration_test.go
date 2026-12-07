@@ -158,7 +158,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261204170000") {
+	if err != nil || !strings.Contains(out, "version: 20261204180000") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Re-running the two pre-golang-migrate migrations over their own changes must succeed.

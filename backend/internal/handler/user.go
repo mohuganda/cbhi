@@ -158,6 +158,9 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role not found"})
 		return
+	} else if errors.Is(err, repository.ErrRoleLevel) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": roleLevelMessage(err)})
+		return
 	} else if errors.Is(err, repository.ErrLastAdministrator) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
@@ -205,6 +208,9 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "one or more roles were not found"})
+		return
+	} else if errors.Is(err, repository.ErrRoleLevel) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": roleLevelMessage(err)})
 		return
 	} else if errors.Is(err, repository.ErrLastAdministrator) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -401,6 +407,10 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role not found"})
 		return
 	}
+	if errors.Is(err, repository.ErrRoleLevel) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": roleLevelMessage(err)})
+		return
+	}
 	if err != nil {
 		slog.Error("create user", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create user"})
@@ -515,4 +525,13 @@ func rejectSelf(w http.ResponseWriter, r *http.Request, target pgtype.UUID, mess
 func deactivates(status string, isActive bool) bool {
 	status = strings.TrimSpace(status)
 	return !isActive || (status != "" && !strings.EqualFold(status, "active"))
+}
+
+// roleLevelMessage drops wrapping such as "create user: " from a role level error.
+func roleLevelMessage(err error) string {
+	message := err.Error()
+	if index := strings.Index(message, repository.ErrRoleLevel.Error()); index >= 0 {
+		return message[index:]
+	}
+	return message
 }

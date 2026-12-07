@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -82,14 +83,14 @@ func TestReplaceActiveRolesAtUnits(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE "user"(id bigint,uuid uuid,is_current boolean,is_active boolean DEFAULT TRUE,status text DEFAULT 'active');
- CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean,role_code text);
- CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_name text);
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean,role_code text,min_level integer DEFAULT 1,max_level integer DEFAULT 7);
+ CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_name text,hierarchy_level integer);
  CREATE TEMP TABLE user_organization(id bigint,user_id bigint,organisation_unit_id bigint,is_primary boolean,status text,effective_to date);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,
   effective_end_date timestamp,is_primary boolean,assigned_at timestamp,assigned_by text);
  INSERT INTO "user" VALUES(7,'0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e',TRUE);
- INSERT INTO role VALUES(1,'Clerk',TRUE),(2,'Manager',TRUE);
- INSERT INTO organisation_unit_hierrachy VALUES(4,'Facility A'),(5,'Region B');
+ INSERT INTO role(id,role_name,is_current,min_level,max_level) VALUES(1,'Clerk',TRUE,3,7),(2,'Manager',TRUE,1,6),(3,'Receptionist',TRUE,6,7);
+ INSERT INTO organisation_unit_hierrachy VALUES(4,'Facility A',6),(5,'Region B',2);
  INSERT INTO user_organization VALUES(1,7,4,TRUE,'ACTIVE',NULL);
  INSERT INTO user_role VALUES(7,1,4,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL,TRUE,CURRENT_TIMESTAMP,'seed');`); err != nil {
 		t.Fatal(err)
@@ -112,6 +113,23 @@ func TestReplaceActiveRolesAtUnits(t *testing.T) {
 	}
 	if unit, err := roles.PrimaryUnit(ctx, uuid); err != nil || unit == nil || *unit != 4 {
 		t.Fatalf("primary unit %v, %v", unit, err)
+	}
+	// Task 44: a role newly given outside its level range is refused.
+	if err := roles.ReplaceActive(ctx, uuid, []model.RoleAssignment{{RoleName: "Receptionist", OrganisationUnitID: &region}}, "admin"); !errors.Is(err, repository.ErrRoleLevel) {
+		t.Fatalf("receptionist at a region: %v", err)
+	}
+	if err := roles.AssignPrimary(ctx, uuid, model.RoleAssignment{RoleName: "Receptionist", OrganisationUnitID: &region}, "admin"); !errors.Is(err, repository.ErrRoleLevel) {
+		t.Fatalf("primary receptionist at a region: %v", err)
+	}
+	// An assignment the user already holds is kept even when the range later excludes it.
+	if _, err := tx.Exec(ctx, `UPDATE role SET min_level = 7 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := roles.ReplaceActive(ctx, uuid, []model.RoleAssignment{{RoleName: "Manager", OrganisationUnitID: &region}, {RoleName: "Clerk"}}, "admin"); err != nil {
+		t.Fatalf("keeping a held assignment: %v", err)
+	}
+	if err := roles.ReplaceActive(ctx, uuid, []model.RoleAssignment{{RoleName: "Clerk", OrganisationUnitID: &region}}, "admin"); !errors.Is(err, repository.ErrRoleLevel) {
+		t.Fatalf("clerk newly at a region: %v", err)
 	}
 }
 

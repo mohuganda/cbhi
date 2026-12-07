@@ -84,6 +84,9 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 	if err != nil {
 		return nil, err
 	}
+	if err := checkRoleLevel(ctx, tx, created.ID, roleID, &unitID); err != nil {
+		return nil, err
+	}
 
 	const assignRoleQuery = `
 		INSERT INTO user_role (

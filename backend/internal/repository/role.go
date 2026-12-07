@@ -38,6 +38,31 @@ func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
 }
 
 // primaryUnit is the user's ($1) primary active organisation unit.
+// ErrRoleLevel means a role was newly given at a unit outside the role's level range.
+var ErrRoleLevel = errors.New("role is outside its organisation level range")
+
+// checkRoleLevel refuses a role newly given at a unit outside its range; assignments the user already holds are kept.
+func checkRoleLevel(ctx context.Context, tx pgx.Tx, userID, roleID int64, unit *int64) error {
+	var name string
+	var minLevel, maxLevel int
+	var level *int
+	var held bool
+	err := tx.QueryRow(ctx, `WITH target AS (SELECT COALESCE($3, `+primaryUnit+`) AS unit)
+ SELECT role.role_name, role.min_level, role.max_level, place.hierarchy_level,
+  EXISTS (SELECT 1 FROM user_role held_role WHERE held_role.user_id = $1 AND held_role.role_id = $2
+   AND held_role.organisation_unit_id = target.unit AND held_role.effective_start_date <= CURRENT_TIMESTAMP
+   AND (held_role.effective_end_date IS NULL OR held_role.effective_end_date > CURRENT_TIMESTAMP))
+ FROM role CROSS JOIN target LEFT JOIN organisation_unit_hierrachy place ON place.id = target.unit
+ WHERE role.id = $2`, userID, roleID, unit).Scan(&name, &minLevel, &maxLevel, &level, &held)
+	if err != nil {
+		return fmt.Errorf("check role level: %w", err)
+	}
+	if held || level == nil || (*level >= minLevel && *level <= maxLevel) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s can only be assigned at levels %d to %d", ErrRoleLevel, name, minLevel, maxLevel)
+}
+
 const primaryUnit = `(SELECT organisation_unit_id FROM user_organization WHERE user_id = $1 AND status = 'ACTIVE'
  AND (effective_to IS NULL OR effective_to >= CURRENT_DATE) ORDER BY is_primary DESC, id LIMIT 1)`
 
@@ -114,6 +139,9 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 		} else if err != nil {
 			return fmt.Errorf("find role %q: %w", assignment.RoleName, err)
 		}
+		if err := checkRoleLevel(ctx, tx, userID, roleID, assignment.OrganisationUnitID); err != nil {
+			return err
+		}
 		roleIDs = append(roleIDs, roleID)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE user_role SET effective_end_date = CURRENT_TIMESTAMP WHERE user_id = $1 AND (effective_end_date IS NULL OR effective_end_date > CURRENT_TIMESTAMP)`, userID); err != nil {
@@ -162,6 +190,9 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 		return ErrRoleNotFound
 	} else if err != nil {
 		return fmt.Errorf("find assigned role: %w", err)
+	}
+	if err := checkRoleLevel(ctx, tx, userID, roleID, assignment.OrganisationUnitID); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE user_role SET effective_end_date = CURRENT_TIMESTAMP WHERE user_id = $1 AND is_primary = TRUE AND (effective_end_date IS NULL OR effective_end_date > CURRENT_TIMESTAMP)`, userID); err != nil {
 		return fmt.Errorf("expire primary role: %w", err)

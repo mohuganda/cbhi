@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -175,5 +176,23 @@ func TestUserManagementIsLimitedToTheAdministratorsUnits(t *testing.T) {
 		if res.Code != http.StatusNotFound {
 			t.Fatalf("%s outside scope: %d %s", name, res.Code, res.Body.String())
 		}
+	}
+}
+
+type levelRoleStub struct{ roleAssignmentStub }
+
+func (*levelRoleStub) ReplaceActive(context.Context, pgtype.UUID, []model.RoleAssignment, string) error {
+	return fmt.Errorf("replace roles: %w: Receptionist can only be assigned at levels 6 to 7", repository.ErrRoleLevel)
+}
+
+func TestRoleOutsideItsLevelRangeIsBadRequest(t *testing.T) {
+	primary := int64(4)
+	h := handler.NewWithRoleManagement(&levelRoleStub{roleAssignmentStub{primary: &primary}}, unitsStub{4: true}, grantStub{})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/users/0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e/roles", strings.NewReader(`{"role_names":["Receptionist"]}`))
+	req.SetPathValue("uuid", "0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e")
+	res := httptest.NewRecorder()
+	serveAs("admin", h.ReplaceUserRoles, res, req)
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "Receptionist can only be assigned at levels 6 to 7") || strings.Contains(res.Body.String(), "replace roles:") {
+		t.Fatalf("got %d %s", res.Code, res.Body.String())
 	}
 }
