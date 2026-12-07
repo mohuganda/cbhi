@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS idx_organisation_unit_hierrachy_parent_id;

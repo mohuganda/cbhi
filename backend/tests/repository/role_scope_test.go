@@ -234,3 +234,60 @@ func TestCanManageUser(t *testing.T) {
 		}
 	}
 }
+
+// Opt-in PostgreSQL test of the write policy (Task 45): writes flow down the tree like reads,
+// but only through a role that grants the write privilege.
+func TestWritesFlowDownThroughTheWritePrivilege(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// Country 1 > regions 2, 4 > facilities 3 (under 2), 5 (under 4).
+	// User 7: viewer (MEMBER_VIEW) at region 2. User 8: editor (MEMBER_VIEW, MEMBER_UPDATE) at region 4.
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean);
+ CREATE TEMP TABLE privilege(id bigint,privilege_code text,status text);
+ CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,'ACTIVE',TRUE),(2,1,'ACTIVE',TRUE),(3,2,'ACTIVE',TRUE),(4,1,'ACTIVE',TRUE),(5,4,'ACTIVE',TRUE);
+ INSERT INTO privilege VALUES(1,'MEMBER_VIEW','ACTIVE'),(2,'MEMBER_UPDATE','ACTIVE');
+ INSERT INTO role VALUES(1,TRUE),(2,TRUE);
+ INSERT INTO role_privilege VALUES(1,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(2,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(2,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL);
+ INSERT INTO user_role VALUES(7,1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(8,2,4,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL);`); err != nil {
+		t.Fatal(err)
+	}
+	repo := repository.NewOrganisationRepository(tx)
+	for _, c := range []struct {
+		name      string
+		user      int64
+		privilege string
+		unit      int64
+		want      bool
+	}{
+		{"viewer reads below their region", 7, "MEMBER_VIEW", 3, true},
+		{"viewer cannot write anywhere", 7, "MEMBER_UPDATE", 3, false},
+		{"viewer cannot write at their own unit", 7, "MEMBER_UPDATE", 2, false},
+		{"editor writes at their region", 8, "MEMBER_UPDATE", 4, true},
+		{"editor writes at facilities below", 8, "MEMBER_UPDATE", 5, true},
+		{"editor cannot write in another region", 8, "MEMBER_UPDATE", 3, false},
+	} {
+		got, err := repo.CanAccessUnit(model.WithScopePrivileges(ctx, []string{c.privilege}), c.user, c.unit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
