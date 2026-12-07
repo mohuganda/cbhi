@@ -59,7 +59,7 @@ func (r *OrganisationRepository) Create(ctx context.Context, item *model.Organis
 		-- Owned by the chosen unit, otherwise the creator's primary unit.
 		COALESCE($12, (SELECT membership.organisation_unit_id FROM "user" creator
 		 JOIN user_organization membership ON membership.user_id = creator.id
-		 WHERE creator.username = $11 AND creator.is_current = TRUE AND membership.status = 'ACTIVE'
+		 WHERE creator.username = $13 AND creator.is_current = TRUE AND membership.status = 'ACTIVE'
 		 AND membership.effective_from <= CURRENT_DATE AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
 		 ORDER BY membership.is_primary DESC, membership.effective_from DESC, membership.id DESC LIMIT 1)))
 	RETURNING id, code, name, type_id, parent, location, registration_number,
@@ -75,7 +75,7 @@ func (r *OrganisationRepository) Create(ctx context.Context, item *model.Organis
 	LEFT JOIN organisation_unit_hierrachy unit ON unit.id = inserted.organisation_unit_id`, item.Code, item.Name, item.TypeID,
 		item.ParentID, item.LocationID, item.RegistrationNumber,
 		item.TaxIdentificationNumber, item.PhoneNumber, item.Email,
-		item.RegistrationDate, item.CreatedBy, item.OrganisationUnitID), created)
+		item.RegistrationDate, item.CreatedBy, item.OrganisationUnitID, item.CreatedBy), created)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errors.New("organisation type not found")
 	}

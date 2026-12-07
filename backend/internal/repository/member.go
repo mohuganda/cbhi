@@ -236,7 +236,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			(SELECT membership.organisation_unit_id FROM "user" creator
 			 JOIN user_organization membership ON membership.user_id = creator.id AND membership.status = 'ACTIVE'
 			 AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
-			 WHERE creator.username = $19 AND creator.is_current ORDER BY membership.is_primary DESC, membership.id LIMIT 1)
+			 WHERE creator.username = $22 AND creator.is_current ORDER BY membership.is_primary DESC, membership.id LIMIT 1)
 		)
 		RETURNING id, uuid, COALESCE(number, '') AS number, national_id_number, first_name, last_name,
 			gender, date_of_birth, deceased, date_of_death, primary_phone_number,
@@ -249,6 +249,8 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		m.AlternatePhoneNumber, m.Email, m.Occupation, m.LevelOfEducation,
 		m.PhotoURL, m.BiometricID, m.Status, m.IsCurrent, m.LocationID,
 		m.CreatedBy, m.UpdatedBy, m.Nationality,
+		// The creator again as its own parameter: member.created_by and "user".username have different types.
+		m.CreatedBy,
 	))
 	if isUniqueViolation(err, "national") {
 		return nil, ErrDuplicateNationalID

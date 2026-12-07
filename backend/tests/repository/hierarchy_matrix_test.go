@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -174,5 +175,53 @@ func TestHierarchyAccessMatrix(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Opt-in PostgreSQL test on the real tables, rolled back: new members and organisations take the creator's primary unit.
+func TestNewRecordsTakeTheCreatorsUnit(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var unit, typeID int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM organisation_unit_hierrachy WHERE hierarchy_level = 6 ORDER BY id LIMIT 1`).Scan(&unit); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT min(id) FROM organisation_type`).Scan(&typeID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `WITH creator AS (INSERT INTO "user"(username,password_hash,email,status,created_by) VALUES('t-creator','x','t-creator@example.com','active','test') RETURNING id)
+ INSERT INTO user_organization(user_id,organisation_unit_id,is_primary,created_by) SELECT id, $1, TRUE, 'test' FROM creator`, unit); err != nil {
+		t.Fatal(err)
+	}
+	country, code := "Uganda", "RESIDENTIAL"
+	member, err := repository.NewMemberRepository(tx).Register(ctx, &model.MemberRegistration{
+		Member:  model.Member{Number: "T-CREATOR-1", FirstName: "New", LastName: "Member", DateOfBirth: time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC), Status: "active", CreatedBy: "t-creator"},
+		Address: model.MemberAddress{Country: &country, AddressTypeCode: code, Status: "active", EffectiveStartDate: time.Now()},
+	})
+	if err != nil {
+		t.Fatalf("register member: %v", err)
+	}
+	var memberUnit int64
+	if err := tx.QueryRow(ctx, `SELECT organisation_unit_id FROM member WHERE id = $1`, member.ID).Scan(&memberUnit); err != nil || memberUnit != unit {
+		t.Fatalf("member unit = %d (%v), want %d", memberUnit, err, unit)
+	}
+	org, err := repository.NewOrganisationRepository(tx).Create(ctx, &model.Organisation{Code: "T-ORG-1", Name: "New organisation", TypeID: typeID, CreatedBy: "t-creator"})
+	if err != nil {
+		t.Fatalf("create organisation: %v", err)
+	}
+	if org.OrganisationUnitID == nil || *org.OrganisationUnitID != unit {
+		t.Fatalf("organisation unit = %v, want %d", org.OrganisationUnitID, unit)
 	}
 }
