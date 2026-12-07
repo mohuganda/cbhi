@@ -766,3 +766,6 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
   /* Eligible services: the column header is hidden, so each value shows its own label. */
   .eligible-services-list dt { position: static; width: auto; height: auto; margin-bottom: 2px; overflow: visible; clip: auto; color: #6f6963; font-size: 10px; font-weight: 400; white-space: normal; }
 }
+.role-privilege-list { margin: 0 0 1rem; padding-left: 1.1rem; font-size: 0.8125rem; line-height: 1.6; }
+.role-privilege-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
+.role-privilege-group { border: 0; margin: 0; padding: 0; }

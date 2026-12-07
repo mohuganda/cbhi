@@ -29,8 +29,17 @@ export function listUsers() {
   return getJSON<APIUser[]>("/api/v1/users");
 }
 
-export type APIRole = { id: number; role_name: string };
+export type APIRole = { id: number; role_name: string; role_code?: string; description?: string; min_level?: number; max_level?: number };
 export function listRoles() { return getJSON<APIRole[]>("/api/v1/roles"); }
+
+export type APIPrivilege = { id: number; privilege_code: string; privilege_name: string; description?: string };
+export type RoleInput = { role_code?: string; role_name: string; description: string | null; min_level: number; max_level: number };
+const json = (method: string, body: unknown) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export function listPrivileges() { return getJSON<APIPrivilege[]>("/api/v1/privileges"); }
+export function getRolePrivileges(roleID: number) { return getJSON<{ privilege_codes: string[] }>(`/api/v1/roles/${roleID}/privileges`); }
+export function createRole(input: RoleInput) { return getJSON<APIRole>("/api/v1/roles", json("POST", input)); }
+export function updateRole(roleID: number, input: RoleInput) { return getJSON<APIRole>(`/api/v1/roles/${roleID}`, json("PUT", input)); }
+export function replaceRolePrivileges(roleID: number, codes: string[]) { return getJSON(`/api/v1/roles/${roleID}/privileges`, json("PUT", { privilege_codes: codes })); }
 
 export type CreateUserPayload = {
   username: string; password: string; first_name: string | null; middle_name: string | null; last_name: string | null;

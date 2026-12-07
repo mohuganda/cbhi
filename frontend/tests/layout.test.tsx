@@ -17,6 +17,7 @@ import { DashboardPage, DemographicsChart, FinancialSummary } from '../src/compo
 import { AppLayout } from '../src/components/layout/AppLayout';
 import { FormSection, FormNavigation, RegistrationHeader, RegistrationForm, FormActions } from '../src/components/layout/Registration';
 import { ListPage, PageHeading } from '../src/components/layout/ListPage';
+import { RolesPrivileges } from '../src/components/admin/RolesPrivileges';
 const h = React.createElement;
 test('application shell keeps navigation and content in a consistent order', () => {
  const html = renderToStaticMarkup(h(AppLayout, { switcher: 'SWITCHER', sidebar: 'SIDEBAR', topbar: 'TOPBAR', administration: 'ADMIN' }, 'CONTENT'));
@@ -207,4 +208,11 @@ test('other administrative costs show their saved description in the editor, his
  assert.doesNotMatch(create, /name="cost-description-0"/);
  assert.equal(ledgerLines(record)[0].type, 'Other: Office supplies');
  assert.match(financialLedgerCSV(ledgerLines(record)), /"Other: Office supplies","—","—","GoV","25.00"/);
+});
+
+test('roles and privileges page offers role creation only with ROLE_CREATE', () => {
+ const withCreate = renderToStaticMarkup(h(RolesPrivileges,{searchQuery:'',onSearchChange:()=>{},canCreate:true,canUpdate:true,canAssign:true}));
+ for (const text of ['Roles &amp; Privileges','Add role','Can be assigned at','No role selected']) assert.ok(withCreate.includes(text),text);
+ const readOnly = renderToStaticMarkup(h(RolesPrivileges,{searchQuery:'',onSearchChange:()=>{},canCreate:false,canUpdate:false,canAssign:false}));
+ assert.ok(!readOnly.includes('Add role'));
 });
