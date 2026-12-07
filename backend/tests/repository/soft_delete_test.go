@@ -37,7 +37,7 @@ func TestSoftDeletePostgres(t *testing.T) {
 	for _, table := range targets {
 		_, err = tx.Exec(ctx, `CREATE TEMP TABLE `+pgx.Identifier{table}.Sanitize()+`(
    id bigint PRIMARY KEY, uuid uuid DEFAULT gen_random_uuid(), status text DEFAULT 'ACTIVE', note text DEFAULT 'retain',
-   organisation_unit_id bigint, scheme_id bigint, policy_id bigint, member_id bigint, policy_member_id bigint, provider_id bigint, encounter_id bigint,
+   organisation_unit_id bigint, group_id bigint, scheme_id bigint, policy_id bigint, member_id bigint, policy_member_id bigint, provider_id bigint, encounter_id bigint,
    parent_id bigint, org_unit_name text DEFAULT 'Unit', role_name text DEFAULT 'Role', role_code text DEFAULT 'ROLE', group_number text, group_name text, group_type_id bigint,
    registration_date date, registration_number text, phone_number text, email text, created_at timestamp DEFAULT CURRENT_TIMESTAMP,
    created_by text DEFAULT 'tester', updated_at timestamp DEFAULT CURRENT_TIMESTAMP, updated_by text,
@@ -51,7 +51,7 @@ func TestSoftDeletePostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO `+pgx.Identifier{table}.Sanitize()+`(id,organisation_unit_id,scheme_id,policy_id,member_id,policy_member_id,provider_id,encounter_id) VALUES(1,1,1,1,1,1,1,1),(2,2,2,2,2,2,2,2)`)
+		_, err = tx.Exec(ctx, `INSERT INTO `+pgx.Identifier{table}.Sanitize()+`(id,organisation_unit_id,group_id,scheme_id,policy_id,member_id,policy_member_id,provider_id,encounter_id) VALUES(1,1,1,1,1,1,1,1,1),(2,2,2,2,2,2,2,2,2)`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func TestSoftDeletePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	global := map[string]bool{"groups": true, "group-types": true, "organisations": true, "organisation-types": true, "locations": true, "services": true, "roles": true, "relationship-types": true}
+	global := map[string]bool{"groups": true, "group-types": true, "organisation-types": true, "locations": true, "services": true, "roles": true, "relationship-types": true}
 	for resource, table := range targets {
 		t.Run(resource, func(t *testing.T) {
 			sub, err := tx.Begin(ctx)
@@ -122,6 +122,13 @@ func TestSoftDeletePostgres(t *testing.T) {
 	}
 	if err = repository.NewSoftDeleteRepository(tx).Delete(ctx, "policy-members", int64(2), 7); !errors.Is(err, repository.ErrDeleteNotFound) {
 		t.Fatalf("cross-scheme enrollment deletion: %v", err)
+	}
+	// A member in scope does not open a group membership in a group owned elsewhere.
+	if _, err = tx.Exec(ctx, `UPDATE group_member SET member_id=1 WHERE id=2`); err != nil {
+		t.Fatal(err)
+	}
+	if err = repository.NewSoftDeleteRepository(tx).Delete(ctx, "group-members", int64(2), 7); !errors.Is(err, repository.ErrDeleteNotFound) {
+		t.Fatalf("group membership in an out-of-scope group: %v", err)
 	}
 	// Exercise real list/count/search queries: deleted matches must never leak
 	// through OR search predicates or inflate pagination totals.

@@ -10,13 +10,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
 func (h *Handler) ListOrganisations(w http.ResponseWriter, r *http.Request) {
 	page := positiveQueryInt(r, "page", 1, 1_000_000)
 	pageSize := positiveQueryInt(r, "page_size", 25, 100)
-	items, total, err := h.organisations.ListPage(r.Context(), page, pageSize)
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	items, total, err := h.organisations.ListPage(r.Context(), principal.UserID, page, pageSize)
 	if err != nil {
 		slog.Error("list organisations", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list organisations"})

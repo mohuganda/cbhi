@@ -87,8 +87,7 @@ type GroupAccessChecker interface {
 }
 
 type OrganisationLister interface {
-	List(context.Context) ([]model.Organisation, error)
-	ListPage(context.Context, int, int) ([]model.Organisation, int64, error)
+	ListPage(context.Context, int64, int, int) ([]model.Organisation, int64, error)
 	Create(context.Context, *model.Organisation) (*model.Organisation, error)
 	ListTypes(context.Context) ([]model.OrganisationType, error)
 }

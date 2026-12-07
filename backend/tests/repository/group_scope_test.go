@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"sort"
 	"testing"
 	"time"
@@ -133,5 +134,51 @@ func TestGroupOrganisationHierarchy(t *testing.T) {
 	}
 	if _, err := register(104, "G-ORPHAN"); !errors.Is(err, repository.ErrNoOrganisationUnit) {
 		t.Fatalf("creator without unit: %v, want ErrNoOrganisationUnit", err)
+	}
+}
+
+// Opt-in PostgreSQL test: organisations are listed through their owning unit.
+func TestOrganisationScope(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// Country 1 > regions 2, 3. User 101 national, 102 at region 2.
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE role(id bigint,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ CREATE TEMP TABLE organisation_type(id bigint,name text);
+ CREATE TEMP TABLE organization (LIKE public.organization INCLUDING DEFAULTS INCLUDING IDENTITY);
+ INSERT INTO organisation_unit_hierrachy(id,parent_id,status) VALUES(1,NULL,'ACTIVE'),(2,1,'ACTIVE'),(3,1,'ACTIVE');
+ INSERT INTO role(id) VALUES(1);
+ INSERT INTO user_role VALUES(101,1,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(102,1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL);
+ INSERT INTO organisation_type VALUES(2,'Healthcare Provider');
+ INSERT INTO organization(code,name,type_id,created_by,organisation_unit_id) VALUES('A','In region A',2,'test',2),('B','In region B',2,'test',3),('N','National',2,'test',1);`); err != nil {
+		t.Fatal(err)
+	}
+	repo := repository.NewOrganisationRepository(tx)
+	for user, want := range map[int64][]string{101: {"A", "B", "N"}, 102: {"A"}, 103: {}} {
+		items, total, err := repo.ListPage(ctx, user, 1, 25)
+		if err != nil {
+			t.Fatal(err)
+		}
+		codes := []string{}
+		for _, item := range items {
+			codes = append(codes, item.Code)
+		}
+		sort.Strings(codes)
+		if !reflect.DeepEqual(codes, want) || total != int64(len(want)) {
+			t.Fatalf("user %d: got %v (total %d), want %v", user, codes, total, want)
+		}
 	}
 }

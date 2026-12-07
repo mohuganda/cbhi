@@ -15,24 +15,21 @@ func NewOrganisationRepository(db DBTX) *OrganisationRepository {
 	return &OrganisationRepository{db: db}
 }
 
-func (r *OrganisationRepository) List(ctx context.Context) ([]model.Organisation, error) {
-	items, _, err := r.ListPage(ctx, 1, 1_000_000)
-	return items, err
-}
-
-func (r *OrganisationRepository) ListPage(ctx context.Context, page, pageSize int) ([]model.Organisation, int64, error) {
+// ListPage returns organisations owned by units in the user's scope.
+func (r *OrganisationRepository) ListPage(ctx context.Context, userID int64, page, pageSize int) ([]model.Organisation, int64, error) {
 	var total int64
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM organization WHERE is_current=TRUE`).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, AccessibleUnits(ctx)+`SELECT COUNT(*) FROM organization
+		WHERE is_current=TRUE AND organisation_unit_id IN (SELECT id FROM accessible)`, userID).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count organisations: %w", err)
 	}
-	rows, err := r.db.Query(ctx, `SELECT organization.id, organization.code, organization.name,
+	rows, err := r.db.Query(ctx, AccessibleUnits(ctx)+`SELECT organization.id, organization.code, organization.name,
 		organization.type_id, organisation_type.name, organization.parent, organization.location,
 		organization.registration_number, organization.tax_identificationo_number,
 		organization.phone_number, organization.email, organization.registration_date,
 		organization.created_by, organization.created_at
 		FROM organization JOIN organisation_type ON organisation_type.id = organization.type_id
-		WHERE organization.is_current=TRUE
-		ORDER BY organization.name, organization.id LIMIT $1 OFFSET $2`, pageSize, (page-1)*pageSize)
+		WHERE organization.is_current=TRUE AND organization.organisation_unit_id IN (SELECT id FROM accessible)
+		ORDER BY organization.name, organization.id LIMIT $2 OFFSET $3`, userID, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list organisations: %w", err)
 	}
@@ -56,8 +53,14 @@ func (r *OrganisationRepository) Create(ctx context.Context, item *model.Organis
 	err := scanOrganisation(r.db.QueryRow(ctx, `WITH inserted AS (
 	INSERT INTO organization (
 		code, name, type_id, parent, location, registration_number,
-		tax_identificationo_number, phone_number, email, registration_date, created_by
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		tax_identificationo_number, phone_number, email, registration_date, created_by, organisation_unit_id
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+		-- Owned by the creator's primary unit.
+		(SELECT membership.organisation_unit_id FROM "user" creator
+		 JOIN user_organization membership ON membership.user_id = creator.id
+		 WHERE creator.username = $11 AND creator.is_current = TRUE AND membership.status = 'ACTIVE'
+		 AND membership.effective_from <= CURRENT_DATE AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+		 ORDER BY membership.is_primary DESC, membership.effective_from DESC, membership.id DESC LIMIT 1))
 	RETURNING id, code, name, type_id, parent, location, registration_number,
 		tax_identificationo_number, phone_number, email, registration_date,
 		created_by, created_at
