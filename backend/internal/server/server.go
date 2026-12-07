@@ -94,6 +94,11 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handle("GET /api/v1/users", http.HandlerFunc(h.ListUsers))
 	handle("PUT /api/v1/users/{uuid}", http.HandlerFunc(h.UpdateUser))
 	handle("GET /api/v1/roles", http.HandlerFunc(h.ListRoles))
+	handle("POST /api/v1/roles", http.HandlerFunc(h.CreateRole))
+	handle("PUT /api/v1/roles/{id}", http.HandlerFunc(h.UpdateRole))
+	handle("GET /api/v1/roles/{id}/privileges", http.HandlerFunc(h.GetRolePrivileges))
+	handle("PUT /api/v1/roles/{id}/privileges", http.HandlerFunc(h.ReplaceRolePrivileges))
+	handle("GET /api/v1/privileges", http.HandlerFunc(h.ListPrivileges))
 	handle("PUT /api/v1/users/{uuid}/role", http.HandlerFunc(h.AssignUserRole))
 	handle("PUT /api/v1/users/{uuid}/roles", http.HandlerFunc(h.ReplaceUserRoles))
 	handle("POST /api/v1/members", http.HandlerFunc(h.RegisterMember))
@@ -275,14 +280,19 @@ var routeAccess = map[string][]string{
 	"POST /api/v1/provider-services":         {"PRODUCT_PROVIDER_MANAGE"},
 	"DELETE /api/v1/provider-services/{id}":  {"PRODUCT_PROVIDER_MANAGE"},
 
-	"GET /api/v1/users":              {"USER_VIEW"},
-	"POST /api/v1/users":             {"USER_CREATE"},
-	"PUT /api/v1/users/{uuid}":       {"USER_UPDATE"},
-	"DELETE /api/v1/users/{uuid}":    {"USER_DEACTIVATE"},
-	"PUT /api/v1/users/{uuid}/role":  {"USER_ROLE_ASSIGN"},
-	"PUT /api/v1/users/{uuid}/roles": {"USER_ROLE_ASSIGN"},
-	"GET /api/v1/roles":              {"ROLE_VIEW", "USER_ROLE_ASSIGN"},
-	"DELETE /api/v1/roles/{id}":      {"ROLE_UPDATE"},
+	"GET /api/v1/users":                 {"USER_VIEW"},
+	"POST /api/v1/users":                {"USER_CREATE"},
+	"PUT /api/v1/users/{uuid}":          {"USER_UPDATE"},
+	"DELETE /api/v1/users/{uuid}":       {"USER_DEACTIVATE"},
+	"PUT /api/v1/users/{uuid}/role":     {"USER_ROLE_ASSIGN"},
+	"PUT /api/v1/users/{uuid}/roles":    {"USER_ROLE_ASSIGN"},
+	"GET /api/v1/roles":                 {"ROLE_VIEW", "USER_ROLE_ASSIGN"},
+	"POST /api/v1/roles":                {"ROLE_CREATE"},
+	"PUT /api/v1/roles/{id}":            {"ROLE_UPDATE"},
+	"GET /api/v1/roles/{id}/privileges": {"ROLE_VIEW", "PRIVILEGE_VIEW"},
+	"PUT /api/v1/roles/{id}/privileges": {"PRIVILEGE_ASSIGN"},
+	"GET /api/v1/privileges":            {"ROLE_VIEW", "PRIVILEGE_VIEW"},
+	"DELETE /api/v1/roles/{id}":         {"ROLE_UPDATE"},
 
 	"POST /api/v1/organisations":             {"ORGANIZATION_CREATE"},
 	"DELETE /api/v1/organisations/{id}":      {"ORGANIZATION_UPDATE"},

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,7 +19,7 @@ type RoleRepository struct{ db DBTX }
 func NewRoleRepository(db DBTX) *RoleRepository { return &RoleRepository{db: db} }
 
 func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
-	const query = `SELECT id, role_name FROM role WHERE is_current=TRUE ORDER BY role_name`
+	const query = `SELECT id, role_code, role_name, description, min_level, max_level FROM role WHERE is_current=TRUE ORDER BY role_name`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list roles: %w", err)
@@ -26,7 +28,7 @@ func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
 	roles := make([]model.Role, 0)
 	for rows.Next() {
 		var role model.Role
-		if err := rows.Scan(&role.ID, &role.RoleName); err != nil {
+		if err := rows.Scan(&role.ID, &role.RoleCode, &role.RoleName, &role.Description, &role.MinLevel, &role.MaxLevel); err != nil {
 			return nil, fmt.Errorf("scan role: %w", err)
 		}
 		roles = append(roles, role)
@@ -349,4 +351,200 @@ func setAuditActor(ctx context.Context, tx pgx.Tx) error {
 		return fmt.Errorf("set audit actor: %w", err)
 	}
 	return nil
+}
+
+var (
+	ErrDuplicateRole     = errors.New("a role with this code or name already exists")
+	ErrPrivilegeNotFound = errors.New("one or more privileges were not found")
+	ErrPrivilegeNotHeld  = errors.New("you can only grant privileges you hold at the national level")
+	ErrInvalidRoleLevels = errors.New("levels must satisfy 1 <= min_level <= max_level <= 7")
+	roleCodePattern      = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,49}$`)
+	ErrInvalidRoleCode   = errors.New("role_code must be 2 to 50 upper-case letters, digits or underscores")
+)
+
+// ListPrivileges returns the active privileges roles can grant.
+func (r *RoleRepository) ListPrivileges(ctx context.Context) ([]model.Privilege, error) {
+	rows, err := r.db.Query(ctx, `SELECT id, privilege_code, privilege_name, description FROM privilege WHERE UPPER(status) = 'ACTIVE' ORDER BY privilege_code`)
+	if err != nil {
+		return nil, fmt.Errorf("list privileges: %w", err)
+	}
+	defer rows.Close()
+	items := make([]model.Privilege, 0)
+	for rows.Next() {
+		var item model.Privilege
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Description); err != nil {
+			return nil, fmt.Errorf("scan privilege: %w", err)
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// RolePrivileges returns the codes of the privileges a current role grants now.
+func (r *RoleRepository) RolePrivileges(ctx context.Context, roleID int64) ([]string, error) {
+	var exists bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE id = $1 AND is_current = TRUE)`, roleID).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("find role: %w", err)
+	}
+	if !exists {
+		return nil, ErrRoleNotFound
+	}
+	rows, err := r.db.Query(ctx, `SELECT privilege.privilege_code FROM role_privilege grant_row
+ JOIN privilege ON privilege.id = grant_row.privilege_id
+ WHERE grant_row.role_id = $1 AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+ AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)
+ ORDER BY privilege.privilege_code`, roleID)
+	if err != nil {
+		return nil, fmt.Errorf("list role privileges: %w", err)
+	}
+	defer rows.Close()
+	codes := make([]string, 0)
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		codes = append(codes, code)
+	}
+	return codes, rows.Err()
+}
+
+func validRole(role *model.Role, creating bool) error {
+	role.RoleName = strings.TrimSpace(role.RoleName)
+	if creating {
+		role.RoleCode = strings.ToUpper(strings.TrimSpace(role.RoleCode))
+		if !roleCodePattern.MatchString(role.RoleCode) {
+			return ErrInvalidRoleCode
+		}
+	}
+	if role.RoleName == "" || len(role.RoleName) > 100 {
+		return errors.New("role_name is required and must be at most 100 characters")
+	}
+	if role.MinLevel < 1 || role.MinLevel > role.MaxLevel || role.MaxLevel > 7 {
+		return ErrInvalidRoleLevels
+	}
+	return nil
+}
+
+// CreateRole adds a role with no privileges; grant them with ReplaceRolePrivileges.
+func (r *RoleRepository) CreateRole(ctx context.Context, role model.Role, createdBy string) (*model.Role, error) {
+	if err := validRole(&role, true); err != nil {
+		return nil, err
+	}
+	created := role
+	err := r.db.QueryRow(ctx, `INSERT INTO role (role_code, role_name, description, min_level, max_level, created_by)
+ SELECT $1::text, $2::text, $3::text, $4::integer, $5::integer, $6::text
+ WHERE NOT EXISTS (SELECT 1 FROM role WHERE is_current = TRUE AND (role_code = $1::text OR LOWER(role_name) = LOWER($2::text)))
+ RETURNING id`, role.RoleCode, role.RoleName, role.Description, role.MinLevel, role.MaxLevel, createdBy).Scan(&created.ID)
+	if errors.Is(err, pgx.ErrNoRows) || isUniqueViolation(err, "role") {
+		return nil, ErrDuplicateRole
+	}
+	if err != nil {
+		return nil, fmt.Errorf("create role: %w", err)
+	}
+	return &created, nil
+}
+
+// UpdateRole changes a role's name, description and level range; the code is fixed.
+func (r *RoleRepository) UpdateRole(ctx context.Context, role model.Role, updatedBy string) (*model.Role, error) {
+	if err := validRole(&role, false); err != nil {
+		return nil, err
+	}
+	updated := role
+	err := r.db.QueryRow(ctx, `UPDATE role SET role_name = $2::text, description = $3::text, min_level = $4::integer, max_level = $5::integer, updated_by = $6::text, updated_at = CURRENT_TIMESTAMP
+ WHERE id = $1 AND is_current = TRUE
+ AND NOT EXISTS (SELECT 1 FROM role other WHERE other.is_current = TRUE AND other.id <> $1 AND LOWER(other.role_name) = LOWER($2::text))
+ RETURNING role_code`, role.ID, role.RoleName, role.Description, role.MinLevel, role.MaxLevel, updatedBy).Scan(&updated.RoleCode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var exists bool
+		if r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE id = $1 AND is_current = TRUE)`, role.ID).Scan(&exists); exists {
+			return nil, ErrDuplicateRole
+		}
+		return nil, ErrRoleNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update role: %w", err)
+	}
+	return &updated, nil
+}
+
+// ReplaceRolePrivileges sets the privileges a role grants. Added privileges must be held by the actor through a
+// role at the national unit, because a role applies wherever it is assigned. Changes are audited by trigger.
+func (r *RoleRepository) ReplaceRolePrivileges(ctx context.Context, roleID int64, codes []string, actorID int64, actor string) error {
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return errors.New("replace role privileges: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin role privilege replacement: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE id = $1 AND is_current = TRUE FOR UPDATE)`, roleID).Scan(&exists); err != nil {
+		return fmt.Errorf("find role: %w", err)
+	}
+	if !exists {
+		return ErrRoleNotFound
+	}
+	var unknown int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM unnest($1::text[]) AS wanted(code)
+ WHERE NOT EXISTS (SELECT 1 FROM privilege WHERE privilege.privilege_code = wanted.code AND UPPER(privilege.status) = 'ACTIVE')`, codes).Scan(&unknown); err != nil {
+		return fmt.Errorf("check privileges: %w", err)
+	}
+	if unknown > 0 {
+		return ErrPrivilegeNotFound
+	}
+	const current = `grant_row.role_id = $1 AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+ AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)`
+	var notHeld int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM privilege WHERE privilege.privilege_code = ANY ($2::text[])
+ AND NOT EXISTS (SELECT 1 FROM role_privilege grant_row WHERE `+current+` AND grant_row.privilege_id = privilege.id)
+ AND NOT EXISTS (SELECT 1 FROM user_role assignment
+  JOIN organisation_unit_hierrachy unit ON unit.id = assignment.organisation_unit_id AND unit.parent_id IS NULL
+  JOIN role held ON held.id = assignment.role_id AND held.is_current = TRUE
+  JOIN role_privilege held_grant ON held_grant.role_id = held.id AND held_grant.privilege_id = privilege.id
+  WHERE assignment.user_id = $3 AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
+  AND held_grant.effective_start_date <= CURRENT_TIMESTAMP
+  AND (held_grant.effective_end_date IS NULL OR held_grant.effective_end_date > CURRENT_TIMESTAMP))`, roleID, codes, actorID).Scan(&notHeld); err != nil {
+		return fmt.Errorf("check held privileges: %w", err)
+	}
+	if notHeld > 0 {
+		return ErrPrivilegeNotHeld
+	}
+	if _, err := tx.Exec(ctx, `UPDATE role_privilege grant_row SET effective_end_date = CURRENT_TIMESTAMP, updated_by = $3, updated_at = CURRENT_TIMESTAMP
+ WHERE `+current+` AND grant_row.privilege_id NOT IN (SELECT id FROM privilege WHERE privilege_code = ANY ($2::text[]))`, roleID, codes, actor); err != nil {
+		return fmt.Errorf("end role privileges: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO role_privilege (role_id, privilege_id, effective_start_date, created_by)
+ SELECT $1, privilege.id, CURRENT_TIMESTAMP, $3 FROM privilege WHERE privilege.privilege_code = ANY ($2::text[])
+ AND NOT EXISTS (SELECT 1 FROM role_privilege grant_row WHERE `+current+` AND grant_row.privilege_id = privilege.id)`, roleID, codes, actor); err != nil {
+		return fmt.Errorf("grant role privileges: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit role privileges: %w", err)
+	}
+	return nil
+}
+
+// HoldsNationally reports whether the user holds the privilege through a role at the national unit.
+func (r *RoleRepository) HoldsNationally(ctx context.Context, userID int64, code string) (bool, error) {
+	var held bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_role assignment
+ JOIN organisation_unit_hierrachy unit ON unit.id = assignment.organisation_unit_id AND unit.parent_id IS NULL
+ JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+ JOIN role_privilege grant_row ON grant_row.role_id = role.id
+ JOIN privilege ON privilege.id = grant_row.privilege_id AND privilege.privilege_code = $2 AND UPPER(privilege.status) = 'ACTIVE'
+ WHERE assignment.user_id = $1 AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+ AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
+ AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+ AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP))`, userID, code).Scan(&held)
+	if err != nil {
+		return false, fmt.Errorf("check national privilege: %w", err)
+	}
+	return held, nil
 }

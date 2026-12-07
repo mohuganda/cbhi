@@ -41,6 +41,16 @@ type RoleGrantChecker interface {
 	CanManageUser(context.Context, int64, pgtype.UUID) (bool, error)
 }
 
+// RoleManager creates and edits roles and the privileges they grant (Task 47).
+type RoleManager interface {
+	ListPrivileges(context.Context) ([]model.Privilege, error)
+	RolePrivileges(context.Context, int64) ([]string, error)
+	CreateRole(context.Context, model.Role, string) (*model.Role, error)
+	UpdateRole(context.Context, model.Role, string) (*model.Role, error)
+	ReplaceRolePrivileges(context.Context, int64, []string, int64, string) error
+	HoldsNationally(context.Context, int64, string) (bool, error)
+}
+
 type RoleLister interface {
 	List(context.Context) ([]model.Role, error)
 	ListActiveByUser(context.Context) (map[int64][]model.RoleAssignment, error)
@@ -171,6 +181,7 @@ type Handler struct {
 	roles                RoleLister
 	grants               RoleGrantChecker
 	userScope            UserScope
+	roleManager          RoleManager
 	members              MemberRegistrar
 	memberUpdater        MemberUpdater
 	dependants           MemberDependantLister
@@ -286,6 +297,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		roles:                repository.NewRoleRepository(db),
 		grants:               repository.NewRoleRepository(db),
 		userScope:            repository.NewOrganisationRepository(db),
+		roleManager:          repository.NewRoleRepository(db),
 		members:              memberService,
 		memberUpdater:        memberService,
 		dependants:           memberRepository,
@@ -315,6 +327,8 @@ type OrganisationAccess interface {
 func NewWithRoleManagement(roles RoleLister, access OrganisationAccess, grants RoleGrantChecker) *Handler {
 	return &Handler{roles: roles, organisationAccess: access, grants: grants, userScope: anyUser{}}
 }
+
+func NewWithRoleManager(roles RoleManager) *Handler { return &Handler{roleManager: roles} }
 
 func NewWithUserManagement(users UserLister, roles RoleLister, updater UserUpdater, scope UserScope, access OrganisationAccess, grants RoleGrantChecker) *Handler {
 	return &Handler{userLister: users, roles: roles, userUpdater: updater, userScope: scope, organisationAccess: access, grants: grants}
