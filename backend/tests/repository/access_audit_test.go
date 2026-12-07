@@ -154,3 +154,127 @@ func TestAccessChangesAreAudited(t *testing.T) {
 		_ = sp.Rollback(ctx)
 	}
 }
+
+// Data changes are audited under their record's unit and listed through the viewer's scope.
+func TestDataChangesAreAuditedAndScoped(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// The package's scheme unit is the facility; another facility and the national unit host viewers.
+	var policyID, facility, otherFacility, national int64
+	if err := tx.QueryRow(ctx, `SELECT policy.id, scheme.organisation_unit_id FROM policy JOIN scheme ON scheme.id = policy.scheme_id
+ WHERE scheme.organisation_unit_id IS NOT NULL ORDER BY policy.id LIMIT 1`).Scan(&policyID, &facility); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT id FROM organisation_unit_hierrachy WHERE hierarchy_level = 6 AND id <> $1 ORDER BY id LIMIT 1`, facility).Scan(&otherFacility); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT id FROM organisation_unit_hierrachy WHERE parent_id IS NULL ORDER BY id LIMIT 1`).Scan(&national); err != nil {
+		t.Fatal(err)
+	}
+	var memberID, enrolmentID, invoiceID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO member(number,first_name,last_name,date_of_birth,status,created_by,organisation_unit_id)
+ VALUES('AUDIT-T-1','Audit','Member','1990-01-01','active','audit-creator',$1) RETURNING id`, facility).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE member SET first_name = 'Audited', updated_by = 'audit-editor' WHERE id = $1`, memberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO policy_member(member_id,effective_date,status,policy_id,created_by,organisation_unit_id,is_principal)
+ VALUES($1,CURRENT_DATE,'active',$2,'audit-creator',$3,TRUE) RETURNING id`, memberID, policyID, facility).Scan(&enrolmentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `WITH premium AS (INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,created_by)
+ VALUES($1,1000,'ANNUALLY',CURRENT_DATE,'audit-creator') RETURNING id)
+ INSERT INTO premium_invoice(invoice_number,policy_id,principal_policy_member_id,policy_premium_id,billing_period_start,billing_period_end,invoice_date,due_date,status,created_by)
+ SELECT 'INV-AUDIT-T-1',$1,$2,id,CURRENT_DATE,CURRENT_DATE+364,CURRENT_DATE,CURRENT_DATE,'UNPAID','audit-creator' FROM premium RETURNING id`, policyID, enrolmentID).Scan(&invoiceID); err != nil {
+		t.Fatal(err)
+	}
+	var userID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO "user"(username,password_hash,email,status,created_by) VALUES('audit-subject-2','secret-hash','audit-subject-2@example.com','active','audit-creator') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	check := func(table string, record int64, operation, actor string, unit *int64) {
+		t.Helper()
+		var gotActor string
+		var gotUnit *int64
+		var after string
+		if err := tx.QueryRow(ctx, `SELECT actor, organisation_unit_id, COALESCE(after::text, '') FROM access_audit_log
+ WHERE table_name = $1 AND record_id = $2 AND operation = $3 ORDER BY id DESC LIMIT 1`, table, record, operation).Scan(&gotActor, &gotUnit, &after); err != nil {
+			t.Fatalf("%s %s %d: %v", operation, table, record, err)
+		}
+		if gotActor != actor || (unit == nil) != (gotUnit == nil) || (unit != nil && *gotUnit != *unit) {
+			t.Fatalf("%s %s: actor %q unit %v, want %q %v", operation, table, gotActor, gotUnit, actor, unit)
+		}
+		if strings.Contains(after, "secret-hash") || strings.Contains(after, "password_hash") {
+			t.Fatalf("%s %s stored a password hash: %s", operation, table, after)
+		}
+	}
+	check("member", memberID, "INSERT", "audit-creator", &facility)
+	check("member", memberID, "UPDATE", "audit-editor", &facility)
+	check("policy_member", enrolmentID, "INSERT", "audit-creator", &facility)
+	check("premium_invoice", invoiceID, "INSERT", "audit-creator", &facility)
+	check("user", userID, "INSERT", "audit-creator", nil)
+
+	// Viewers hold AUDIT_LOG_VIEW through a test role at: the national unit, the facility, and another facility.
+	if _, err := tx.Exec(ctx, `INSERT INTO role(role_code,role_name,created_by) VALUES('AUDIT_VIEWER_T','Audit viewer test','test');
+ INSERT INTO role_privilege(role_id,privilege_id,effective_start_date,created_by)
+  SELECT role.id, privilege.id, CURRENT_TIMESTAMP - interval '1 day', 'test' FROM role, privilege WHERE role.role_code = 'AUDIT_VIEWER_T' AND privilege.privilege_code = 'AUDIT_LOG_VIEW'`); err != nil {
+		t.Fatal(err)
+	}
+	viewer := func(name string, unit int64) int64 {
+		var id int64
+		if err := tx.QueryRow(ctx, `INSERT INTO "user"(username,password_hash,email,status,created_by) VALUES($1::text,'x',$1::text||'@example.com','active','test') RETURNING id`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO user_role(user_id,role_id,organisation_unit_id,effective_start_date,is_primary,assigned_by)
+ SELECT $1, id, $2, CURRENT_TIMESTAMP - interval '1 day', TRUE, 'test' FROM role WHERE role_code = 'AUDIT_VIEWER_T'`, id, unit); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	scoped := model.WithScopePrivileges(ctx, []string{"AUDIT_LOG_VIEW"})
+	audit := repository.NewAuditLogRepository(tx)
+	sees := func(user int64, table string, record int64) bool {
+		t.Helper()
+		entries, _, err := audit.List(scoped, user, model.AuditFilter{TableName: table, RecordID: record, Page: 1, PageSize: 50})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(entries) > 0
+	}
+	for _, tc := range []struct {
+		name               string
+		unit               int64
+		member, newUserRow bool
+	}{
+		{"national viewer", national, true, true},
+		{"viewer at the facility", facility, true, false},
+		{"viewer at another facility", otherFacility, false, false},
+	} {
+		id := viewer("audit-viewer-"+strconv.FormatInt(tc.unit, 10), tc.unit)
+		if got := sees(id, "member", memberID); got != tc.member {
+			t.Errorf("%s sees the member's changes: %v, want %v", tc.name, got, tc.member)
+		}
+		if got := sees(id, "user", userID); got != tc.newUserRow {
+			t.Errorf("%s sees the user change: %v, want %v", tc.name, got, tc.newUserRow)
+		}
+	}
+	// Actor and table filters.
+	national2 := viewer("audit-viewer-national-2", national)
+	entries, total, err := audit.List(scoped, national2, model.AuditFilter{Actor: "audit-edit", TableName: "member", Page: 1, PageSize: 10})
+	if err != nil || total != 1 || len(entries) != 1 || entries[0].Operation != "UPDATE" || entries[0].RecordID == nil || *entries[0].RecordID != memberID {
+		t.Fatalf("actor filter: total %d entries %+v err %v", total, entries, err)
+	}
+}

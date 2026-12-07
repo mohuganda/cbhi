@@ -183,6 +183,7 @@ type Handler struct {
 	grants               RoleGrantChecker
 	userScope            UserScope
 	roleManager          RoleManager
+	auditLog             AuditLogReader
 	members              MemberRegistrar
 	memberUpdater        MemberUpdater
 	dependants           MemberDependantLister
@@ -299,6 +300,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		grants:               repository.NewRoleRepository(db),
 		userScope:            repository.NewOrganisationRepository(db),
 		roleManager:          repository.NewRoleRepository(db),
+		auditLog:             repository.NewAuditLogRepository(db),
 		members:              memberService,
 		memberUpdater:        memberService,
 		dependants:           memberRepository,

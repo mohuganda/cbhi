@@ -113,6 +113,8 @@ func migrationSchema(t *testing.T) string {
 		CREATE TABLE %[1]s."group" (id bigint PRIMARY KEY, created_by text);
 		CREATE TABLE %[1]s.premium_invoice (id bigint PRIMARY KEY, status text);
 		CREATE TABLE %[1]s.organization (id bigint PRIMARY KEY, code text);
+		CREATE TABLE %[1]s.premium_payment (id bigint PRIMARY KEY, premium_invoice_id bigint);
+		CREATE TABLE %[1]s.group_member (id bigint PRIMARY KEY, group_id bigint);
 		CREATE TABLE %[1]s.role (id bigint PRIMARY KEY, role_code text UNIQUE);
 		CREATE TABLE %[1]s.privilege (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, privilege_code text UNIQUE,
 			privilege_name text, description text, status text, created_by text);
@@ -158,7 +160,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261204200000") {
+	if err != nil || !strings.Contains(out, "version: 20261204210000") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Re-running the two pre-golang-migrate migrations over their own changes must succeed.

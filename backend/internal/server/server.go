@@ -99,6 +99,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handle("GET /api/v1/roles/{id}/privileges", http.HandlerFunc(h.GetRolePrivileges))
 	handle("PUT /api/v1/roles/{id}/privileges", http.HandlerFunc(h.ReplaceRolePrivileges))
 	handle("GET /api/v1/privileges", http.HandlerFunc(h.ListPrivileges))
+	handle("GET /api/v1/audit-logs", http.HandlerFunc(h.ListAuditLogs))
 	handle("PUT /api/v1/users/{uuid}/role", http.HandlerFunc(h.AssignUserRole))
 	handle("PUT /api/v1/users/{uuid}/roles", http.HandlerFunc(h.ReplaceUserRoles))
 	handle("POST /api/v1/members", http.HandlerFunc(h.RegisterMember))
@@ -292,6 +293,7 @@ var routeAccess = map[string][]string{
 	"PUT /api/v1/roles/{id}":            {"ROLE_UPDATE"},
 	"GET /api/v1/roles/{id}/privileges": {"ROLE_VIEW", "PRIVILEGE_VIEW"},
 	"PUT /api/v1/roles/{id}/privileges": {"PRIVILEGE_ASSIGN"},
+	"GET /api/v1/audit-logs":            {"AUDIT_LOG_VIEW"},
 	"GET /api/v1/privileges":            {"ROLE_VIEW", "PRIVILEGE_VIEW"},
 	"DELETE /api/v1/roles/{id}":         {"ROLE_UPDATE"},
 
