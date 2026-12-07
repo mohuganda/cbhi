@@ -46,7 +46,7 @@ Most real users hold several roles (in the seed, two users hold 11–12 roles ea
 | `GET /api/v1/nationalities` | any logged-in user | any logged-in user | all | Form pick-list. |
 | `GET /api/v1/organisation-types` | any logged-in user | any logged-in user | all | Form pick-list. |
 | `GET /api/v1/organisation-units` | any logged-in user | any logged-in user | all | Returns only the caller's own units. |
-| `GET /api/v1/organisations` | any logged-in user | any logged-in user | all | National register; form pick-list (#53). |
+| `GET /api/v1/organisations` | any logged-in user | any logged-in user | all | Listed through each organisation's owning unit (Task 27). |
 | `GET /api/v1/relationship-types` | any logged-in user | any logged-in user | all | Form pick-list. |
 
 ### Dashboard & reports
@@ -99,6 +99,7 @@ Most real users hold several roles (in the seed, two users hold 11–12 roles ea
 | `GET /api/v1/enrollment-packages/{id}/premium` | any logged-in user | `POLICY_MEMBER_ADD` | Enrolment Officer |  |
 | `GET /api/v1/policies/{id}/principal-members` | any logged-in user | `POLICY_MEMBER_ADD` or `POLICY_VIEW` | Accountant, Claim Administrator, Claim Contributor, Clerk, Enrolment Officer, HF Administrator, Manager, Medical Officer, Receptionist, Scheme Administrator |  |
 | `POST /api/v1/policy-members` | any logged-in user | `POLICY_MEMBER_ADD` | Enrolment Officer |  |
+| `POST /api/v1/policy-members` with a waived premium | any logged-in user | `POLICY_MEMBER_ADD` and `PREMIUM_WAIVE` at the package's scheme | Scheme Administrator | Needs a reason, kept on the invoice (Task 60). |
 | `PUT /api/v1/policy-members/{id}` | any logged-in user | `POLICY_UPDATE` | Enrolment Officer |  |
 
 ### Encounters & claims
@@ -153,6 +154,11 @@ Most real users hold several roles (in the seed, two users hold 11–12 roles ea
 | `DELETE /api/v1/roles/{id}` | Scheme Administrator | `ROLE_UPDATE` | IMIS Administrator |  |
 | `DELETE /api/v1/users/{uuid}` | Scheme Administrator | `USER_DEACTIVATE` | HF Administrator, IMIS Administrator |  |
 | `GET /api/v1/roles` | Scheme Administrator | `ROLE_VIEW` or `USER_ROLE_ASSIGN` | HF Administrator, IMIS Administrator | Role list for the assignment form. |
+| `POST /api/v1/roles` | — | `ROLE_CREATE` at the national unit | IMIS Administrator | Task 47. |
+| `PUT /api/v1/roles/{id}` | — | `ROLE_UPDATE` at the national unit | IMIS Administrator | Name, description and level range (Tasks 44, 47). |
+| `GET /api/v1/roles/{id}/privileges` | — | `ROLE_VIEW` or `PRIVILEGE_VIEW` | IMIS Administrator, Scheme Administrator | Task 47. |
+| `PUT /api/v1/roles/{id}/privileges` | — | `PRIVILEGE_ASSIGN` at the national unit | IMIS Administrator | Only privileges the caller holds nationally can be added (Task 47). |
+| `GET /api/v1/privileges` | — | `ROLE_VIEW` or `PRIVILEGE_VIEW` | IMIS Administrator, Scheme Administrator | Task 47. |
 | `GET /api/v1/users` | Scheme Administrator | `USER_VIEW` | HF Administrator, IMIS Administrator |  |
 | `POST /api/v1/users` | Scheme Administrator | `USER_CREATE` | HF Administrator, IMIS Administrator |  |
 | `PUT /api/v1/users/{uuid}` | Scheme Administrator | `USER_UPDATE` | HF Administrator, IMIS Administrator |  |
@@ -169,6 +175,7 @@ Most real users hold several roles (in the seed, two users hold 11–12 roles ea
 | `DELETE /api/v1/organisations/{id}` | Scheme Administrator | `ORGANIZATION_UPDATE` | IMIS Administrator |  |
 | `DELETE /api/v1/relationship-types/{id}` | Scheme Administrator | `SYSTEM_CONFIG_UPDATE` | IMIS Administrator |  |
 | `POST /api/v1/organisations` | any logged-in user | `ORGANIZATION_CREATE` | IMIS Administrator |  |
+| `PUT /api/v1/organisations/{id}/organisation-unit` | — | `ORGANIZATION_UPDATE` | IMIS Administrator, Scheme Administrator | Both units in the caller's scope. |
 
 ## Impact by role
 
