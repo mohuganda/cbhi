@@ -188,7 +188,7 @@ Every repository must remember to prepend the scope CTE and join `accessible`. N
 4. **Role level constraints.** Add `min_level` / `max_level` to `role` (for example Receptionist only at levels 6–7) and enforce them when roles are assigned.
 5. **National access through the tree.** Grant national scope by assigning a role at *MOH - Uganda* (level 1) instead of special-casing a role name. This removes H2.
 6. **Fast ancestry checks.** At ~11k units the recursive CTE is acceptable, but every request will check scope. A materialised `path` (`ltree`) or closure table turns "is X under Y" into an indexed lookup.
-7. **Read-down / write-at-level policy (to be decided).** Decide whether region and district users may **modify** facility records or only view them. A common rule is: read access flows down the tree, and write access applies only at the user's own assigned level. The privilege check from step 1 can express this.
+7. **Read-down / write-down policy (decided).** Read and write access both reach the unit a role is assigned at and every unit below it, but only through a role that grants the privilege the action needs. A district manager without `MEMBER_UPDATE` can read members below them but change none. See section 5.
 
 ---
 
@@ -202,3 +202,32 @@ Every repository must remember to prepend the scope CTE and join `accessible`. N
 6. **Protect role administration.** Prevent self-escalation, only allow granting privileges the assigning user already holds, protect the last administrator, and write an audit log (fixes G7).
 7. **Expose privileges from `/auth/me`.** Add a `hasPrivilege()` helper in the frontend and use it to show or hide individual actions (fixes G8).
 8. **Add a route-protection test.** It should list every registered route and its required privilege, and fail when a new route has no explicit decision (fixes G9).
+
+---
+
+## 5. Status
+
+Everything in sections 2–4 is implemented. This table records where each gap was closed and the decisions taken.
+
+| Gap | How it is closed |
+|---|---|
+| G1, G3 | `RequirePrivilege` loads privileges through `user_role → role_privilege → privilege` on every request, honouring effective dates, so revocation applies on the next request. |
+| G2, G9 | Every route has an entry in `routeAccess` (`internal/server/server.go`); `tests/server/access_test.go` fails when a route has no decision or names a privilege that does not exist. |
+| G4 | Authorization uses `role_code`; login, refresh and `/auth/me` return codes and privileges. |
+| G5 | IMIS Administrator is a system administrator, not a superuser (D2 in `RBAC-PRIVILEGES.md`); national reach comes from its assignment at MOH - Uganda. |
+| G6, H1, H2, H7 | One scope primitive, `repository.AccessibleUnits(ctx)`, built from role assignments and the route's privileges. Members, enrolments, encounters (by ID and on start), groups, group memberships, organisations, users, administrative costs, insurance cards, reports and soft deletes all use it. |
+| G7 | You can only grant roles whose privileges you hold at that unit, only change users whose privileges you all hold, never change your own roles or deactivate yourself, and never remove the last Scheme or IMIS Administrator. Role, unit and role-privilege changes are written to the append-only `access_audit_log`. |
+| G8 | The frontend shows sections and actions with `hasPrivilege()`. |
+| H3 | Roles are held at an organisation unit (`user_role.organisation_unit_id`). |
+| H4 | Roles carry `min_level`/`max_level` (1 national … 7 clinic). A role newly given outside its range is refused; existing assignments are kept. Defaults: IMIS Administrator 1; Scheme Administrator, Manager, Accountant, Claim Administrator, Offline Administrator 1–6; HF Administrator 5–7; Enrolment Officer, Clerk 3–7; Receptionist, Medical Officer, Claim Contributor 6–7. |
+| H5 | Members, enrolments, encounters, utilisation, groups and organisations store their owning unit. |
+| H6 | `created_by`, `updated_by` and `assigned_by` come from the token. |
+
+**Decisions**
+
+- **Write policy:** writes flow down like reads, through the write privilege (see design step 7). `TestWritesFlowDownThroughTheWritePrivilege` proves it.
+- **Role management:** `POST /roles`, `PUT /roles/{id}`, `GET /privileges`, `GET` and `PUT /roles/{id}/privileges`. Changes need `ROLE_CREATE`, `ROLE_UPDATE` or `PRIVILEGE_ASSIGN` held at the national unit, because a role applies wherever it is assigned, and a privilege can only be added by someone who holds it there. The Roles & Privileges page uses these.
+- **Waived premiums:** need `PREMIUM_WAIVE` at the package's scheme and a reason, kept on the invoice.
+- **Hierarchy performance:** measured on 11,432 units. An index on `parent_id` cut a facility user's scope from 2.2 ms to 0.13 ms and national scope from 22 ms to 15 ms. A stored ancestry path (ltree or closure table) was not adopted: national scope is every unit either way, and scoped queries need that set.
+- **Verification:** `TestHierarchyAccessMatrix` builds national → region → district → facility plus a second region, with a user at each level, and checks list, by-ID, write scope and delete for every scoped resource.
+
