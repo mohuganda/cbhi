@@ -175,7 +175,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 		status  string
 		balance string
 	}{{4, "WAIVED", "0.00"}, {7, "UNPAID", "100000.00"}} {
-		p := &model.EnrollmentPayment{PaymentStatus: tc.status, TotalAmountPayable: "100000"}
+		p := &model.EnrollmentPayment{PaymentStatus: tc.status, TotalAmountPayable: "100000", WaiverReason: "Indigent household"}
 		result, err := enroll(tc.member, p)
 		if err != nil {
 			t.Fatal(err)
@@ -190,6 +190,13 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 		}
 		if total != "100000.00" || balance != tc.balance || status != tc.status || payments != 0 {
 			t.Fatalf("%s enrollment: total=%s balance=%s status=%s payments=%d", tc.status, total, balance, status, payments)
+		}
+		var remarks *string
+		if err := tx.QueryRow(ctx, `SELECT remarks FROM premium_invoice WHERE principal_policy_member_id=$1`, result.ID).Scan(&remarks); err != nil {
+			t.Fatal(err)
+		}
+		if wantRemark := tc.status == "WAIVED"; (remarks != nil && *remarks == "Waived: Indigent household") != wantRemark {
+			t.Fatalf("%s invoice remarks = %v", tc.status, remarks)
 		}
 	}
 

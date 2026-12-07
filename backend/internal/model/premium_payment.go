@@ -24,7 +24,12 @@ type EnrollmentPayment struct {
 	PaymentAmount      json.Number `json:"payment_amount"`
 	PaymentMethod      string      `json:"payment_method"`
 	PaidBy             string      `json:"paid_by"`
+	// WaiverReason is required when PaymentStatus is WAIVED and kept on the invoice.
+	WaiverReason string `json:"waiver_reason"`
 }
+
+// ErrWaiverReasonRequired means a waived premium was sent without a reason.
+var ErrWaiverReasonRequired = errors.New("waiver_reason is required (at most 500 characters) when the premium is waived")
 
 func (p *EnrollmentPayment) Validate() error {
 	if p == nil {
@@ -43,6 +48,10 @@ func (p *EnrollmentPayment) Validate() error {
 	}
 	switch p.PaymentStatus {
 	case "WAIVED", "UNPAID":
+		p.WaiverReason = strings.TrimSpace(p.WaiverReason)
+		if p.PaymentStatus == "WAIVED" && (p.WaiverReason == "" || len(p.WaiverReason) > 500) {
+			return ErrWaiverReasonRequired
+		}
 		if p.PaymentAmount == "" {
 			p.PaymentAmount = "0"
 		}

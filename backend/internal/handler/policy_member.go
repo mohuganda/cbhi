@@ -82,6 +82,9 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		if request.Payment.PaymentStatus == "WAIVED" && !h.requireWaiver(w, r, request.PolicyID) {
+			return
+		}
 	} else if request.Payment != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependants are covered by the principal member's premium"})
 		return
@@ -258,6 +261,26 @@ func (h *Handler) requireAccessiblePolicyMember(w http.ResponseWriter, r *http.R
 	}
 	if !allowed {
 		return notFound()
+	}
+	return true
+}
+
+// requireWaiver writes 403 unless the caller holds PREMIUM_WAIVE at the package's scheme unit (Task 60).
+func (h *Handler) requireWaiver(w http.ResponseWriter, r *http.Request, policyID int64) bool {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return false
+	}
+	allowed, err := h.policies.CanEnrollPolicy(model.WithScopePrivileges(r.Context(), []string{"PREMIUM_WAIVE"}), principal.UserID, policyID)
+	if err != nil {
+		slog.Error("check premium waiver", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify premium waiver"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "waiving a premium requires PREMIUM_WAIVE for this package's scheme"})
+		return false
 	}
 	return true
 }

@@ -72,10 +72,11 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
 	var invoiceID int64
 	err = tx.QueryRow(ctx, `INSERT INTO premium_invoice
  (invoice_number,policy_id,principal_policy_member_id,policy_premium_id,billing_period_start,billing_period_end,
- invoice_date,due_date,invoice_amount,total_amount_payable,balance,status,created_by)
+ invoice_date,due_date,invoice_amount,total_amount_payable,balance,status,created_by,remarks)
  VALUES ('INV-' || gen_random_uuid()::text,$1,$2,$3,$4,$5,CURRENT_DATE,CURRENT_DATE,$6::numeric,$6::numeric,
- CASE WHEN $9::text='WAIVED' THEN 0 ELSE $6::numeric-$7::numeric END,$9,$8)
- RETURNING id`, enrollment.PolicyID, enrollmentID, premiumID, enrollment.EffectiveDate, end, amount, p.PaymentAmount.String(), enrollment.CreatedBy, status).Scan(&invoiceID)
+ CASE WHEN $9::text='WAIVED' THEN 0 ELSE $6::numeric-$7::numeric END,$9,$8,
+ CASE WHEN $9::text='WAIVED' THEN 'Waived: ' || $10::text END)
+ RETURNING id`, enrollment.PolicyID, enrollmentID, premiumID, enrollment.EffectiveDate, end, amount, p.PaymentAmount.String(), enrollment.CreatedBy, status, p.WaiverReason).Scan(&invoiceID)
 	if err != nil {
 		return fmt.Errorf("create enrollment invoice: %w", err)
 	}

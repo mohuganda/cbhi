@@ -25,7 +25,9 @@ func (s *organisationStub) Create(_ context.Context, item *model.Organisation) (
 	s.created = item
 	return item, nil
 }
-func (s *organisationStub) ListTypes(context.Context) ([]model.OrganisationType, error) { return nil, nil }
+func (s *organisationStub) ListTypes(context.Context) ([]model.OrganisationType, error) {
+	return nil, nil
+}
 func (s *organisationStub) SetUnit(context.Context, int64, int64, int64, string) error {
 	s.moved = s.err == nil
 	return s.err

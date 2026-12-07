@@ -23,7 +23,8 @@ export function enrollmentPayment(data: FormData) {
   if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount)) throw new Error("Enter a valid payment amount with at most two decimal places.");
   if ((status === "PAID" || status === "UNPAID") && Number(total) === 0) throw new Error("Enter a total payable greater than zero for this status.");
   if (status === "PARTIALLY_PAID" && (Number(amount) <= 0 || Number(amount) >= Number(total))) throw new Error("Enter a partial payment greater than zero and less than the total payable.");
-  return { payment_status: status, total_amount_payable: total, dependants_covered: dependants, receipt_number: value("receipt"), payment_reference: value("reference"), payment_date: value("date"), payment_amount: amount, payment_method: value("method"), paid_by: value("payer") };
+  if (status === "WAIVED" && !value("waiver_reason")) throw new Error("Give the reason the premium is waived.");
+  return { payment_status: status, ...(status === "WAIVED" ? { waiver_reason: value("waiver_reason") } : {}), total_amount_payable: total, dependants_covered: dependants, receipt_number: value("receipt"), payment_reference: value("reference"), payment_date: value("date"), payment_amount: amount, payment_method: value("method"), paid_by: value("payer") };
 }
 
 export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: string; payer?: string }) {
@@ -61,6 +62,7 @@ export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: st
         <SelectItem value="WAIVED" text="Waived" />
         <SelectItem value="UNPAID" text="Unpaid" />
       </Select>
+      {status === "WAIVED" && <TextInput size="sm" id="payment-waiver-reason" name="payment_waiver_reason" labelText="Reason for the waiver" helperText="Needs the Waive Premium privilege. Kept on the invoice." maxLength={500} required />}
       {recordsPayment && <>
         <Select size="sm" id="payment-method" name="payment_method" labelText="Payment method" defaultValue="" required>
           <SelectItem value="" text="Select payment method" /><SelectItem value="CASH" text="Cash" /><SelectItem value="MOBILE_MONEY" text="Mobile money" /><SelectItem value="BANK_TRANSFER" text="Bank transfer" /><SelectItem value="CARD" text="Card" /><SelectItem value="CHEQUE" text="Cheque" />

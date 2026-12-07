@@ -18,6 +18,7 @@ import { AppLayout } from '../src/components/layout/AppLayout';
 import { FormSection, FormNavigation, RegistrationHeader, RegistrationForm, FormActions } from '../src/components/layout/Registration';
 import { ListPage, PageHeading } from '../src/components/layout/ListPage';
 import { RolesPrivileges } from '../src/components/admin/RolesPrivileges';
+import { enrollmentPayment } from '../src/components/admin/EnrollmentPaymentFields';
 const h = React.createElement;
 test('application shell keeps navigation and content in a consistent order', () => {
  const html = renderToStaticMarkup(h(AppLayout, { switcher: 'SWITCHER', sidebar: 'SIDEBAR', topbar: 'TOPBAR', administration: 'ADMIN' }, 'CONTENT'));
@@ -216,3 +217,11 @@ test('roles and privileges page offers role creation only with ROLE_CREATE', () 
  const readOnly = renderToStaticMarkup(h(RolesPrivileges,{searchQuery:'',onSearchChange:()=>{},canCreate:false,canUpdate:false,canAssign:false}));
  assert.ok(!readOnly.includes('Add role'));
 });
+
+test('a waived premium needs a reason', () => {
+ const form = (reason?: string) => { const data = new FormData(); for (const [key, value] of Object.entries({payment_status:'WAIVED',payment_total:'10000',payment_dependants:'0'})) data.set(key, value); if (reason !== undefined) data.set('payment_waiver_reason', reason); return data; };
+ assert.throws(() => enrollmentPayment(form()), /reason/);
+ assert.throws(() => enrollmentPayment(form('  ')), /reason/);
+ assert.equal(enrollmentPayment(form('Indigent household')).waiver_reason, 'Indigent household');
+});
+

@@ -3,6 +3,7 @@ package handler_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,7 +32,7 @@ func (s *policyEnrollStub) Enroll(_ context.Context, item *model.PolicyMember) (
 func TestEnrollPolicyMemberRequiresMemberAccess(t *testing.T) {
 	const dependant = `{"member_id":12,"policy_id":99,"is_principal":false,"relationship_type":2,"principal_policy_member_id":5,"effective_date":"2026-09-14","status":"active","created_by":"tester"}`
 	const principal = `{"member_id":12,"policy_id":99,"is_principal":true,"effective_date":"2026-09-14","status":"active","created_by":"tester",
-		"payment":{"payment_status":"WAIVED","total_amount_payable":"10000","dependants_covered":0,"payment_date":"2026-09-14T10:00"}}`
+		"payment":{"payment_status":"WAIVED","waiver_reason":"Indigent household","total_amount_payable":"10000","dependants_covered":0,"payment_date":"2026-09-14T10:00"}}`
 	for _, tc := range []struct {
 		name   string
 		body   string
@@ -72,5 +73,46 @@ func TestEnrollPolicyMemberWithoutAccessCheckerFailsClosed(t *testing.T) {
 		`{"member_id":12,"policy_id":99,"is_principal":false,"relationship_type":2,"principal_policy_member_id":5,"effective_date":"2026-09-14","status":"active","created_by":"tester"}`)))
 	if res.Code != http.StatusServiceUnavailable || enroller.enrolled != nil {
 		t.Fatalf("status %d enrolled %v; want 503 and nothing enrolled", res.Code, enroller.enrolled != nil)
+	}
+}
+
+// waiverPolicyStub allows enrolment but grants PREMIUM_WAIVE only when waive is set.
+type waiverPolicyStub struct {
+	handler.PolicyManager
+	waive bool
+}
+
+func (s waiverPolicyStub) CanEnrollPolicy(ctx context.Context, _ int64, _ int64) (bool, error) {
+	for _, code := range model.ScopePrivileges(ctx) {
+		if code == "PREMIUM_WAIVE" {
+			return s.waive, nil
+		}
+	}
+	return true, nil
+}
+
+// Task 60: waiving a premium needs PREMIUM_WAIVE at the package's scheme and a reason.
+func TestWaivedPremiumNeedsPrivilegeAndReason(t *testing.T) {
+	const waived = `{"member_id":12,"policy_id":99,"is_principal":true,"effective_date":"2026-09-14","status":"active",
+		"payment":{"payment_status":"WAIVED"%s,"total_amount_payable":"10000","dependants_covered":0,"payment_date":"2026-09-14T10:00"}}`
+	for _, tc := range []struct {
+		name, reason string
+		waive        bool
+		want         int
+	}{
+		{"holder with a reason", `,"waiver_reason":"Indigent household"`, true, http.StatusCreated},
+		{"no PREMIUM_WAIVE", `,"waiver_reason":"Indigent household"`, false, http.StatusForbidden},
+		{"no reason", ``, true, http.StatusBadRequest},
+		{"blank reason", `,"waiver_reason":"   "`, true, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			enroller := &policyEnrollStub{}
+			h := handler.NewWithPolicyEnrollment(waiverPolicyStub{waive: tc.waive}, enroller, &memberAccessStub{allowed: true})
+			res := httptest.NewRecorder()
+			authenticated(h.EnrollPolicyMember, res, httptest.NewRequest(http.MethodPost, "/api/v1/policy-members", strings.NewReader(fmt.Sprintf(waived, tc.reason))))
+			if res.Code != tc.want || (enroller.enrolled != nil) != (tc.want == http.StatusCreated) {
+				t.Fatalf("status %d enrolled %v, want %d: %s", res.Code, enroller.enrolled != nil, tc.want, res.Body.String())
+			}
+		})
 	}
 }
