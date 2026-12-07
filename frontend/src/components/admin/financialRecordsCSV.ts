@@ -1,42 +1,43 @@
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { administrativeCostEntries, administrativeCostTypeLabel, type AdministrativeCost } from "../../api/administrativeCosts";
 
-const headers = [
-  "Record ID", "Month", "Organisation", "Scheme ID", "Scheme", "Facility",
-  "Cost type", "Administration costs (UGX)", "HR costs (UGX)",
-  "Revenue type", "Revenue category", "Revenue source", "Revenue entity",
-  "Revenue amount / value (UGX)", "Category",
-];
-const amount = (value: number | null | undefined) => value == null ? "" : value.toFixed(2);
+export const costCategories = ["Administrative cost", "HR cost", "Revenue"] as const;
+export type CostCategory = typeof costCategories[number];
+export type LedgerLine = { key: string; cost: AdministrativeCost; month: string; facility: string; scheme: string; costCategory: CostCategory; type: string; revenueCategory: string; revenueSource: string; amount: number };
+
+export const formatMonth = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString("en-UG", { month: "long", year: "numeric" });
+
+// One ledger line per administrative cost, HR cost and revenue entry of a monthly record.
+export function ledgerLines(cost: AdministrativeCost): LedgerLine[] {
+  const shared = { cost, month: formatMonth(cost.month), facility: cost.details?.facility_name ?? "—", scheme: cost.details?.scheme_name ?? "Legacy record", revenueCategory: "—", revenueSource: "—" };
+  return [
+    ...administrativeCostEntries(cost).map((entry, index) => ({ ...shared, key: `${cost.id}-cost-${index}`, costCategory: "Administrative cost" as const, type: administrativeCostTypeLabel(entry) || "Not recorded", amount: entry.amount })),
+    ...(cost.details?.hr_cost == null ? [] : [{ ...shared, key: `${cost.id}-hr`, costCategory: "HR cost" as const, type: "HR costs", amount: cost.details.hr_cost }]),
+    ...(cost.details?.revenues ?? []).map((entry, index) => ({ ...shared, key: `${cost.id}-revenue-${index}`, costCategory: "Revenue" as const, type: entry.type || "Not recorded", revenueCategory: entry.category || "—", revenueSource: entry.source ? `${entry.source}${entry.entity_name ? `: ${entry.entity_name}` : ""}` : "—", amount: entry.amount })),
+  ];
+}
+
+// The export has the same columns, in the same order, as the Scheme Monthly Report table.
+const headers = ["Month", "Facility", "Scheme", "Organisation", "Cost Category", "Type", "Revenue category", "Revenue source", "Category", "Amount (UGX)"];
 const escapeCell = (value: string) => {
   // Quoting alone does not stop spreadsheet programs interpreting formulas.
   const safe = /^[\s]*[=+@\-\t\r\n]/.test(value) ? `'${value}` : value;
   return `"${safe.replaceAll('"', '""')}"`;
 };
 
-export function financialRecordsCSV(records: AdministrativeCost[]): string {
-  const rows = records.flatMap(cost => {
-    const costs = administrativeCostEntries(cost);
-    const entries = Array.from({ length: Math.max(costs.length, cost.details?.revenues?.length ?? 0) }, (_, index) => cost.details?.revenues?.[index] ?? null);
-    return entries.map((entry, index) => [
-      String(cost.id), cost.month, cost.organisation_name, cost.details?.scheme_id ?? "",
-      cost.details?.scheme_name ?? "", cost.details?.facility_name ?? "",
-      // Each cost and revenue entry appears once, without multiplying shared HR costs.
-      costs[index] ? administrativeCostTypeLabel(costs[index]) : "",
-      amount(costs[index]?.amount),
-      index === 0 ? amount(cost.details?.hr_cost) : "",
-      entry?.type ?? "", entry?.category ?? "", entry?.source ?? "", entry?.entity_name ?? "",
-      amount(entry?.amount), REPORT_CATEGORY,
-    ]);
-  });
-  return "\uFEFF" + [headers, ...rows].map(row => row.map(escapeCell).join(",")).join("\r\n");
+export function financialLedgerCSV(lines: LedgerLine[]): string {
+  const rows = lines.map(line => [
+    line.month, line.facility, line.scheme, line.cost.organisation_name, line.costCategory, line.type,
+    line.revenueCategory, line.revenueSource, REPORT_CATEGORY, line.amount.toFixed(2),
+  ]);
+  return "﻿" + [headers, ...rows].map(row => row.map(escapeCell).join(",")).join("\r\n");
 }
 
-export function downloadFinancialRecordsCSV(records: AdministrativeCost[]) {
-  const url = URL.createObjectURL(new Blob([financialRecordsCSV(records)], { type: "text/csv;charset=utf-8;" }));
+export function downloadFinancialLedgerCSV(lines: LedgerLine[]) {
+  const url = URL.createObjectURL(new Blob([financialLedgerCSV(lines)], { type: "text/csv;charset=utf-8;" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `cbhf-financial-records-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `scheme-monthly-report-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(link);
   link.click();
   link.remove();

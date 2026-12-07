@@ -72,7 +72,6 @@
 .resource-browser.administrative-costs-page .administrative-cost-table .resource-table:has(th:nth-child(10)) { min-width: 1500px; }
 .administrative-cost-table .resource-table td { vertical-align: middle; }
 .administrative-cost-table .resource-table tbody tr { cursor: pointer; }
-.administrative-cost-table .resource-table tbody tr.financial-record-start td { border-top: 1px solid #e2dcd6; }
 .administrative-cost-table .resource-table tbody tr:nth-child(even) td { background: #fff; }
 .administrative-cost-table .resource-table tbody tr.selected td { background: #ffeadb; }
 .administrative-cost-table .resource-table .financial-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -100,3 +99,33 @@
 .member-registration-modal.financial-cost-modal .member-create-panel { max-height: calc(100vh - 34px); }
 .financial-cost-modal .cds--modal-content.cds--modal-scroll-content { border-block-end: 0; -webkit-mask-image: none; mask-image: none; }
 .financial-cost-modal .cds--modal-content.cds--modal-scroll-content > *:last-child { margin-block-end: 0; }
+/* Filters, search, Export CSV and Add costs share one row on laptop and desktop screens. Each filter keeps a
+   readable width and the search box gives way first; long facility names are shortened with "…". */
+.financial-ledger-filters { margin-bottom: 12px; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.financial-ledger-filters > .filter-control { flex: 0 0 140px; }
+.financial-ledger-filters > .filter-control:has(#administrative-costs-category-filter) { flex-basis: 165px; }
+.financial-ledger-filters > .filter-control:has(#administrative-costs-type-filter) { flex-basis: 130px; }
+.financial-ledger-filters > .filter-control:has(#administrative-costs-facility-filter) { flex: 0 1 190px; min-width: 128px; }
+.financial-ledger-filters .filter-control .cds--select-input { padding-right: 30px; }
+.financial-ledger-filters .filter-control .cds--select__arrow { right: 10px; }
+.financial-ledger-filters .financial-ledger-actions > .cds--btn { padding-right: 40px; }
+.financial-ledger-filters .financial-ledger-actions > .cds--btn .cds--btn__icon { right: 14px; }
+.financial-ledger-filters .filter-control :is(.cds--form-item, .cds--select, .cds--select-input__wrapper, .cds--select-input) { width: 100%; min-width: 0; }
+.financial-ledger-filters .filter-control .cds--select-input { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.financial-ledger-filters > .cds--btn { flex: 0 0 auto; }
+.financial-ledger-actions { flex: 1 1 auto; min-width: min-content; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.financial-ledger-filters .financial-ledger-actions .table-search { flex: 1 1 160px; width: auto; min-width: 118px; }
+.financial-ledger-actions > .cds--btn { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 1365px) {
+  .financial-ledger-filters { flex-wrap: wrap; }
+  .financial-ledger-filters > .filter-control, .financial-ledger-filters > .filter-control:is(:has(#administrative-costs-facility-filter), :has(#administrative-costs-category-filter)) { flex: 1 1 150px; }
+  .financial-ledger-actions { flex: 1 1 100%; }
+}
+.financial-ledger-actions .financial-export-button.cds--btn { min-height: 40px; color: #39332e; background: #fff; border: 1px solid #d9d1c9; border-radius: 4px; }
+.financial-ledger-actions .financial-export-button.cds--btn:hover { color: #d65508; background: #fff7f1; }
+.financial-ledger-actions .financial-export-button.cds--btn svg { fill: currentColor; }
+.administrative-cost-table .resource-table tbody tr.financial-ledger-row td { border-top: 1px solid #f0ebe6; }
+.financial-entry-tag { padding: 2px 8px; display: inline-block; border-radius: 10px; font-size: 10px; font-weight: 600; }
+.financial-entry-tag.cost { color: #8a3a06; background: #fff0e5; }
+.financial-entry-tag.revenue { color: #1d5c3a; background: #e6f4ec; }
+@media (max-width: 560px) { .financial-ledger-actions { flex-wrap: wrap; } .financial-ledger-actions .table-search { flex-basis: 100%; } }
