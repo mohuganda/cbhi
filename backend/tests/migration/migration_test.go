@@ -98,9 +98,9 @@ func migrationSchema(t *testing.T) string {
 		CREATE TABLE %[1]s."user" (id bigint PRIMARY KEY, username text);
 		-- The data migrations from #52 read and change real scheme and provider
 		-- columns, so these copy their structure from the loaded schema.
-		CREATE TABLE %[1]s.scheme (LIKE public.scheme INCLUDING ALL);
+		CREATE TABLE %[1]s.scheme (LIKE public.scheme INCLUDING DEFAULTS INCLUDING IDENTITY);
 		CREATE TABLE %[1]s.policy (id bigint PRIMARY KEY, scheme_id bigint);
-		CREATE TABLE %[1]s.provider (LIKE public.provider INCLUDING ALL);
+		CREATE TABLE %[1]s.provider (LIKE public.provider INCLUDING DEFAULTS INCLUDING IDENTITY);
 		CREATE TABLE %[1]s.member (id bigint PRIMARY KEY, created_by text);
 		CREATE TABLE %[1]s.policy_member (id bigint PRIMARY KEY, member_id bigint, policy_id bigint, effective_date date, is_current boolean);
 		CREATE TABLE %[1]s.service_encounter (id bigint PRIMARY KEY, provider_id bigint);

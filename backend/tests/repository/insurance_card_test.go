@@ -25,17 +25,19 @@ func TestInsuranceCardScopeAndPrincipal(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
+ CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE member(id bigint,number text,first_name text,last_name text,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint,name text,organisation_unit_id bigint,status text,is_active boolean,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,name text,scheme_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,is_principal boolean,principal_policy_member_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,organisation_unit_id bigint,is_principal boolean,principal_policy_member_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,'ACTIVE'),(2,1,'ACTIVE'),(3,NULL,'ACTIVE');
- INSERT INTO user_organization VALUES(10,1,'ACTIVE',CURRENT_DATE,NULL),(11,3,'ACTIVE',CURRENT_DATE,NULL);
+ INSERT INTO role VALUES(1,TRUE);
+ INSERT INTO user_role VALUES(10,1,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(11,1,3,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL);
  INSERT INTO member VALUES(1,'TEST-A','Principal','Person','active'),(2,'TEST-C','Insured','Child','active');
  INSERT INTO scheme VALUES(1,'Test Scheme',2,'ACTIVE',TRUE);
  INSERT INTO policy VALUES(1,'Family Package',1,'ACTIVE',CURRENT_DATE-30,NULL);
- INSERT INTO policy_member VALUES(1,1,1,TRUE,NULL,'active',CURRENT_DATE-10,NULL),(2,2,1,FALSE,1,'active',CURRENT_DATE-10,NULL);`)
+ INSERT INTO policy_member VALUES(1,1,1,2,TRUE,NULL,'active',CURRENT_DATE-10,NULL),(2,2,1,2,FALSE,1,'active',CURRENT_DATE-10,NULL);`)
 	if err != nil {
 		t.Fatal(err)
 	}

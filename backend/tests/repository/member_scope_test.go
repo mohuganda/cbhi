@@ -30,27 +30,31 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member AS SELECT * FROM public.member WITH NO DATA;
  CREATE TEMP TABLE group_member AS SELECT * FROM public.group_member WITH NO DATA;
  CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
+ CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,name text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,is_principal boolean DEFAULT TRUE,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,organisation_unit_id bigint,status text,is_principal boolean DEFAULT TRUE,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE "user"(id bigint,username text,is_current boolean);
  INSERT INTO "user" VALUES(201,'registrar-a',TRUE),(202,'registrar-b',TRUE);
  INSERT INTO organisation_unit_hierrachy(id,parent_id,status,org_unit_name) VALUES(1,NULL,'ACTIVE','Country'),(2,1,'ACTIVE','Region A'),(3,1,'ACTIVE','Region B'),(4,2,'ACTIVE','Facility A'),(5,3,'ACTIVE','Facility B'),(6,2,'INACTIVE','Inactive facility');
- INSERT INTO user_organization VALUES(101,1,'ACTIVE',CURRENT_DATE,NULL),(102,2,'ACTIVE',CURRENT_DATE,NULL),(103,4,'ACTIVE',CURRENT_DATE,NULL),(104,2,'ACTIVE',CURRENT_DATE,NULL),(104,4,'ACTIVE',CURRENT_DATE,NULL),(105,1,'ACTIVE',CURRENT_DATE-10,CURRENT_DATE-1),(201,4,'ACTIVE',CURRENT_DATE,NULL),(202,5,'ACTIVE',CURRENT_DATE,NULL);
+ INSERT INTO role VALUES(1,TRUE);
+ INSERT INTO user_role VALUES(101,1,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(102,1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(103,1,4,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(104,1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(104,1,4,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(105,1,1,CURRENT_TIMESTAMP-INTERVAL '10 days',CURRENT_TIMESTAMP-INTERVAL '1 day');
  INSERT INTO scheme(id,organisation_unit_id,name) VALUES(1,4,'Scheme A'),(2,5,'Scheme B'),(3,6,'Inactive facility scheme');
  INSERT INTO policy(id,scheme_id) VALUES(1,1),(2,2),(3,3);
  INSERT INTO member(id,uuid,number,first_name,last_name,date_of_birth,deceased,status,is_current,created_at,created_by,updated_at) VALUES
  (1,gen_random_uuid(),'TEST-A','Alice','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'test',CURRENT_TIMESTAMP),
  (2,gen_random_uuid(),'TEST-B','Bob','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'test',CURRENT_TIMESTAMP),
  (3,gen_random_uuid(),'TEST-C','Carol','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'test',CURRENT_TIMESTAMP);
- INSERT INTO policy_member(id,member_id,policy_id,status) VALUES(1,1,1,'active'),(2,2,2,'active'),(3,3,3,'active'),(4,1,1,'active');
+ INSERT INTO policy_member(id,member_id,policy_id,organisation_unit_id,status) VALUES(1,1,1,4,'active'),(2,2,2,5,'active'),(3,3,3,6,'active'),(4,1,1,4,'active');
  INSERT INTO member(id,uuid,number,first_name,last_name,date_of_birth,deceased,status,is_current,created_at,created_by,updated_at) VALUES
  (4,gen_random_uuid(),NULL,'Unenrolled A','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'registrar-a',CURRENT_TIMESTAMP),
  (5,gen_random_uuid(),NULL,'Unenrolled B','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'registrar-b',CURRENT_TIMESTAMP),
  (6,gen_random_uuid(),NULL,'Unknown creator','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'unknown',CURRENT_TIMESTAMP),
  (7,gen_random_uuid(),NULL,'Inactive enrollment','Test','2000-01-01',FALSE,'active',TRUE,CURRENT_TIMESTAMP,'registrar-a',CURRENT_TIMESTAMP);
- INSERT INTO policy_member(id,member_id,policy_id,status) VALUES(5,7,2,'inactive');`)
+ INSERT INTO policy_member(id,member_id,policy_id,organisation_unit_id,status) VALUES(5,7,2,5,'inactive');
+ -- Unenrolled registrations belong to the unit they were registered at.
+ UPDATE member SET organisation_unit_id = CASE id WHEN 4 THEN 4 WHEN 5 THEN 5 WHEN 7 THEN 4 END WHERE id IN (4,5,7);`)
 	if err != nil {
 		t.Fatal(err)
 	}

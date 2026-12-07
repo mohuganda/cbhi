@@ -57,7 +57,10 @@ func TestSoftDeletePostgres(t *testing.T) {
 		}
 	}
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
- INSERT INTO user_organization VALUES(7,1,'ACTIVE',CURRENT_DATE,NULL),(1,1,'ACTIVE',CURRENT_DATE,NULL),(2,2,'ACTIVE',CURRENT_DATE,NULL)`)
+ INSERT INTO user_organization VALUES(7,1,'ACTIVE',CURRENT_DATE,NULL),(1,1,'ACTIVE',CURRENT_DATE,NULL),(2,2,'ACTIVE',CURRENT_DATE,NULL);
+ -- Scope comes from role assignments at units: the actor holds role 1 at unit 1.
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
+ INSERT INTO user_role VALUES(7,1,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL)`)
 	if err != nil {
 		t.Fatal(err)
 	}
