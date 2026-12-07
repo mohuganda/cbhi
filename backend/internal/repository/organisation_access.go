@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
@@ -93,4 +95,47 @@ func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unit
 	var allowed bool
 	err := r.db.QueryRow(ctx, AccessibleUnits(ctx)+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
 	return allowed, err
+}
+
+// userInScope matches users with a primary unit or a current role inside the accessible units.
+// Users with neither are visible only to administrators whose scope includes the root.
+const userInScope = `(EXISTS (SELECT 1 FROM user_organization membership JOIN accessible ON accessible.id = membership.organisation_unit_id
+  WHERE membership.user_id = target.id AND membership.status = 'ACTIVE' AND membership.effective_from <= CURRENT_DATE
+  AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE))
+ OR EXISTS (SELECT 1 FROM user_role assignment JOIN accessible ON accessible.id = assignment.organisation_unit_id
+  WHERE assignment.user_id = target.id AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP))
+ OR (NOT EXISTS (SELECT 1 FROM user_organization membership WHERE membership.user_id = target.id AND membership.status = 'ACTIVE'
+  AND membership.effective_from <= CURRENT_DATE AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE))
+  AND NOT EXISTS (SELECT 1 FROM user_role assignment WHERE assignment.user_id = target.id AND assignment.organisation_unit_id IS NOT NULL
+  AND assignment.effective_start_date <= CURRENT_TIMESTAMP AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP))
+  AND EXISTS (SELECT 1 FROM accessible JOIN organisation_unit_hierrachy root ON root.id = accessible.id WHERE root.parent_id IS NULL)))`
+
+// CanAccessUser reports whether the user is inside the administrator's scope.
+func (r *OrganisationRepository) CanAccessUser(ctx context.Context, adminID int64, uuid pgtype.UUID) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, AccessibleUnits(ctx)+`SELECT EXISTS (SELECT 1 FROM "user" target
+ WHERE target.is_current = TRUE AND target.uuid = $2 AND `+userInScope+`)`, adminID, uuid).Scan(&allowed)
+	if err != nil {
+		return false, fmt.Errorf("check user access: %w", err)
+	}
+	return allowed, nil
+}
+
+// AccessibleUserIDs returns the users inside the administrator's scope.
+func (r *OrganisationRepository) AccessibleUserIDs(ctx context.Context, adminID int64) (map[int64]bool, error) {
+	rows, err := r.db.Query(ctx, AccessibleUnits(ctx)+`SELECT target.id FROM "user" target WHERE target.is_current = TRUE AND `+userInScope, adminID)
+	if err != nil {
+		return nil, fmt.Errorf("list accessible users: %w", err)
+	}
+	defer rows.Close()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
 }

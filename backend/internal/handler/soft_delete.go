@@ -17,7 +17,7 @@ type SoftDeleter interface {
 }
 
 func NewWithSoftDeleter(deleter SoftDeleter) *Handler {
-	return &Handler{softDeleter: deleter, grants: anyGrant{}}
+	return &Handler{softDeleter: deleter, grants: anyGrant{}, userScope: anyUser{}}
 }
 
 func (h *Handler) DeleteResource(resource string) http.HandlerFunc {

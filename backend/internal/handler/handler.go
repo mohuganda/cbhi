@@ -27,6 +27,12 @@ type UserUpdater interface {
 	Update(context.Context, *model.User) (*model.User, error)
 }
 
+// UserScope limits user management to users inside the administrator's organisation units.
+type UserScope interface {
+	CanAccessUser(context.Context, int64, pgtype.UUID) (bool, error)
+	AccessibleUserIDs(context.Context, int64) (map[int64]bool, error)
+}
+
 // RoleGrantChecker stops users granting roles with privileges they don't hold at that unit,
 // and changing users who hold privileges they don't.
 type RoleGrantChecker interface {
@@ -151,6 +157,7 @@ type Handler struct {
 	userUpdater          UserUpdater
 	roles                RoleLister
 	grants               RoleGrantChecker
+	userScope            UserScope
 	members              MemberRegistrar
 	memberUpdater        MemberUpdater
 	dependants           MemberDependantLister
@@ -229,6 +236,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		userUpdater:          userService,
 		roles:                repository.NewRoleRepository(db),
 		grants:               repository.NewRoleRepository(db),
+		userScope:            repository.NewOrganisationRepository(db),
 		members:              memberService,
 		memberUpdater:        memberService,
 		dependants:           memberRepository,
@@ -256,8 +264,17 @@ type OrganisationAccess interface {
 }
 
 func NewWithRoleManagement(roles RoleLister, access OrganisationAccess, grants RoleGrantChecker) *Handler {
-	return &Handler{roles: roles, organisationAccess: access, grants: grants}
+	return &Handler{roles: roles, organisationAccess: access, grants: grants, userScope: anyUser{}}
 }
+
+func NewWithUserManagement(users UserLister, roles RoleLister, updater UserUpdater, scope UserScope, access OrganisationAccess, grants RoleGrantChecker) *Handler {
+	return &Handler{userLister: users, roles: roles, userUpdater: updater, userScope: scope, organisationAccess: access, grants: grants}
+}
+
+type anyUser struct{}
+
+func (anyUser) CanAccessUser(context.Context, int64, pgtype.UUID) (bool, error)  { return true, nil }
+func (anyUser) AccessibleUserIDs(context.Context, int64) (map[int64]bool, error) { return nil, nil }
 
 // NewWithUserCreatorAndOrganisationAccess is for user creation tests that don't exercise role grants.
 func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access OrganisationAccess) *Handler {

@@ -66,11 +66,32 @@ type createUserRequest struct {
 }
 
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := h.userLister.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	if h.userScope == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "user access check is unavailable"})
+		return
+	}
+	all, err := h.userLister.List(r.Context())
 	if err != nil {
 		slog.Error("list users", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
 		return
+	}
+	inScope, err := h.userScope.AccessibleUserIDs(r.Context(), principal.UserID)
+	if err != nil {
+		slog.Error("list accessible users", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
+		return
+	}
+	users := make([]model.User, 0, len(all))
+	for _, user := range all {
+		if inScope[user.ID] {
+			users = append(users, user)
+		}
 	}
 	rolesByUser, err := h.roles.ListActiveByUser(r.Context())
 	if err != nil {
@@ -251,15 +272,26 @@ func (h *Handler) requireGrantableRole(w http.ResponseWriter, r *http.Request, a
 	return true
 }
 
-// requireManageableUser stops admins changing users who hold privileges they don't, such as a national administrator.
+// requireManageableUser hides users outside the administrator's units (404) and refuses users who hold
+// privileges the administrator doesn't, such as a national administrator (403).
 func (h *Handler) requireManageableUser(w http.ResponseWriter, r *http.Request, target pgtype.UUID) bool {
 	principal, ok := middleware.PrincipalFromContext(r.Context())
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return false
 	}
-	if h.grants == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "role grant check is unavailable"})
+	if h.grants == nil || h.userScope == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "user access check is unavailable"})
+		return false
+	}
+	inScope, err := h.userScope.CanAccessUser(r.Context(), principal.UserID, target)
+	if err != nil {
+		slog.Error("check user access", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify user access"})
+		return false
+	}
+	if !inScope {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return false
 	}
 	allowed, err := h.grants.CanManageUser(r.Context(), principal.UserID, target)

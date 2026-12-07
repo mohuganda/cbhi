@@ -129,3 +129,51 @@ func TestUserChangesRequireHoldingTheTargetsPrivileges(t *testing.T) {
 		})
 	}
 }
+
+// scopeStub puts only the listed user IDs in scope; CanAccessUser answers for every UUID.
+type scopeStub struct {
+	ids     map[int64]bool
+	allowed bool
+}
+
+func (s scopeStub) CanAccessUser(context.Context, int64, pgtype.UUID) (bool, error) {
+	return s.allowed, nil
+}
+func (s scopeStub) AccessibleUserIDs(context.Context, int64) (map[int64]bool, error) {
+	return s.ids, nil
+}
+
+type usersStub []model.User
+
+func (s usersStub) List(context.Context) ([]model.User, error) {
+	return append([]model.User(nil), s...), nil
+}
+
+func TestUserManagementIsLimitedToTheAdministratorsUnits(t *testing.T) {
+	users := usersStub{{ID: 1, Username: "inside"}, {ID: 2, Username: "outside"}}
+	h := handler.NewWithUserManagement(users, &roleAssignmentStub{}, nil, scopeStub{ids: map[int64]bool{1: true}}, unitsStub{}, grantStub{})
+	res := httptest.NewRecorder()
+	serveAs("admin", h.ListUsers, res, httptest.NewRequest(http.MethodGet, "/api/v1/users", nil))
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"inside"`) || strings.Contains(res.Body.String(), `"outside"`) {
+		t.Fatalf("list: %d %s", res.Code, res.Body.String())
+	}
+	const target = "0b4f2a2e-7a4e-4d6b-9c51-3f2a1b0c9d8e"
+	for _, c := range []struct {
+		name, body string
+		serve      http.HandlerFunc
+	}{
+		{"update", `{"username":"outside","email":"o@example.com"}`, h.UpdateUser},
+		{"replace roles", `{"role_names":["Clerk"]}`, h.ReplaceUserRoles},
+		{"assign role", `{"role_name":"Clerk"}`, h.AssignUserRole},
+		{"delete", ``, h.DeleteResource("users")},
+	} {
+		name, serve := c.name, c.serve
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/users/"+target, strings.NewReader(c.body))
+		req.SetPathValue("uuid", target)
+		res := httptest.NewRecorder()
+		serveAs("admin", serve, res, req)
+		if res.Code != http.StatusNotFound {
+			t.Fatalf("%s outside scope: %d %s", name, res.Code, res.Body.String())
+		}
+	}
+}
