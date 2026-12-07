@@ -19,6 +19,7 @@ import { FormSection, FormNavigation, RegistrationHeader, RegistrationForm, Form
 import { ListPage, PageHeading } from '../src/components/layout/ListPage';
 import { RolesPrivileges } from '../src/components/admin/RolesPrivileges';
 import { enrollmentPayment } from '../src/components/admin/EnrollmentPaymentFields';
+import { changedFields } from '../src/components/admin/AuditLogs';
 const h = React.createElement;
 test('application shell keeps navigation and content in a consistent order', () => {
  const html = renderToStaticMarkup(h(AppLayout, { switcher: 'SWITCHER', sidebar: 'SIDEBAR', topbar: 'TOPBAR', administration: 'ADMIN' }, 'CONTENT'));
@@ -231,3 +232,18 @@ test('the Roles & Privileges section opens the roles page', () => {
  assert.ok(html.includes('What each role may do'), 'roles page');
  assert.ok(!html.includes('is coming next'));
 });
+
+test('the audit log shows only fields that changed', () => {
+ const changed = changedFields({id:1,occurred_at:'2026-12-07T10:00:00Z',table_name:'member',operation:'UPDATE',actor:'mutoni',before:{first_name:'Audit',last_name:'Member',updated_at:'a',updated_by:'x'},after:{first_name:'Audited',last_name:'Member',updated_at:'b',updated_by:'y'}});
+ assert.deepEqual(changed, [{key:'first_name',before:'Audit',after:'Audited'}]);
+ const added = changedFields({id:2,occurred_at:'2026-12-07T10:00:00Z',table_name:'role',operation:'INSERT',actor:'solema',after:{role_code:'FIELD_AGENT',min_level:5}});
+ assert.deepEqual(added.map((f) => [f.key, f.before, f.after]), [['role_code','—','FIELD_AGENT'],['min_level','—','5']]);
+});
+
+test('the Audit Logs section opens for AUDIT_LOG_VIEW holders only', () => {
+ const holder = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'u',username:'imis',roles:['IMIS_ADMINISTRATOR'],privileges:['AUDIT_LOG_VIEW']},initialSection:'Audit Logs'}));
+ assert.ok(holder.includes('Who changed what and when'), 'audit page');
+ const other = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:2,user_uuid:'v',username:'clerk',roles:['CLERK'],privileges:['MEMBER_VIEW']},initialSection:'Dashboard'}));
+ assert.ok(!other.includes('aria-label="Audit Logs"'), 'menu hidden without the privilege');
+});
+

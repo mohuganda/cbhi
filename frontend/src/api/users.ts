@@ -69,3 +69,10 @@ export type OrganisationUnit = { id: number; org_unit_name: string; hierarchy_le
 export function listAccessibleOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/organisation-units"); }
 
 export function listSchemeOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/schemes/organisation-units"); }
+
+export type AuditEntry = { id: number; occurred_at: string; table_name: string; operation: "INSERT" | "UPDATE" | "DELETE"; record_id?: number; subject_user_id?: number; subject_role_id?: number; actor_user_id?: number; actor: string; organisation_unit_id?: number; organisation_unit_name?: string; before?: Record<string, unknown>; after?: Record<string, unknown> };
+export type AuditFilter = { table?: string; actor?: string; record_id?: string; from?: string; to?: string; page?: number; page_size?: number };
+export function listAuditLogs(filter: AuditFilter) {
+  const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value !== undefined && value !== "").map(([key, value]) => [key, String(value)]));
+  return getJSON<{ items: AuditEntry[]; total: number; page: number; page_size: number }>(`/api/v1/audit-logs?${query}`);
+}

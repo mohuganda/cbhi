@@ -8,6 +8,7 @@ const sectionPrivileges: Record<string, readonly string[]> = {
   Policies: ["PRODUCT_VIEW"],
   Users: ["USER_VIEW"],
   "Roles & Privileges": ["ROLE_VIEW"],
+  "Audit Logs": ["AUDIT_LOG_VIEW"],
 };
 
 /** True when the user holds any of codes. Privileges come from login, refresh and /auth/me. */

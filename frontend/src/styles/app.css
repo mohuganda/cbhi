@@ -769,3 +769,5 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .role-privilege-list { margin: 0 0 1rem; padding-left: 1.1rem; font-size: 0.8125rem; line-height: 1.6; }
 .role-privilege-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
 .role-privilege-group { border: 0; margin: 0; padding: 0; }
+.audit-changes { width: 100%; border-collapse: collapse; font-size: 0.8125rem; margin-top: 0.5rem; table-layout: fixed; }
+.audit-changes th, .audit-changes td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--cds-border-subtle, #e0e0e0); overflow-wrap: anywhere; vertical-align: top; }

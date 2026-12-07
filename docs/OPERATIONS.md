@@ -442,21 +442,33 @@ preserving its persistent volume. The development, optional database, and produc
 commands use separate Compose file selections and env files; check them before
 running operational commands on a host with several environments.
 
-## Access audit log
+## Audit log
 
-Every change to role assignments (`user_role`), organisation unit assignments
-(`user_organization`) and role privileges (`role_privilege`) is recorded in
-`access_audit_log` by database triggers, whether it came from the API, a seed
-script or manual SQL. Each row holds the operation, the record, the user or role
-affected, when it happened, who made it, and the row before and after as JSON.
+Database triggers record every change in the append-only `access_audit_log`,
+whether it came from the API, a seed script or manual SQL:
 
-- `actor` is the signed-in username for API changes, or `db:<database role>` for
-  changes made directly in the database. `actor_user_id` is set for API changes.
+- **Access:** role assignments (`user_role`), organisation unit assignments
+  (`user_organization`) and role privileges (`role_privilege`).
+- **Data:** members, enrolments (`policy_member`), invoices, payments, encounters,
+  services used, groups, group memberships, users, schemes, packages (`policy`),
+  organisations and roles.
+
+Each row holds the operation, the record, when it happened, who made it, the
+organisation unit the record belongs to, and the row before and after as JSON.
+
+- `actor` is the signed-in username, else the row's `updated_by`/`created_by`,
+  else `db:<database role>` for changes made directly in the database.
+- Password hashes are never stored.
 - The table is append-only: updates and deletes on it are refused.
-- Rolling back migration `20261204150000_access_audit_log` deletes the history, so
-  back up the table first.
+- Rolling back `20261204150000_access_audit_log` deletes the history, so back up
+  the table first. Rolling back `20261204210000_data_audit_log` keeps the entries.
 
-To see a user's access history:
+The Audit Logs page (`GET /api/v1/audit-logs`, privilege `AUDIT_LOG_VIEW`) lists
+entries filed under the viewer's units, newest first, filtered by record type,
+user, record ID and date. Entries with no unit, such as users and roles, need the
+national unit.
+
+To see a user's access history in SQL:
 
 ```sql
 SELECT occurred_at, table_name, operation, actor, before, after

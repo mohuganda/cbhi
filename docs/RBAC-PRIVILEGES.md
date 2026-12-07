@@ -159,6 +159,7 @@ Most real users hold several roles (in the seed, two users hold 11–12 roles ea
 | `GET /api/v1/roles/{id}/privileges` | — | `ROLE_VIEW` or `PRIVILEGE_VIEW` | IMIS Administrator, Scheme Administrator | Task 47. |
 | `PUT /api/v1/roles/{id}/privileges` | — | `PRIVILEGE_ASSIGN` at the national unit | IMIS Administrator | Only privileges the caller holds nationally can be added (Task 47). |
 | `GET /api/v1/privileges` | — | `ROLE_VIEW` or `PRIVILEGE_VIEW` | IMIS Administrator, Scheme Administrator | Task 47. |
+| `GET /api/v1/audit-logs` | — | `AUDIT_LOG_VIEW` | IMIS Administrator | Entries inside the caller's units; entries without a unit need the national unit. |
 | `GET /api/v1/users` | Scheme Administrator | `USER_VIEW` | HF Administrator, IMIS Administrator |  |
 | `POST /api/v1/users` | Scheme Administrator | `USER_CREATE` | HF Administrator, IMIS Administrator |  |
 | `PUT /api/v1/users/{uuid}` | Scheme Administrator | `USER_UPDATE` | HF Administrator, IMIS Administrator |  |
