@@ -452,7 +452,7 @@ affected, when it happened, who made it, and the row before and after as JSON.
 - `actor` is the signed-in username for API changes, or `db:<database role>` for
   changes made directly in the database. `actor_user_id` is set for API changes.
 - The table is append-only: updates and deletes on it are refused.
-- Rolling back migration `20261203120000_access_audit_log` deletes the history, so
+- Rolling back migration `20261204150000_access_audit_log` deletes the history, so
   back up the table first.
 
 To see a user's access history:

@@ -64,7 +64,7 @@ func TestAccessChangesAreAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Written without an application actor: the database login is recorded.
-	if _, err := tx.Exec(ctx, `INSERT INTO user_role(user_id,role_id,effective_start_date,is_primary,assigned_by) VALUES($1,$2,CURRENT_TIMESTAMP - interval '1 day',TRUE,'seed')`, userID, firstRole); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO user_role(user_id,role_id,organisation_unit_id,effective_start_date,is_primary,assigned_by) VALUES($1,$2,1,CURRENT_TIMESTAMP - interval '1 day',TRUE,'seed')`, userID, firstRole); err != nil {
 		t.Fatal(err)
 	}
 	var actor string
@@ -76,8 +76,9 @@ func TestAccessChangesAreAudited(t *testing.T) {
 		t.Fatalf("seed insert actor = %q %v, want the database login", actor, actorID)
 	}
 
+	national := int64(1)
 	// An API role change records the user, the ended assignment and the new one.
-	if err := repository.NewRoleRepository(tx).ReplaceActive(authenticatedContext(t), userUUID, []string{"Audit Test B"}, "auditor"); err != nil {
+	if err := repository.NewRoleRepository(tx).ReplaceActive(authenticatedContext(t), userUUID, []model.RoleAssignment{{RoleName: "Audit Test B", OrganisationUnitID: &national}}, "auditor"); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := tx.Query(ctx, `SELECT operation, actor, actor_user_id, before->>'effective_end_date' IS NULL, after->>'effective_end_date' IS NULL, COALESCE(after->>'role_id','')
