@@ -34,11 +34,11 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var schemeCode string
-	if err := tx.QueryRow(ctx, `SELECT scheme.scheme_code
+	var schemeID int64
+	if err := tx.QueryRow(ctx, `SELECT scheme.id
 		FROM policy JOIN scheme ON scheme.id = policy.scheme_id
-		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND policy.id = $1`, item.PolicyID).Scan(&schemeCode); err != nil {
-		return nil, fmt.Errorf("resolve policy numbering codes: %w", err)
+		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND policy.id = $1`, item.PolicyID).Scan(&schemeID); err != nil {
+		return nil, fmt.Errorf("resolve policy scheme ID: %w", err)
 	}
 	if !item.IsPrincipal {
 		var valid bool
@@ -82,15 +82,9 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		return nil, fmt.Errorf("enroll policy member: %w", err)
 	}
 
-	generatedNumber, err := enrollmentMemberNumber(ctx, tx, schemeCode, created.ID, created.PrincipalPolicyMemberID, created.RelationshipType)
+	created.MemberNumber, err = assignEnrollmentMemberNumber(ctx, tx, schemeID, created.MemberID, created.ID,
+		created.PrincipalPolicyMemberID, created.RelationshipType, created.CreatedBy, false)
 	if err != nil {
-		return nil, fmt.Errorf("generate enrolled member number: %w", err)
-	}
-	if err := tx.QueryRow(ctx, `UPDATE member SET
-		number = CASE WHEN COALESCE(number, '') = '' THEN $2 ELSE number END,
-		updated_by = $3, updated_at = CURRENT_TIMESTAMP
-		WHERE is_current=TRUE AND id = $1 RETURNING COALESCE(number, '')`, created.MemberID,
-		generatedNumber, created.CreatedBy).Scan(&created.MemberNumber); err != nil {
 		return nil, fmt.Errorf("assign enrolled member number: %w", err)
 	}
 	if err := recordEnrollmentPayment(ctx, tx, item, created.ID); err != nil {
@@ -256,7 +250,7 @@ const countedDependant = `is_current=TRUE AND is_principal=FALSE AND LOWER(statu
 func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeID int64) error {
 	var covered, enrolled int
 	err := tx.QueryRow(ctx, `SELECT dependants_covered FROM policy_member
-		WHERE is_current=TRUE AND is_principal=TRUE AND id = $1 FOR UPDATE`, principalID).Scan(&covered)
+		WHERE is_current=TRUE AND is_principal=TRUE AND id = $1 FOR NO KEY UPDATE`, principalID).Scan(&covered)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrInvalidPrincipalPolicyMember
 	}

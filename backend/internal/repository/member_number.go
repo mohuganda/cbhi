@@ -2,21 +2,110 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
 )
 
-func enrollmentMemberNumber(ctx context.Context, db DBTX, schemeCode string, enrollmentID int64, principalID, relationshipType *int64) (string, error) {
-	if principalID == nil {
-		return fmt.Sprintf("%s-%06d-01", schemeCode, enrollmentID), nil
+// assignEnrollmentMemberNumber keeps an existing member identifier and assigns
+// a household sequence only when a new identifier needs one.
+func assignEnrollmentMemberNumber(ctx context.Context, tx pgx.Tx, schemeID, memberID, enrollmentID int64, principalID, relationshipType *int64, updatedBy string, replaceNumber bool) (string, error) {
+	householdEnrollmentID := enrollmentID
+	if principalID != nil {
+		householdEnrollmentID = *principalID
 	}
-	if _, err := db.Exec(ctx, `SELECT 1 FROM policy_member WHERE id=$1 FOR UPDATE`, *principalID); err != nil {
+	var household *int
+	if err := tx.QueryRow(ctx, `SELECT household_number FROM policy_member
+        WHERE id=$1 FOR NO KEY UPDATE`, householdEnrollmentID).Scan(&household); err != nil {
 		return "", err
 	}
-	stem := fmt.Sprintf("%s-%06d", schemeCode, *principalID)
+	var number, nationality string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(number, ''), COALESCE(nationality, '')
+        FROM member WHERE is_current=TRUE AND id=$1 FOR NO KEY UPDATE`, memberID).Scan(&number, &nationality); err != nil {
+		return "", err
+	}
+	if number != "" && !replaceNumber {
+		return number, nil
+	}
+	country, err := membershipCountryCode(nationality)
+	if err != nil {
+		return "", err
+	}
+	if household == nil {
+		var allocated int
+		err := tx.QueryRow(ctx, `INSERT INTO scheme_household_counter AS counter (scheme_id, household_number)
+            VALUES ($1, 1)
+            ON CONFLICT (scheme_id) DO UPDATE SET household_number = counter.household_number + 1
+                WHERE counter.household_number < 9999
+            RETURNING household_number`, schemeID).Scan(&allocated)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("scheme %d has reached the membership number limit of 9999 households", schemeID)
+		}
+		if err != nil {
+			return "", err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE policy_member SET household_number=$2 WHERE id=$1`, householdEnrollmentID, allocated); err != nil {
+			return "", err
+		}
+		household = &allocated
+	}
+
+	suffix := "01"
+	if principalID != nil {
+		suffix, err = dependantMemberSuffix(ctx, tx, *principalID, enrollmentID, relationshipType)
+		if err != nil {
+			return "", err
+		}
+	}
+	number = formatEnrollmentMemberNumber(country, schemeID, *household, suffix)
+	if _, err := tx.Exec(ctx, `UPDATE member SET number=$2, updated_by=$3,
+        updated_at=CURRENT_TIMESTAMP WHERE id=$1`, memberID, number, updatedBy); err != nil {
+		return "", err
+	}
+	return number, nil
+}
+
+func formatEnrollmentMemberNumber(country string, schemeID int64, household int, suffix string) string {
+	return fmt.Sprintf("%s%02d%04d-%s", country, schemeID, household, suffix)
+}
+
+var membershipCountryCodes = func() map[string]string {
+	codes := map[string]string{
+		"UGANDAN":                          "UG",
+		"DEMOCRATIC REPUBLIC OF THE CONGO": "CD",
+		"TANZANIA, UNITED REPUBLIC OF":     "TZ",
+	}
+	for first := 'A'; first <= 'Z'; first++ {
+		for second := 'A'; second <= 'Z'; second++ {
+			code := string([]rune{first, second})
+			region, err := language.ParseRegion(code)
+			if err == nil && region.IsCountry() && !region.IsPrivateUse() {
+				codes[strings.ToUpper(display.English.Regions().Name(region))] = code
+			}
+		}
+	}
+	return codes
+}()
+
+func membershipCountryCode(nationality string) (string, error) {
+	name := strings.ToUpper(strings.TrimSpace(nationality))
+	if name == "" {
+		return "UG", nil
+	}
+	if code := membershipCountryCodes[name]; code != "" {
+		return code, nil
+	}
+	return "", fmt.Errorf("no country code found for nationality %q", nationality)
+}
+
+func dependantMemberSuffix(ctx context.Context, db DBTX, principalID, enrollmentID int64, relationshipType *int64) (string, error) {
 	used := map[int]bool{1: true}
-	rows, err := db.Query(ctx, `SELECT COALESCE(member.number, '') FROM policy_member JOIN member ON member.id=policy_member.member_id WHERE policy_member.id=$1 OR policy_member.principal_policy_member_id=$1`, *principalID)
+	rows, err := db.Query(ctx, `SELECT COALESCE(member.number, '') FROM policy_member JOIN member ON member.id=policy_member.member_id WHERE policy_member.id<>$2 AND (policy_member.id=$1 OR policy_member.principal_policy_member_id=$1)`, principalID, enrollmentID)
 	if err != nil {
 		return "", err
 	}
@@ -43,7 +132,7 @@ func enrollmentMemberNumber(ctx context.Context, db DBTX, schemeCode string, enr
 		}
 		spouse = strings.Contains(strings.ToLower(code+" "+description), "spous")
 	}
-	return stem + "-" + nextMemberSuffix(used, spouse), nil
+	return nextMemberSuffix(used, spouse), nil
 }
 
 func nextMemberSuffix(used map[int]bool, spouse bool) string {

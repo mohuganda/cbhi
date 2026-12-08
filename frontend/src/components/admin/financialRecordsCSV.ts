@@ -18,7 +18,7 @@ export function ledgerLines(cost: AdministrativeCost): LedgerLine[] {
 }
 
 // The export has the same columns, in the same order, as the Scheme Monthly Report table.
-const headers = ["Month", "Facility", "Scheme", "Organisation", "Cost Category", "Type", "Revenue category", "Revenue source", "Category", "Amount (UGX)"];
+const headers = ["Month", "Facility", "Scheme", "Health facility", "Cost Category", "Type", "Revenue category", "Revenue source", "Category", "Amount (UGX)"];
 const escapeCell = (value: string) => {
   // Quoting alone does not stop spreadsheet programs interpreting formulas.
   const safe = /^[\s]*[=+@\-\t\r\n]/.test(value) ? `'${value}` : value;
