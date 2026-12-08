@@ -6,7 +6,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
-// CoPayments reports recorded member charges, not confirmed payment receipts.
+// CoPayments includes service charges and payments recorded at encounter start.
 func CoPayments(ctx context.Context, db repository.DBTX, userID int64, start, end string) (json.RawMessage, error) {
 	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, result AS (
  SELECT u.id, u.service_date, jsonb_build_object(
@@ -17,15 +17,22 @@ func CoPayments(ctx context.Context, db repository.DBTX, userID int64, start, en
  FROM group_member gm JOIN "group" g ON g.id=gm.group_id AND g.is_current=TRUE
  WHERE gm.member_id=m.id AND gm.is_current=TRUE AND gm.join_date<=u.service_date
  AND (gm.exit_date IS NULL OR gm.exit_date>=u.service_date)),''),
- 'date',u.service_date::date,'co_payment',COALESCE(u.member_amount,0),
+ 'date',u.service_date::date,'co_payment',u.amount,
  'facility_type',COALESCE(to_jsonb(facility)->>'facility_type',''),
  'facility_category',COALESCE(to_jsonb(facility)->>'facility_category',''),
  'bureau',COALESCE(to_jsonb(facility)->>'affiliated_bureau',''),
- 'cover_period',premium.payment_frequency,'payment_method',NULL,
+ 'cover_period',premium.payment_frequency,'payment_method',u.payment_method,'receipt_number',u.receipt_number,
  'service_type',CASE UPPER(e.encounter_type) WHEN 'OUTPATIENT' THEN 'OPD' WHEN 'INPATIENT' THEN 'IPD' ELSE e.encounter_type END
  ) AS item
- FROM service_utilization u
- JOIN service_encounter e ON e.id=u.encounter_id
+ FROM service_encounter e
+ CROSS JOIN LATERAL (
+   SELECT su.id, su.service_date, COALESCE(su.member_amount,0) AS amount, NULL::text AS payment_method, NULL::text AS receipt_number
+   FROM service_utilization su
+   WHERE su.encounter_id=e.id AND su.is_current=TRUE AND e.status='COMPLETED' AND su.status<>'CANCELLED'
+   UNION ALL
+   SELECT -e.id, e.encounter_date, e.copayment_amount, e.copayment_method, e.copayment_receipt_number
+   WHERE e.copayment_amount IS NOT NULL
+ ) u
  JOIN policy_member pm ON pm.id=e.policy_member_id
  JOIN member m ON m.id=pm.member_id
  JOIN policy p ON p.id=pm.policy_id
@@ -40,8 +47,7 @@ func CoPayments(ctx context.Context, db repository.DBTX, userID int64, start, en
  AND u.service_date::date BETWEEN i.billing_period_start AND i.billing_period_end
  AND UPPER(i.status) NOT IN ('CANCELLED','VOID')
  ORDER BY i.billing_period_start DESC,i.id DESC LIMIT 1) premium ON TRUE
- WHERE u.is_current=TRUE AND e.is_current=TRUE AND e.status='COMPLETED'
- AND u.status<>'CANCELLED' AND u.service_date >= $2::date AND u.service_date < $3::date+1
+ WHERE e.is_current=TRUE AND u.service_date >= $2::date AND u.service_date < $3::date+1
  ) SELECT COALESCE(jsonb_agg(item ORDER BY service_date DESC,id DESC),'[]'::jsonb) FROM result`, userID, start, end)
 	if err != nil {
 		return nil, err
