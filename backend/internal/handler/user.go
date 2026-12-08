@@ -61,7 +61,12 @@ type createUserRequest struct {
 }
 
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := h.userLister.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	users, err := h.userLister.List(r.Context(), principal.UserID)
 	if err != nil {
 		slog.Error("list users", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
