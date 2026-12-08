@@ -56,16 +56,18 @@ func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unit
 	return allowed, err
 }
 
-// Assigned units and their active descendants. UNION deduplicates overlapping
-// assignments and terminates even if parent links contain a cycle.
-// AssignedOrganisationHierarchy scopes queries to the user’s assigned organisations.
-const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
- SELECT unit.id FROM user_organization membership
+// AssignedOrganisationUnits selects the user's directly assigned active units.
+const AssignedOrganisationUnits = `SELECT DISTINCT unit.id, unit.hierarchy_level FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
  AND membership.effective_from <= CURRENT_DATE
  AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
+ AND unit.is_current=TRUE AND unit.status = 'ACTIVE'`
+
+// AssignedOrganisationHierarchy includes assigned units and their active descendants.
+// UNION deduplicates overlapping assignments and guards against parent cycles.
+const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
+ SELECT id FROM (` + AssignedOrganisationUnits + `) assigned
  UNION
  SELECT child.id FROM organisation_unit_hierrachy child
  JOIN accessible parent ON child.parent_id = parent.id

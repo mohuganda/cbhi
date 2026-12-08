@@ -50,7 +50,8 @@ test('list pages share existing CSS hooks', () => {
 
 test('dashboard overview renders remaining panels without removed sections or sample totals', () => {
  const html = renderToStaticMarkup(h(DashboardPage, { accountName: 'reporter', onNavigate: () => {} }));
- assert.equal((html.match(/class="performance-stat tone-/g)||[]).length, 7);
+ assert.equal((html.match(/class="performance-stat tone-/g)||[]).length, 6);
+ assert.doesNotMatch(html, /Implementing facilities/, "wait for account scope before showing the scope-specific card");
  assert.match(html, /Utilization ratio/);
  for (const title of ['Enrollment trend', 'Member demographics', 'Financial performance']) assert.ok(html.includes(title), title);
  assert.match(html, /Loading demographics/);

@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/moh-uganda/cbhi/backend/internal/repository/reports"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -118,12 +119,29 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	_, err = tx.Exec(ctx, `ALTER TABLE member ADD number text DEFAULT 'M', ADD first_name text DEFAULT 'Test', ADD last_name text DEFAULT 'Member';
  ALTER TABLE scheme ADD name text DEFAULT 'Scheme', ADD scheme_code text DEFAULT 'SCH';
  ALTER TABLE policy_member ADD principal_policy_member_id bigint;
- CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean);
+ CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean,organisation_unit_id bigint);
+ INSERT INTO "group" VALUES (1,'First',TRUE,3),(2,'Second',TRUE,3),(3,'Deleted',FALSE,3),(4,'Unassigned',TRUE,NULL);
+ INSERT INTO user_organization VALUES (10,3,'ACTIVE',CURRENT_DATE,NULL),(10,2,'ACTIVE',CURRENT_DATE-2,CURRENT_DATE-1),(13,2,'ACTIVE',CURRENT_DATE,NULL);
  CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date);
  UPDATE policy_member SET status='inactive' WHERE id=1;
  UPDATE member SET deceased=TRUE WHERE id=1;`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		userID int64
+		want   []reports.DashboardUnitCount
+	}{
+		{10, []reports.DashboardUnitCount{{UnitID: 3, Count: 2}}},
+		{11, nil},
+		{12, []reports.DashboardUnitCount{{UnitID: 4, Count: 0}}},
+		{13, nil},
+		{99, nil},
+	} {
+		groups, err := reports.DashboardFacilityGroups(ctx, tx, tc.userID)
+		if err != nil || !slices.Equal(groups, tc.want) {
+			t.Fatalf("user %d: facility groups = %v, want %v, error %v", tc.userID, groups, tc.want, err)
+		}
 	}
 	membership, err := reports.MembershipReport(ctx, tx, 10)
 	if err != nil {

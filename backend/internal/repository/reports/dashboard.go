@@ -2,6 +2,8 @@ package reports
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
@@ -27,12 +29,12 @@ func DashboardHierarchy(ctx context.Context, db repository.DBTX, userID int64) (
 	return units, rows.Err()
 }
 
-type ImplementingFacilityCount struct {
+type DashboardUnitCount struct {
 	UnitID int64 `json:"unit_id"`
 	Count  int64 `json:"count"`
 }
 
-func DashboardImplementingFacilities(ctx context.Context, db repository.DBTX, userID int64) ([]ImplementingFacilityCount, error) {
+func DashboardImplementingFacilities(ctx context.Context, db repository.DBTX, userID int64) ([]DashboardUnitCount, error) {
 	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`
         SELECT p.organisation_unit_id, COUNT(*)
         FROM provider p
@@ -43,14 +45,32 @@ func DashboardImplementingFacilities(ctx context.Context, db repository.DBTX, us
                 AND s.is_current = TRUE AND s.is_active = TRUE AND LOWER(s.status) = 'active'
         )
         GROUP BY p.organisation_unit_id`, userID)
+	return scanDashboardUnitCounts(rows, err)
+}
+
+// DashboardFacilityGroups returns one count per directly assigned facility
+// only when all active assignments are at facility level.
+func DashboardFacilityGroups(ctx context.Context, db repository.DBTX, userID int64) ([]DashboardUnitCount, error) {
+	rows, err := db.Query(ctx, `WITH assigned AS (`+repository.AssignedOrganisationUnits+`)
+		SELECT assigned.id, COUNT(g.organisation_unit_id)
+		FROM assigned
+		LEFT JOIN "group" g ON g.organisation_unit_id = assigned.id AND g.is_current = TRUE
+		WHERE assigned.hierarchy_level = 6
+		  AND NOT EXISTS (SELECT 1 FROM assigned WHERE hierarchy_level IS DISTINCT FROM 6)
+		GROUP BY assigned.id
+		ORDER BY assigned.id`, userID)
+	return scanDashboardUnitCounts(rows, err)
+}
+
+func scanDashboardUnitCounts(rows pgx.Rows, err error) ([]DashboardUnitCount, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	counts := make([]ImplementingFacilityCount, 0)
+	counts := make([]DashboardUnitCount, 0)
 	for rows.Next() {
-		var count ImplementingFacilityCount
+		var count DashboardUnitCount
 		if err := rows.Scan(&count.UnitID, &count.Count); err != nil {
 			return nil, err
 		}
