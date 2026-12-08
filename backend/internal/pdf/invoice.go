@@ -47,7 +47,13 @@ func invoicePage(data *model.EncounterInvoice, lines []model.ServiceUtilization,
 	text(&b, 410, 728, 9, false, "PROVIDER")
 	text(&b, 410, 711, 11, true, truncate(data.Encounter.ProviderName, 25))
 	text(&b, 410, 695, 9, false, data.Encounter.EncounterDate.Format("02 Jan 2006"))
+	if data.Encounter.CopaymentReceiptNumber != nil {
+		text(&b, 40, 683, 7, false, "Copayment receipt number: "+*data.Encounter.CopaymentReceiptNumber)
+	}
 	line(&b, 40, 678, 555, 678, "0.85")
+	if data.Encounter.CopaymentAmount != nil {
+		text(&b, 40, 665, 9, false, "Encounter copayment received: "+money(*data.Encounter.CopaymentAmount))
+	}
 	headers := []struct {
 		x     float64
 		value string
