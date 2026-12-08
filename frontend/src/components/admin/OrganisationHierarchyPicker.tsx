@@ -4,6 +4,10 @@ import type { OrganisationUnit } from "../../api/users";
 import "./OrganisationHierarchyPicker.css";
 
 type Props = {
+  label?: string;
+  helpText?: string;
+  selectedName?: string;
+  emptyText?: string;
   units: OrganisationUnit[];
   selectedID: number | null;
   onSelect: (id: number | null) => void;
@@ -12,7 +16,7 @@ type Props = {
   onRetry: () => void;
 };
 
-export function OrganisationHierarchyPicker({ units, selectedID, onSelect, loading, error, onRetry }: Props) {
+export function OrganisationHierarchyPicker({ label = "Facility", helpText = "Select a facility.", selectedName, emptyText = "No active organisations are available in your scope.", units, selectedID, onSelect, loading, error, onRetry }: Props) {
   const panelID = useId();
   const pickerRef = useRef<HTMLFieldSetElement>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -101,20 +105,20 @@ export function OrganisationHierarchyPicker({ units, selectedID, onSelect, loadi
   }
 
   return <fieldset ref={pickerRef} className="organisation-hierarchy-picker" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
-    <legend>Facility</legend>
+    <legend>{label}</legend>
     <button type="button" className="organisation-hierarchy-heading" aria-expanded={open} aria-controls={panelID} onClick={togglePicker}>
-      <span>{selected?.org_unit_name ?? "Select organisation"}</span><span aria-hidden="true">{open ? "▴" : "▾"}</span>
+      <span>{selected?.org_unit_name ?? selectedName ?? "Select organisation"}</span><span aria-hidden="true">{open ? "▴" : "▾"}</span>
     </button>
     {open && <div id={panelID} className="organisation-hierarchy-panel">
       <div className="organisation-hierarchy-search"><Search size={20} aria-hidden="true" /><input type="search" aria-label="Search organisations" placeholder="Search..." value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} /></div>
       <div className="organisation-hierarchy-scroll" aria-label="Organisation hierarchy">
         {loading ? <p role="status">Loading organisation hierarchy…</p>
           : error ? <div role="alert"><p>{error}</p><button type="button" onClick={onRetry}>Retry</button></div>
-          : roots.length === 0 ? <p role="status">{units.length ? "The organisation hierarchy has no valid root. Check its parent links." : "No active organisations are available in your scope. An administrator must assign your account to an organisation."}</p>
+          : roots.length === 0 ? <p role="status">{units.length ? "The organisation hierarchy has no valid root. Check its parent links." : emptyText}</p>
           : visible.size === 0 ? <p role="status">No organisations match your search.</p>
           : <ul className="organisation-hierarchy-tree">{roots.map((unit) => branch(unit, new Set()))}</ul>}
       </div>
     </div>}
-    <p className="organisation-hierarchy-help">Select a facility.</p>
+    <p className="organisation-hierarchy-help">{helpText}</p>
   </fieldset>;
 }
