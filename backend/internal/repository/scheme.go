@@ -142,7 +142,7 @@ func scanScheme(row rowScanner) (*model.Scheme, error) {
 }
 
 func (r *SchemeRepository) ListOrganisationUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return NewOrganisationRepository(r.db).listUnits(ctx, userID, AssignedOrganisationHierarchy, false)
+	return NewOrganisationRepository(r.db).listUnits(ctx, userID, false)
 }
 
 func (r *SchemeRepository) CanAccessOrganisation(ctx context.Context, userID, unitID int64) (bool, error) {

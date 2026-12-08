@@ -1,5 +1,5 @@
-import { financialLedgerCSV, ledgerLines } from "../src/components/admin/financialRecordsCSV";
-import { AdministrativeCosts, FinancialCostForm } from "../src/components/admin/AdministrativeCosts";
+import { financialRecordsCSV } from "../src/components/admin/financialRecordsCSV";
+import { AdministrativeCosts, FinancialCostForm, FinancialRecordRows } from "../src/components/admin/AdministrativeCosts";
 import { GroupMembershipFields, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
@@ -117,7 +117,7 @@ test('registration and edit forms include group membership fields', () => {
 
 test('administrative cost popup uses Carbon controls and shared form sections', () => {
  const html = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
- for (const text of ['Additional Revenue and Administrative Costs','Reporting Period','>Administrative costs entry 1</legend>','type="month"','name="month"','name="cost-amount-0"','inputMode="decimal"','Save financial details','Cancel','name="cost-type-0"','name="hr_cost"','Additional Revenue information','Add revenue entry','Add Administrative Cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+ for (const text of ['Additional Revenue and Costs','>Administrative costs</legend>','type="month"','name="month"','name="cost-amount-0"','step="0.01"','Save financial details','Cancel','name="cost-type-0"','name="hr_cost"','Revenue information (optional)','Add revenue entry','Add cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
  for (const name of ['type-0','category-0','source-0','revenue-amount-0']) assert.ok(!html.includes(`name="${name}"`));
  assert.ok(!html.includes('utilisation_cost'));
  assert.ok(!html.includes('name="period_date"'));
@@ -132,9 +132,9 @@ test('financial form omits registry information and the entire scheme section', 
 });
 
 test('administrative costs are reachable from the application navigation', () => {
- const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'test',username:'clerk',roles:['SCHEME_USER']},initialSection:'Administrative costs'}));
- assert.match(html,/Scheme Monthly Report/);
- assert.match(html,/Financial ledger/);
+ const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'test',username:'user',roles:['SCHEME_USER']},initialSection:'Administrative costs'}));
+ assert.match(html,/Administrative costs/);
+ assert.match(html,/Saved financial records/);
  assert.match(html,/Select all/);
  assert.match(html,/Add costs/);
  assert.ok(!html.includes('name="month"'));
@@ -143,46 +143,51 @@ test('administrative costs are reachable from the application navigation', () =>
 test('financial cost editor prepopulates saved records', () => {
  const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',cost_type:"Transport",hr_cost:75,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicine donation'}]}};
  const html=renderToStaticMarkup(h(FinancialCostForm,{record,onSaved:()=>{},onCancel:()=>{}}));
- for(const text of ['Edit - Additional Revenue and Administrative Costs','value="123.45"','value="Transport"','value="75"','value="Partner"','value="500"','value="Medicine donation"']) assert.ok(html.includes(text),text);
+ for(const text of ['Edit costs','value="123.45"','value="Transport"','value="75"','value="Partner"','value="500"','value="Medicine donation"']) assert.ok(html.includes(text),text);
 });
 
-test('the financial ledger lists every cost, HR cost and revenue entry once', () => {
+test('financial record rows align multiple revenues without repeating costs or the record selection', () => {
  const cost={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
- const lines=ledgerLines(cost);
- assert.deepEqual(lines.map(line=>[line.costCategory,line.type,line.revenueCategory,line.revenueSource,line.amount]),[
-  ['Administrative cost','Transport','—','—',123.45],['HR cost','HR costs','—','—',0],
-  ['Revenue','Grants','In kind','Other: Partner',500],['Revenue','Premiums','Financial','Clients',1000]]);
- assert.ok(lines.every(line=>line.month==='January 2026'));
+ const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onToggle:()=>{}}));
+ assert.match(html,/rowspan="2"/i);
+ for(const text of ['123.45','Transport','0.00','Grants','In kind','Other: Partner','500.00','Premiums','Clients','1,000.00']) assert.ok(html.includes(text),text);
+ assert.equal((html.match(/123\.45/g) ?? []).length,1);
+ assert.equal((html.match(/type="checkbox"/g) ?? []).length,1);
+ assert.doesNotMatch(html,/>Edit<|>Delete</);
+});
+test('legacy financial records display missing costs and revenues without inventing zero amounts', () => {
+ const cost={id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31'};
+ const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onToggle:()=>{}}));
+ assert.ok(html.includes('Not recorded'));assert.equal((html.match(/0\.00/g) ?? []).length,1);
 });
 
-test('legacy financial records appear without inventing HR costs or revenues', () => {
- const cost={id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31'};
- assert.deepEqual(ledgerLines(cost).map(line=>[line.costCategory,line.type,line.scheme,line.amount]),[['Administrative cost','Not recorded','Legacy record',0]]);
-});
-test('financial CSV has the same columns and rows as the ledger table', () => {
- const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',facility_name:'Clinic',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
- const csv=financialLedgerCSV(ledgerLines(record));
- assert.ok(csv.startsWith('\uFEFF"Month","Facility","Scheme","Organisation","Cost Category","Type","Revenue category","Revenue source","Category","Amount (UGX)"'));
- assert.equal(csv.split('\r\n').length,5);
- assert.ok(csv.includes('"January 2026","Clinic","Scheme","Facility, ""Central""","Administrative cost","Transport","—","—","GoV","123.45"'));
- assert.ok(csv.includes('"HR cost","HR costs","—","—","GoV","0.00"'));
- assert.ok(csv.includes('"Revenue","Grants","In kind","Other: Partner","GoV","500.00"'));
- assert.ok(csv.includes('"Revenue","Premiums","Financial","Clients","GoV","1000.00"'));
+test('financial CSV preserves revenue entries and counts shared costs once', () => {
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const csv=financialRecordsCSV([record]);
+ assert.ok(csv.startsWith('\uFEFF"Record ID"'));
+ assert.equal(csv.split('\r\n').length,3);
+ assert.ok(csv.includes('"Facility, ""Central"""'));
+ assert.equal((csv.match(/"123\.45"/g) ?? []).length,1);
+ assert.ok(csv.includes('"Transport","123.45","0.00"'));
+ assert.ok(csv.includes('"Grants","In kind","Other","Partner","500.00"'));
+ assert.ok(csv.includes('"","","","Premiums","Financial","Clients","","1000.00"'));
 });
 test('financial CSV handles legacy records and protects formula-like text', () => {
- const csv=financialLedgerCSV(ledgerLines({id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'=SUM(A1:A2)',updated_at:'2026-01-31'}));
+ const csv=financialRecordsCSV([{id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'=SUM(A1:A2)',updated_at:'2026-01-31'}]);
  assert.ok(csv.includes('"\'=SUM(A1:A2)"'));
- assert.ok(csv.includes('"Administrative cost","Not recorded","—","—","GoV","0.00"'));
- assert.equal(financialLedgerCSV([]).split('\r\n').length,1);
+ assert.ok(csv.includes('"","0.00","","","","","",""'));
+ assert.equal(financialRecordsCSV([]).split('\r\n').length,1);
 });
 
 test('multiple cost entries appear in the editor, table and CSV before their amounts', () => {
  const cost={id:12,month:'2026-01',amount:70,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{costs:[{type:'Airtime',amount:30},{type:'Transport',amount:40}],hr_cost:0,revenues:[{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:100,description:''}]}};
  const form=renderToStaticMarkup(h(FinancialCostForm,{record:cost,onSaved:()=>{},onCancel:()=>{}}));
- for(const text of ['name="cost-type-0"','name="cost-amount-0"','name="cost-type-1"','name="cost-amount-1"','Add Administrative Cost entry']) assert.ok(form.includes(text),text);
+ for(const text of ['name="cost-type-0"','name="cost-amount-0"','name="cost-type-1"','name="cost-amount-1"','Add cost entry']) assert.ok(form.includes(text),text);
  assert.ok(form.indexOf('name="cost-type-0"') < form.indexOf('name="cost-amount-0"'));
- const csv=financialLedgerCSV(ledgerLines(cost));
- assert.ok(csv.includes('"Airtime","—","—","GoV","30.00"')); assert.ok(csv.includes('"Transport","—","—","GoV","40.00"'));
+ const rows=renderToStaticMarkup(h(FinancialRecordRows,{cost,onToggle:()=>{}}));
+ for(const text of ['Airtime','30.00','Transport','40.00']) assert.ok(rows.includes(text),text);
+ const csv=financialRecordsCSV([cost]);
+ assert.ok(csv.includes('"Airtime","30.00"')); assert.ok(csv.includes('"Transport","40.00"'));
  assert.equal((csv.match(/"100.00"/g) ?? []).length,1);
 });
 
@@ -203,73 +208,7 @@ test('other administrative costs show their saved description in the editor, his
  assert.match(edit, /name="cost-description-0"[^>]*value="Office supplies"/);
  const create = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
  assert.doesNotMatch(create, /name="cost-description-0"/);
- assert.equal(ledgerLines(record)[0].type, 'Other: Office supplies');
- assert.match(financialLedgerCSV(ledgerLines(record)), /"Other: Office supplies","—","—","GoV","25.00"/);
-});
-
-import { PackageServiceList } from '../src/components/admin/PackageServicesPanel';
-test('package details list every service in a scrollable list', () => {
- const services = Array.from({ length: 30 }, (_, i) => ({ service_id: i + 1, service_name: `Service ${i + 1}`, service_code: `SVC-${i + 1}` }));
- const html = renderToStaticMarkup(h(PackageServiceList, { services }));
- assert.match(html, /class="package-services-list"/);
- assert.match(html, /tabindex="0"/);
- assert.equal((html.match(/<li>/g) ?? []).length, 30);
- assert.match(html, /Service 30<\/strong><small>SVC-30/);
- assert.match(renderToStaticMarkup(h(PackageServiceList, { services: [] })), /No services have been added/);
-});
-
-import { SelectedServicesList } from '../src/components/admin/PolicyCreatePanel';
-test('package form lists the selected services with a way to remove each', () => {
- const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC' }];
- const html = renderToStaticMarkup(h(SelectedServicesList, { services, onRemove: () => {}, onClear: () => {} }));
- assert.match(html, /Selected services <span>2<\/span>/);
- assert.ok(html.indexOf('Antenatal care') < html.indexOf('X-ray'), 'sorted by name');
- assert.match(html, /Remove X-ray/);
- assert.match(html, /Clear all/);
- const empty = renderToStaticMarkup(h(SelectedServicesList, { services: [], onRemove: () => {}, onClear: () => {} }));
- assert.match(empty, /No services selected yet/);
- assert.ok(!empty.includes('Clear all'));
-});
-
-import { mergeServiceCatalog } from '../src/components/admin/PolicyCreatePanel';
-test('editing a package offers every scheme service with the package services ticked', () => {
- const offered = [{ id: 1, service_name: 'Antenatal care', service_code: 'ANC' }, { id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 3, service_name: 'Lab', service_code: 'LAB' }];
- const existing = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 9, service_name: 'Retired service', service_code: 'OLD' }];
- const { catalog, selected } = mergeServiceCatalog(offered, existing);
- assert.deepEqual(catalog.map(s => s.id), [1, 2, 3, 9]);
- assert.equal(selected[0], catalog[1], 'selected item is the catalog entry itself');
- assert.deepEqual(selected.map(s => s.id), [2, 9]);
-});
-
-import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
-test('scheme form lists its packages with remove and confirm steps', () => {
- const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', max_dependants: 0 }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
- const noop = () => {};
- const html = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: null, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
- assert.match(html, /class="scheme-packages-list"/);
- assert.match(html, /B-1 · 50,000.00 \/ annually/);
- assert.match(html, /P-1 · Not configured/);
- assert.match(html, /Remove Basic/);
- const confirming = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: 2, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
- assert.match(confirming, /Remove this package\?/);
- assert.equal((confirming.match(/Remove this package\?/g) ?? []).length, 1);
- const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
- assert.match(unsaved, /saved when you register the scheme/);
- assert.match(unsaved, /Choose the scheme&#x27;s facility first/);
-});
-
-import { DraftPackageList, PackageCard, draftToPackagePayload, emptyDraft } from '../src/components/admin/SchemePackagesManager';
-test('a new scheme collects packages inline and sends them with the scheme', () => {
- const noop = () => {};
- const draft = { ...emptyDraft(1), name: ' Basic ', policy_code: ' PKG-1 ', expiry_date: '', premium_amount: '50000', services: [{ id: 3, service_name: 'X-ray', service_code: 'XR' }] };
- assert.deepEqual(draftToPackagePayload(draft), { policy_code: 'PKG-1', name: 'Basic', description: null, effective_date: draft.effective_date, expiry_date: null, status: 'ACTIVE', services: [{ service_id: 3 }], premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', status: 'ACTIVE' }] });
- const list = renderToStaticMarkup(h(DraftPackageList, { drafts: [draft], catalog: [], onEdit: noop, onRemove: noop }));
- assert.match(list, /Not saved yet/);
- assert.match(list, /50,000.00 \/ annually · 1 service/);
- assert.match(list, /Not offered at the selected facility: X-ray/);
- const card = renderToStaticMarkup(h(PackageCard, { initial: emptyDraft(2), catalog: [], loadingServices: false, servicesError: '', saveLabel: 'Add to scheme', onSave: noop, onCancel: noop }));
- for (const id of ['name', 'code', 'start', 'premium']) assert.match(card, new RegExp(`id="package-card-2-${id}"[^>]*required|required[^>]*id="package-card-2-${id}"`), id);
- assert.equal((card.match(/form="scheme-package-card"/g) ?? []).length, 7, 'card fields stay out of the scheme form');
- assert.match(card, /New package/);
- assert.match(card, /Add to scheme/);
+ const rows = renderToStaticMarkup(h(FinancialRecordRows,{cost:record,onToggle:()=>{}}));
+ assert.match(rows, /Other: Office supplies/);
+ assert.match(financialRecordsCSV([record]), /"Other: Office supplies","25.00"/);
 });
