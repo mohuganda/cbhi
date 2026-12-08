@@ -27,6 +27,38 @@ func DashboardHierarchy(ctx context.Context, db repository.DBTX, userID int64) (
 	return units, rows.Err()
 }
 
+type ImplementingFacilityCount struct {
+	UnitID int64 `json:"unit_id"`
+	Count  int64 `json:"count"`
+}
+
+func DashboardImplementingFacilities(ctx context.Context, db repository.DBTX, userID int64) ([]ImplementingFacilityCount, error) {
+	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`
+        SELECT p.organisation_unit_id, COUNT(*)
+        FROM provider p
+        JOIN accessible ON accessible.id = p.organisation_unit_id
+        WHERE p.is_current = TRUE AND EXISTS (
+            SELECT 1 FROM scheme s
+            WHERE s.organisation_unit_id = p.organisation_unit_id
+                AND s.is_current = TRUE AND s.is_active = TRUE AND LOWER(s.status) = 'active'
+        )
+        GROUP BY p.organisation_unit_id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	counts := make([]ImplementingFacilityCount, 0)
+	for rows.Next() {
+		var count ImplementingFacilityCount
+		if err := rows.Scan(&count.UnitID, &count.Count); err != nil {
+			return nil, err
+		}
+		counts = append(counts, count)
+	}
+	return counts, rows.Err()
+}
+
 type DashboardUnit struct {
 	UnitID       int64   `json:"unit_id"`
 	Registered   int64   `json:"registered"`
