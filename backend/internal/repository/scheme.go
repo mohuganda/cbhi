@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -51,8 +52,54 @@ func (r *SchemeRepository) ListPage(ctx context.Context, userID int64, page, pag
 	return items, total, nil
 }
 
+// Create registers a scheme. Packages given with it are created in the same
+// transaction: if any of them fails, the scheme is not registered either.
 func (r *SchemeRepository) Create(ctx context.Context, item *model.Scheme) (*model.Scheme, error) {
-	created, err := scanScheme(r.db.QueryRow(ctx, `WITH inserted AS (
+	if len(item.Packages) == 0 {
+		return createSchemeIn(ctx, r.db, item)
+	}
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return nil, errors.New("scheme creation with packages requires transaction support")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin scheme transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	created, err := createSchemeIn(ctx, tx, item)
+	if err != nil {
+		return nil, err
+	}
+	for i := range item.Packages {
+		pkg := item.Packages[i]
+		pkg.SchemeID = created.ID
+		saved, err := createPolicyIn(ctx, tx, &pkg)
+		if err != nil {
+			return nil, &PackageError{Index: i, Code: pkg.PolicyCode, Err: err}
+		}
+		created.Packages = append(created.Packages, *saved)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit scheme: %w", err)
+	}
+	return created, nil
+}
+
+// PackageError names the package that stopped a scheme from being registered.
+type PackageError struct {
+	Index int
+	Code  string
+	Err   error
+}
+
+func (e *PackageError) Error() string {
+	return fmt.Sprintf("package %d (%s): %v", e.Index+1, e.Code, e.Err)
+}
+func (e *PackageError) Unwrap() error { return e.Err }
+
+func createSchemeIn(ctx context.Context, db DBTX, item *model.Scheme) (*model.Scheme, error) {
+	created, err := scanScheme(db.QueryRow(ctx, `WITH inserted AS (
 		INSERT INTO scheme (scheme_code, name, scheme_type, description,
 			registration_number, start_date, end_date, status, is_active,
 			created_by, organisation_unit_id)

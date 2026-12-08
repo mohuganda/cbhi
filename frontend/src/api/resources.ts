@@ -61,6 +61,8 @@ export type ServiceOption = { id: number; service_code: string; service_name: st
 export function listServices() { return getJSON<ServiceOption[]>("/api/v1/services"); }
 
 export function listSchemeServices(schemeID: number) { return getJSON<ServiceOption[]>(`/api/v1/schemes/${schemeID}/services`); }
+/** Services a package may include when it is registered with a new scheme at this facility. */
+export function listOrganisationServices(unitID: number) { return getJSON<ServiceOption[]>(`/api/v1/schemes/organisation-units/${unitID}/services`); }
 
 export function listEnrollmentPolicies() { return getJSON<PolicyRecord[]>("/api/v1/enrollment-packages"); }
 

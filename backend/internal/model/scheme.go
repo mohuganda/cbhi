@@ -17,4 +17,6 @@ type Scheme struct {
 	CreatedBy          *int64     `json:"created_by,omitempty"`
 	OrganisationID     int64      `json:"organisation_id"`
 	OrganisationName   string     `json:"organisation_name"`
+	// Packages registered together with a new scheme, in the same transaction.
+	Packages []Policy `json:"packages,omitempty"`
 }

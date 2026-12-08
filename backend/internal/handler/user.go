@@ -156,6 +156,9 @@ func (h *Handler) AssignUserRole(w http.ResponseWriter, r *http.Request) {
 	if err := h.roles.AssignPrimary(r.Context(), uuid, assignments[0], request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
+	} else if errors.Is(err, repository.ErrRoleInactive) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role not found"})
 		return
@@ -206,6 +209,9 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.roles.ReplaceActive(r.Context(), uuid, assignments, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return
+	} else if errors.Is(err, repository.ErrRoleInactive) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "one or more roles were not found"})
@@ -402,6 +408,10 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, repository.ErrOrganisationUnitNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "active organisation unit not found"})
+		return
+	}
+	if errors.Is(err, repository.ErrRoleInactive) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	if errors.Is(err, repository.ErrRoleNotFound) {
@@ -607,6 +617,26 @@ func (h *Handler) UpdateRole(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
+// SetRoleStatus switches a role on or off. Like other role changes it needs ROLE_UPDATE at the national unit.
+func (h *Handler) SetRoleStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := roleID(w, r)
+	if !ok {
+		return
+	}
+	var request struct {
+		Status string `json:"status"`
+	}
+	if !decodeOne(w, r, &request) || !h.requireNational(w, r, "ROLE_UPDATE") {
+		return
+	}
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	updated, err := h.roleManager.SetRoleStatus(r.Context(), id, strings.ToUpper(strings.TrimSpace(request.Status)), principal.Username)
+	if writeRoleError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
 func (h *Handler) ReplaceRolePrivileges(w http.ResponseWriter, r *http.Request) {
 	id, ok := roleID(w, r)
 	if !ok {
@@ -692,9 +722,11 @@ func writeRoleError(w http.ResponseWriter, err error) bool {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "role not found"})
 	case errors.Is(err, repository.ErrDuplicateRole):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrLastAdministrator):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, repository.ErrPrivilegeNotHeld):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
-	case errors.Is(err, repository.ErrPrivilegeNotFound), errors.Is(err, repository.ErrInvalidRoleLevels), errors.Is(err, repository.ErrInvalidRoleCode), strings.Contains(err.Error(), "role_name is required"):
+	case errors.Is(err, repository.ErrPrivilegeNotFound), errors.Is(err, repository.ErrInvalidRoleLevels), errors.Is(err, repository.ErrInvalidRoleCode), errors.Is(err, repository.ErrInvalidRoleStatus), strings.Contains(err.Error(), "role_name is required"):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	default:
 		slog.Error("manage role", "error", err)

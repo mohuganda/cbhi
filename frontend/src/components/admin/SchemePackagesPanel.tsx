@@ -3,6 +3,11 @@ import { Button, InlineLoading } from "@carbon/react";
 import { Security } from "@carbon/icons-react";
 import { listPolicies, type PolicyRecord } from "../../api/resources";
 
+/** A package's premiums as "1,000.00 / monthly", or "Not configured". */
+export function premiumSummary(item: Pick<PolicyRecord, "premiums">) {
+  return item.premiums?.map((premium) => `${premium.premium_amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${premium.payment_frequency.toLowerCase().replaceAll("_", "-")}`).join("; ") || "Not configured";
+}
+
 export function SchemePackagesPanel({ schemeID, refreshKey }: { schemeID: number; refreshKey: number }) {
   const [packages, setPackages] = useState<PolicyRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +36,7 @@ export function SchemePackagesPanel({ schemeID, refreshKey }: { schemeID: number
       <thead><tr><th>Package</th><th>Premium (UGX)</th></tr></thead>
       <tbody>{packages.map((item) => <tr key={item.id}>
         <td><strong>{item.name}</strong><small>{item.policy_code}</small></td>
-        <td>{item.premiums?.map((premium) => `${premium.premium_amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${premium.payment_frequency.toLowerCase().replaceAll("_", "-")}`).join("; ") || "Not configured"}</td>
+        <td>{premiumSummary(item)}</td>
       </tr>)}</tbody>
     </table></div> : <p>No packages have been added to this scheme.</p>}
   </section>;

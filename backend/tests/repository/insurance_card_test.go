@@ -25,7 +25,7 @@ func TestInsuranceCardScopeAndPrincipal(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,is_current boolean, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE member(id bigint,number text,first_name text,last_name text,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint,name text,organisation_unit_id bigint,status text,is_active boolean,is_current boolean DEFAULT TRUE);

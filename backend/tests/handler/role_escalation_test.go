@@ -133,3 +133,35 @@ func TestRemovingTheLastAdministratorIsConflict(t *testing.T) {
 		t.Fatalf("delete: got %d %s, want 409", res.Code, res.Body.String())
 	}
 }
+
+type inactiveRoleStub struct{ roleAssignmentStub }
+
+func (*inactiveRoleStub) AssignPrimary(context.Context, pgtype.UUID, model.RoleAssignment, string) error {
+	return repository.ErrRoleInactive
+}
+func (*inactiveRoleStub) ReplaceActive(context.Context, pgtype.UUID, []model.RoleAssignment, string) error {
+	return repository.ErrRoleInactive
+}
+
+// Giving someone an inactive role is a single 400 that says why.
+func TestAssigningAnInactiveRoleIsRefused(t *testing.T) {
+	primary := int64(4)
+	h := handler.NewWithUserManagement(nil, &inactiveRoleStub{roleAssignmentStub{primary: &primary}}, lastAdminUpdaterStub{}, scopeStub{allowed: true}, unitsStub{4: true}, grantStub{})
+	for name, call := range map[string]struct {
+		path, body string
+		serve      http.HandlerFunc
+	}{
+		"assign role":   {"/role", `{"role_name":"Clerk","assigned_by":"admin"}`, h.AssignUserRole},
+		"replace roles": {"/roles", `{"role_names":["Clerk"],"assigned_by":"admin"}`, h.ReplaceUserRoles},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/users/"+targetUUID+call.path, strings.NewReader(call.body))
+			req.SetPathValue("uuid", targetUUID)
+			res := httptest.NewRecorder()
+			serveAs("admin", call.serve, res, req)
+			if res.Code != http.StatusBadRequest || strings.Count(res.Body.String(), "{") != 1 || !strings.Contains(res.Body.String(), "role is inactive") {
+				t.Fatalf("got %d %q, want one 400 body", res.Code, res.Body.String())
+			}
+		})
+	}
+}

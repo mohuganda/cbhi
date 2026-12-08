@@ -19,7 +19,7 @@ type RoleRepository struct{ db DBTX }
 func NewRoleRepository(db DBTX) *RoleRepository { return &RoleRepository{db: db} }
 
 func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
-	const query = `SELECT id, role_code, role_name, description, min_level, max_level FROM role WHERE is_current=TRUE ORDER BY role_name`
+	const query = `SELECT id, role_code, role_name, description, min_level, max_level, status FROM role WHERE is_current=TRUE ORDER BY role_name`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list roles: %w", err)
@@ -28,7 +28,7 @@ func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
 	roles := make([]model.Role, 0)
 	for rows.Next() {
 		var role model.Role
-		if err := rows.Scan(&role.ID, &role.RoleCode, &role.RoleName, &role.Description, &role.MinLevel, &role.MaxLevel); err != nil {
+		if err := rows.Scan(&role.ID, &role.RoleCode, &role.RoleName, &role.Description, &role.MinLevel, &role.MaxLevel, &role.Status); err != nil {
 			return nil, fmt.Errorf("scan role: %w", err)
 		}
 		roles = append(roles, role)
@@ -69,7 +69,7 @@ const primaryUnit = `(SELECT organisation_unit_id FROM user_organization WHERE u
  AND (effective_to IS NULL OR effective_to >= CURRENT_DATE) ORDER BY is_primary DESC, id LIMIT 1)`
 
 func (r *RoleRepository) ListActiveByUser(ctx context.Context) (map[int64][]model.RoleAssignment, error) {
-	const query = `SELECT user_role.user_id, role.role_name, user_role.organisation_unit_id, COALESCE(unit.org_unit_name, '')
+	const query = `SELECT user_role.user_id, role.role_name, user_role.organisation_unit_id, COALESCE(unit.org_unit_name, ''), role.status
  FROM user_role JOIN role ON role.id = user_role.role_id
  LEFT JOIN organisation_unit_hierrachy unit ON unit.id = user_role.organisation_unit_id
  WHERE role.is_current=TRUE AND user_role.effective_start_date <= CURRENT_TIMESTAMP
@@ -84,7 +84,7 @@ func (r *RoleRepository) ListActiveByUser(ctx context.Context) (map[int64][]mode
 	for rows.Next() {
 		var userID int64
 		var assignment model.RoleAssignment
-		if err := rows.Scan(&userID, &assignment.RoleName, &assignment.OrganisationUnitID, &assignment.OrganisationUnitName); err != nil {
+		if err := rows.Scan(&userID, &assignment.RoleName, &assignment.OrganisationUnitID, &assignment.OrganisationUnitName, &assignment.RoleStatus); err != nil {
 			return nil, fmt.Errorf("scan active user role: %w", err)
 		}
 		result[userID] = append(result[userID], assignment)
@@ -133,26 +133,44 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 	} else if err != nil {
 		return fmt.Errorf("find user for roles: %w", err)
 	}
+	// Assignments of inactive roles are kept as they are; one can only be resent, not added.
 	roleIDs := make([]int64, 0, len(assignments))
+	kept := make([]model.RoleAssignment, 0, len(assignments))
 	for _, assignment := range assignments {
 		var roleID int64
-		if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, assignment.RoleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+		var status string
+		if err := tx.QueryRow(ctx, `SELECT id, status FROM role WHERE is_current=TRUE AND role_name = $1`, assignment.RoleName).Scan(&roleID, &status); errors.Is(err, pgx.ErrNoRows) {
 			return ErrRoleNotFound
 		} else if err != nil {
 			return fmt.Errorf("find role %q: %w", assignment.RoleName, err)
+		}
+		if status != "ACTIVE" {
+			var held bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_role WHERE user_id = $1 AND role_id = $2
+ AND organisation_unit_id IS NOT DISTINCT FROM COALESCE($3, `+primaryUnit+`)
+ AND effective_start_date <= CURRENT_TIMESTAMP AND (effective_end_date IS NULL OR effective_end_date > CURRENT_TIMESTAMP))`,
+				userID, roleID, assignment.OrganisationUnitID).Scan(&held); err != nil {
+				return fmt.Errorf("check inactive role assignment: %w", err)
+			}
+			if !held {
+				return ErrRoleInactive
+			}
+			continue
 		}
 		if err := checkRoleLevel(ctx, tx, userID, roleID, assignment.OrganisationUnitID); err != nil {
 			return err
 		}
 		roleIDs = append(roleIDs, roleID)
+		kept = append(kept, assignment)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE user_role SET effective_end_date = CURRENT_TIMESTAMP WHERE user_id = $1 AND (effective_end_date IS NULL OR effective_end_date > CURRENT_TIMESTAMP)`, userID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE user_role SET effective_end_date = CURRENT_TIMESTAMP WHERE user_id = $1 AND (effective_end_date IS NULL OR effective_end_date > CURRENT_TIMESTAMP)
+ AND role_id NOT IN (SELECT id FROM role WHERE status <> 'ACTIVE')`, userID); err != nil {
 		return fmt.Errorf("expire user roles: %w", err)
 	}
 	for index, roleID := range roleIDs {
 		if _, err := tx.Exec(ctx, `INSERT INTO user_role (user_id, role_id, organisation_unit_id, effective_start_date, is_primary, assigned_at, assigned_by)
  VALUES ($1, $2, COALESCE($3, `+primaryUnit+`), CURRENT_TIMESTAMP, $4, CURRENT_TIMESTAMP, $5)
- ON CONFLICT DO NOTHING`, userID, roleID, assignments[index].OrganisationUnitID, index == 0, assignedBy); err != nil {
+ ON CONFLICT DO NOTHING`, userID, roleID, kept[index].OrganisationUnitID, index == 0, assignedBy); err != nil {
 			return fmt.Errorf("insert user role: %w", err)
 		}
 	}
@@ -188,7 +206,10 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 	} else if err != nil {
 		return fmt.Errorf("find user for role assignment: %w", err)
 	}
-	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, assignment.RoleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1 AND status = 'ACTIVE'`, assignment.RoleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+		if inactiveRole(ctx, tx, assignment.RoleName) {
+			return ErrRoleInactive
+		}
 		return ErrRoleNotFound
 	} else if err != nil {
 		return fmt.Errorf("find assigned role: %w", err)
@@ -220,7 +241,7 @@ func (r *RoleRepository) CanGrantRole(ctx context.Context, actorID int64, roleNa
   SELECT unit.parent_id FROM organisation_unit_hierrachy unit JOIN ancestors ON unit.id = ancestors.id WHERE unit.parent_id IS NOT NULL
  ), held AS (
   SELECT grant_row.privilege_id FROM user_role assignment
-  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE AND role.status = 'ACTIVE'
   JOIN role_privilege grant_row ON grant_row.role_id = role.id
   WHERE assignment.user_id = $1 AND assignment.organisation_unit_id IN (SELECT id FROM ancestors)
   AND assignment.effective_start_date <= CURRENT_TIMESTAMP
@@ -232,7 +253,7 @@ func (r *RoleRepository) CanGrantRole(ctx context.Context, actorID int64, roleNa
   SELECT 1 FROM role
   JOIN role_privilege grant_row ON grant_row.role_id = role.id
   JOIN privilege ON privilege.id = grant_row.privilege_id AND UPPER(privilege.status) = 'ACTIVE'
-  WHERE role.role_name = $2 AND role.is_current = TRUE
+  WHERE role.role_name = $2 AND role.is_current = TRUE AND role.status = 'ACTIVE'
   AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
   AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)
   AND grant_row.privilege_id NOT IN (SELECT privilege_id FROM held)
@@ -249,7 +270,7 @@ func (r *RoleRepository) CanManageUser(ctx context.Context, actorID int64, targe
 	const query = `WITH RECURSIVE target_grants AS (
   SELECT DISTINCT assignment.organisation_unit_id AS unit, grant_row.privilege_id FROM "user" target
   JOIN user_role assignment ON assignment.user_id = target.id
-  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE AND role.status = 'ACTIVE'
   JOIN role_privilege grant_row ON grant_row.role_id = role.id
   JOIN privilege ON privilege.id = grant_row.privilege_id AND UPPER(privilege.status) = 'ACTIVE'
   WHERE target.uuid = $2 AND target.is_current = TRUE
@@ -264,7 +285,7 @@ func (r *RoleRepository) CanManageUser(ctx context.Context, actorID int64, targe
  ), held AS (
   SELECT ancestors.unit, grant_row.privilege_id FROM ancestors
   JOIN user_role assignment ON assignment.organisation_unit_id = ancestors.id AND assignment.user_id = $1
-  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+  JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE AND role.status = 'ACTIVE'
   JOIN role_privilege grant_row ON grant_row.role_id = role.id
   WHERE assignment.effective_start_date <= CURRENT_TIMESTAMP
   AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
@@ -291,7 +312,7 @@ const administratorRolesLock = 4_600_046
 // activeAdministrators counts active holders per administrator role code.
 const activeAdministrators = `SELECT role.role_code, count(DISTINCT u.id)
 	FROM user_role
-	JOIN role ON role.id = user_role.role_id AND role.is_current = TRUE
+	JOIN role ON role.id = user_role.role_id AND role.is_current = TRUE AND role.status = 'ACTIVE'
 	JOIN "user" u ON u.id = user_role.user_id
 	WHERE role.role_code IN ('SCHEME_ADMINISTRATOR', 'IMIS_ADMINISTRATOR')
 		AND u.is_current = TRUE AND u.is_active = TRUE AND LOWER(u.status) = 'active'
@@ -426,12 +447,66 @@ func validRole(role *model.Role, creating bool) error {
 	return nil
 }
 
+// inactiveRole reports whether a current role with that name exists but is switched off.
+func inactiveRole(ctx context.Context, db DBTX, name string) bool {
+	var inactive bool
+	_ = db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE is_current = TRUE AND role_name = $1 AND status <> 'ACTIVE')`, name).Scan(&inactive)
+	return inactive
+}
+
+// SetRoleStatus switches a role on (ACTIVE) or off (INACTIVE). Switching one off
+// keeps its assignments but stops them granting anything, so it is refused when
+// it would leave no active administrator.
+func (r *RoleRepository) SetRoleStatus(ctx context.Context, roleID int64, status, updatedBy string) (*model.Role, error) {
+	if status != "ACTIVE" && status != "INACTIVE" {
+		return nil, ErrInvalidRoleStatus
+	}
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return nil, errors.New("set role status: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin role status change: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return nil, err
+	}
+	checkAdministrators, err := guardAdministrators(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	var role model.Role
+	err = tx.QueryRow(ctx, `UPDATE role SET status = $2, updated_by = $3, updated_at = CURRENT_TIMESTAMP
+ WHERE id = $1 AND is_current = TRUE
+ RETURNING id, role_code, role_name, description, min_level, max_level, status`, roleID, status, updatedBy).
+		Scan(&role.ID, &role.RoleCode, &role.RoleName, &role.Description, &role.MinLevel, &role.MaxLevel, &role.Status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrRoleNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("set role status: %w", err)
+	}
+	if err := checkAdministrators(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit role status: %w", err)
+	}
+	return &role, nil
+}
+
+// ErrInvalidRoleStatus means a status other than ACTIVE or INACTIVE was given.
+var ErrInvalidRoleStatus = errors.New("status must be ACTIVE or INACTIVE")
+
 // CreateRole adds a role with no privileges; grant them with ReplaceRolePrivileges.
 func (r *RoleRepository) CreateRole(ctx context.Context, role model.Role, createdBy string) (*model.Role, error) {
 	if err := validRole(&role, true); err != nil {
 		return nil, err
 	}
 	created := role
+	created.Status = "ACTIVE"
 	err := r.db.QueryRow(ctx, `INSERT INTO role (role_code, role_name, description, min_level, max_level, created_by)
  SELECT $1::text, $2::text, $3::text, $4::integer, $5::integer, $6::text
  WHERE NOT EXISTS (SELECT 1 FROM role WHERE is_current = TRUE AND (role_code = $1::text OR LOWER(role_name) = LOWER($2::text)))
@@ -454,7 +529,7 @@ func (r *RoleRepository) UpdateRole(ctx context.Context, role model.Role, update
 	err := r.db.QueryRow(ctx, `UPDATE role SET role_name = $2::text, description = $3::text, min_level = $4::integer, max_level = $5::integer, updated_by = $6::text, updated_at = CURRENT_TIMESTAMP
  WHERE id = $1 AND is_current = TRUE
  AND NOT EXISTS (SELECT 1 FROM role other WHERE other.is_current = TRUE AND other.id <> $1 AND LOWER(other.role_name) = LOWER($2::text))
- RETURNING role_code`, role.ID, role.RoleName, role.Description, role.MinLevel, role.MaxLevel, updatedBy).Scan(&updated.RoleCode)
+ RETURNING role_code, status`, role.ID, role.RoleName, role.Description, role.MinLevel, role.MaxLevel, updatedBy).Scan(&updated.RoleCode, &updated.Status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var exists bool
 		if r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE id = $1 AND is_current = TRUE)`, role.ID).Scan(&exists); exists {
@@ -505,7 +580,7 @@ func (r *RoleRepository) ReplaceRolePrivileges(ctx context.Context, roleID int64
  AND NOT EXISTS (SELECT 1 FROM role_privilege grant_row WHERE `+current+` AND grant_row.privilege_id = privilege.id)
  AND NOT EXISTS (SELECT 1 FROM user_role assignment
   JOIN organisation_unit_hierrachy unit ON unit.id = assignment.organisation_unit_id AND unit.parent_id IS NULL
-  JOIN role held ON held.id = assignment.role_id AND held.is_current = TRUE
+  JOIN role held ON held.id = assignment.role_id AND held.is_current = TRUE AND held.status = 'ACTIVE'
   JOIN role_privilege held_grant ON held_grant.role_id = held.id AND held_grant.privilege_id = privilege.id
   WHERE assignment.user_id = $3 AND assignment.effective_start_date <= CURRENT_TIMESTAMP
   AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
@@ -536,7 +611,7 @@ func (r *RoleRepository) HoldsNationally(ctx context.Context, userID int64, code
 	var held bool
 	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_role assignment
  JOIN organisation_unit_hierrachy unit ON unit.id = assignment.organisation_unit_id AND unit.parent_id IS NULL
- JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+ JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE AND role.status = 'ACTIVE'
  JOIN role_privilege grant_row ON grant_row.role_id = role.id
  JOIN privilege ON privilege.id = grant_row.privilege_id AND privilege.privilege_code = $2 AND UPPER(privilege.status) = 'ACTIVE'
  WHERE assignment.user_id = $1 AND assignment.effective_start_date <= CURRENT_TIMESTAMP

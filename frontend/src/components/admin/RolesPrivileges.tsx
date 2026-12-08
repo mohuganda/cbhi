@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, Checkbox, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
+import { Button, Checkbox, InlineNotification, Select, SelectItem, Tag, TextArea, TextInput } from "@carbon/react";
 import { Add, ArrowRight, Edit, UserRole } from "@carbon/icons-react";
 import { ListPage, PageHeading, TableSearch } from "../layout/ListPage";
 import { FormActions, FormSection, RegistrationForm, RegistrationHeader, RegistrationModal } from "../layout/Registration";
-import { createRole, getRolePrivileges, listPrivileges, listRoles, replaceRolePrivileges, updateRole, type APIPrivilege, type APIRole } from "../../api/users";
+import { createRole, getRolePrivileges, listPrivileges, listRoles, replaceRolePrivileges, roleIsActive, setRoleStatus, updateRole, type APIPrivilege, type APIRole } from "../../api/users";
 
 export const levelNames: Record<number, string> = { 1: "National", 2: "Region", 3: "District", 4: "Local government", 5: "Subcounty / division", 6: "Facility", 7: "Clinic" };
 const levelRange = (role: APIRole) => `${levelNames[role.min_level ?? 1]} – ${levelNames[role.max_level ?? 7]}`;
@@ -32,6 +32,15 @@ export function RolesPrivileges({ searchQuery, onSearchChange, canCreate, canUpd
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  async function toggleStatus(role: APIRole) {
+    const next = roleIsActive(role) ? "INACTIVE" : "ACTIVE";
+    if (next === "INACTIVE" && !window.confirm(`Deactivate ${role.role_name}? Users keep the role, but it grants nothing and can't be assigned until you activate it again.`)) return;
+    setSaving(true); setError(""); setSuccess("");
+    try { const updated = await setRoleStatus(role.id, next); setRoles((current) => current.map((item) => item.id === updated.id ? { ...item, status: updated.status } : item)); setSelected((current) => current && current.id === updated.id ? { ...current, status: updated.status } : current); setSuccess(`${role.role_name} is now ${next === "ACTIVE" ? "active" : "inactive"}.`); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not change the role status."); }
+    finally { setSaving(false); }
+  }
+  const statusTag = (role: APIRole) => roleIsActive(role) ? <Tag size="sm" type="green">Active</Tag> : <Tag size="sm" type="gray">Inactive</Tag>;
   useEffect(() => {
     if (!selected) { setSelectedCodes([]); return; }
     let current = true;
@@ -64,22 +73,24 @@ export function RolesPrivileges({ searchQuery, onSearchChange, canCreate, canUpd
   const toggleCode = (code: string, checked: boolean) => setEditing((current) => current && ({ ...current, codes: checked ? [...new Set([...current.codes, code])] : current.codes.filter((item) => item !== code) }));
 
   return <ListPage className="actions-table-page">
-    <PageHeading><div><h1>Roles &amp; Privileges</h1><p>What each role may do, and the organisation levels it may be assigned at.</p></div><div className="users-heading-actions">
+    <PageHeading><div><h1>Roles &amp; Privileges</h1><p>What each role may do, and the organisation levels it may be assigned at. Deactivate roles you are not using; users keep them until they are activated again.</p></div><div className="users-heading-actions">
       <TableSearch id="roles-search" label="Search roles" value={searchQuery} onChange={onSearchChange} />
       {canCreate && <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading} onClick={() => { setEditing({ codes: [] }); setFormError(""); setSuccess(""); }}>Add role</Button>}
     </div></PageHeading>
     {error && <><InlineNotification kind="error" title="Could not load roles" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
     {success && <InlineNotification kind="success" title={success} onClose={() => setSuccess("")} />}
-    <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>Role</th><th>Code</th><th>Can be assigned at</th></tr></thead><tbody>
-      {visible.map((role) => <tr key={role.id} className={selected?.id === role.id ? "selected" : ""} onClick={() => setSelected(role)}><td>{role.role_name}</td><td>{role.role_code}</td><td>{levelRange(role)}</td></tr>)}
+    <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>Role</th><th>Code</th><th>Can be assigned at</th><th>Status</th></tr></thead><tbody>
+      {visible.map((role) => <tr key={role.id} className={selected?.id === role.id ? "selected" : ""} onClick={() => setSelected(role)}><td>{role.role_name}</td><td>{role.role_code}</td><td>{levelRange(role)}</td><td>{statusTag(role)}</td></tr>)}
     </tbody></table>
       {loading && <div className="resource-empty" role="status"><UserRole size={28} /><p>Loading roles…</p></div>}
       {!loading && !error && !visible.length && <div className="resource-empty"><UserRole size={28} /><p>No roles match your search.</p></div>}
     </div><aside className={`resource-context${selected ? " open" : ""}`} aria-hidden={!selected}>{selected ? <>
-      <header><h2>{selected.role_name}</h2><button aria-label="Close details" onClick={() => setSelected(null)}>×</button></header>
+      <header><h2>{selected.role_name} {statusTag(selected)}</h2><button aria-label="Close details" onClick={() => setSelected(null)}>×</button></header>
+      {!roleIsActive(selected) && <p className="role-inactive-note">Inactive: users who hold it keep it, but it grants nothing and can't be assigned.</p>}
       <dl>{[["Code", selected.role_code ?? ""], ["Can be assigned at", levelRange(selected)], ["Description", selected.description || "—"], ["Privileges", String(selectedCodes.length)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <ul className="role-privilege-list">{selectedCodes.map((code) => <li key={code}>{privileges.find((item) => item.privilege_code === code)?.privilege_name ?? code}</li>)}</ul>
-      {(canUpdate || canAssign) && <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => { setEditing({ role: selected, codes: selectedCodes }); setFormError(""); setSuccess(""); }}>Edit role</Button>}
+      <div className="role-actions">{(canUpdate || canAssign) && <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => { setEditing({ role: selected, codes: selectedCodes }); setFormError(""); setSuccess(""); }}>Edit role</Button>}
+      {canUpdate && <Button kind={roleIsActive(selected) ? "danger--tertiary" : "tertiary"} size="sm" disabled={saving} onClick={() => void toggleStatus(selected)}>{roleIsActive(selected) ? "Deactivate role" : "Activate role"}</Button>}</div>
     </> : <div className="context-empty"><div><UserRole size={34} /></div><h2>No role selected</h2><p>Select a role to see its privileges and where it may be assigned.</p></div>}</aside></div>
     {editing && <RegistrationModal layout="entity" open size="lg" preventCloseOnClickOutside onClose={() => { if (!saving) setEditing(null); }}>
       <div className="member-create-panel entity-registration-panel">

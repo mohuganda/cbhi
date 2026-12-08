@@ -28,7 +28,7 @@ func TestListActivePrivilegeCodes(t *testing.T) {
 	defer tx.Rollback(ctx)
 	// Only MEMBER_VIEW (role 1) and SCHEME_VIEW (role 3) are in effect; user 2's assignment ended.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE privilege(id bigint,privilege_code text,status text);
- CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,is_current boolean, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  INSERT INTO privilege VALUES(1,'MEMBER_VIEW','ACTIVE'),(2,'GROUP_VIEW','ACTIVE'),(3,'CLAIM_VIEW','ACTIVE'),(4,'USER_VIEW','INACTIVE'),(5,'REPORT_VIEW','ACTIVE'),(6,'SCHEME_VIEW','active');

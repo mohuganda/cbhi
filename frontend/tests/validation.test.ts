@@ -146,3 +146,22 @@ test('contactBlurHandler prefixes +256 to valid Ugandan phone numbers', () => {
   contactBlurHandler('primary_phone_number', 'phone', noErrors, '0772123456')({ target: unchanged });
   assert.equal(unchanged.value, '0772123456');
 });
+
+import { validationMessage } from '../src/validation/formFeedback';
+
+test('form feedback names the missing field and explains other problems', () => {
+  const validity = (flags: Partial<Record<'valueMissing' | 'typeMismatch' | 'customError', boolean>>) => ({ valueMissing: false, typeMismatch: false, customError: false, ...flags });
+  assert.equal(validationMessage({ validity: validity({ valueMissing: true }), validationMessage: '' }, 'Group name *'), 'Group name is required.');
+  assert.equal(validationMessage({ validity: validity({ valueMissing: true }), validationMessage: '' }, ''), 'This field is required.');
+  assert.equal(validationMessage({ type: 'email', validity: validity({ typeMismatch: true }), validationMessage: 'x' }, 'Email'), 'Enter a valid email address.');
+  assert.equal(validationMessage({ validity: validity({ customError: true }), validationMessage: 'Enter 100 or more.' }, 'Amount'), 'Enter 100 or more.');
+});
+
+import { opensPickerOnClick } from '../src/utils/datePicker';
+
+test('clicking a date field opens its calendar unless it cannot be edited', () => {
+  for (const type of ['date', 'datetime-local', 'month']) assert.equal(opensPickerOnClick({ type, disabled: false, readOnly: false }), true, type);
+  assert.equal(opensPickerOnClick({ type: 'text', disabled: false, readOnly: false }), false);
+  assert.equal(opensPickerOnClick({ type: 'date', disabled: true, readOnly: false }), false);
+  assert.equal(opensPickerOnClick({ type: 'date', disabled: false, readOnly: true }), false);
+});

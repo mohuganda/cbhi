@@ -1,6 +1,6 @@
 import { getJSON } from "./client";
 
-export const deletableResources = ["users", "members", "groups", "group-types", "group-members", "organisations", "organisation-types", "organisation-units", "locations", "schemes", "policies", "policy-members", "policy-services", "policy-premiums", "providers", "provider-services", "services", "encounters", "service-utilizations", "roles", "relationship-types"] as const;
+export const deletableResources = ["users", "members", "groups", "group-types", "group-members", "organisations", "organisation-types", "organisation-units", "locations", "schemes", "policies", "policy-members", "policy-services", "policy-premiums", "providers", "provider-services", "services", "encounters", "service-utilizations", "relationship-types"] as const;
 export type DeletableResource = typeof deletableResources[number];
 export function deleteRecord(resource: DeletableResource, id: number | string) {
   return getJSON<{ is_current: false }>(`/api/v1/${resource}/${encodeURIComponent(id)}`, { method: "DELETE" });

@@ -31,7 +31,7 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member AS SELECT * FROM public.member WITH NO DATA;
  CREATE TEMP TABLE group_member AS SELECT * FROM public.group_member WITH NO DATA;
  CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,is_current boolean, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,name text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,is_current boolean DEFAULT TRUE);

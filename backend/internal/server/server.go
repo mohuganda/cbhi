@@ -96,6 +96,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handle("GET /api/v1/roles", http.HandlerFunc(h.ListRoles))
 	handle("POST /api/v1/roles", http.HandlerFunc(h.CreateRole))
 	handle("PUT /api/v1/roles/{id}", http.HandlerFunc(h.UpdateRole))
+	handle("PUT /api/v1/roles/{id}/status", http.HandlerFunc(h.SetRoleStatus))
 	handle("GET /api/v1/roles/{id}/privileges", http.HandlerFunc(h.GetRolePrivileges))
 	handle("PUT /api/v1/roles/{id}/privileges", http.HandlerFunc(h.ReplaceRolePrivileges))
 	handle("GET /api/v1/privileges", http.HandlerFunc(h.ListPrivileges))
@@ -124,6 +125,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handle("PUT /api/v1/schemes/{id}", http.HandlerFunc(h.UpdateScheme))
 	handle("GET /api/v1/services", http.HandlerFunc(h.ListServices))
 	handle("GET /api/v1/schemes/{id}/services", http.HandlerFunc(h.ListSchemeServices))
+	handle("GET /api/v1/schemes/organisation-units/{id}/services", http.HandlerFunc(h.ListOrganisationServices))
 	handle("GET /api/v1/providers", http.HandlerFunc(h.ListUserProviders))
 	handle("GET /api/v1/provider-services", http.HandlerFunc(h.ListProviderServices))
 	handle("POST /api/v1/provider-services", http.HandlerFunc(h.CreateProviderService))
@@ -268,19 +270,20 @@ var routeAccess = map[string][]string{
 	"DELETE /api/v1/policy-premiums/{id}": {"PRODUCT_UPDATE"},
 	"DELETE /api/v1/policy-services/{id}": {"PRODUCT_SERVICE_MANAGE"},
 
-	"GET /api/v1/schemes":                    {"SCHEME_VIEW"},
-	"GET /api/v1/schemes/organisation-units": {"SCHEME_CREATE", "SCHEME_UPDATE"},
-	"POST /api/v1/schemes":                   {"SCHEME_CREATE"},
-	"PUT /api/v1/schemes/{id}":               {"SCHEME_UPDATE"},
-	"DELETE /api/v1/schemes/{id}":            {"SCHEME_DEACTIVATE"},
-	"GET /api/v1/schemes/{id}/services":      {"PRODUCT_SERVICE_MANAGE", "SERVICE_VIEW"},
-	"GET /api/v1/services":                   {"SERVICE_VIEW"},
-	"DELETE /api/v1/services/{id}":           {"SERVICE_UPDATE"},
-	"GET /api/v1/providers":                  {"PROVIDER_VIEW"},
-	"DELETE /api/v1/providers/{id}":          {"PROVIDER_UPDATE"},
-	"GET /api/v1/provider-services":          {"PROVIDER_VIEW"},
-	"POST /api/v1/provider-services":         {"PRODUCT_PROVIDER_MANAGE"},
-	"DELETE /api/v1/provider-services/{id}":  {"PRODUCT_PROVIDER_MANAGE"},
+	"GET /api/v1/schemes":                                  {"SCHEME_VIEW"},
+	"GET /api/v1/schemes/organisation-units":               {"SCHEME_CREATE", "SCHEME_UPDATE"},
+	"POST /api/v1/schemes":                                 {"SCHEME_CREATE"},
+	"PUT /api/v1/schemes/{id}":                             {"SCHEME_UPDATE"},
+	"DELETE /api/v1/schemes/{id}":                          {"SCHEME_DEACTIVATE"},
+	"GET /api/v1/schemes/{id}/services":                    {"PRODUCT_SERVICE_MANAGE", "SERVICE_VIEW"},
+	"GET /api/v1/schemes/organisation-units/{id}/services": {"PRODUCT_SERVICE_MANAGE", "SERVICE_VIEW"},
+	"GET /api/v1/services":                                 {"SERVICE_VIEW"},
+	"DELETE /api/v1/services/{id}":                         {"SERVICE_UPDATE"},
+	"GET /api/v1/providers":                                {"PROVIDER_VIEW"},
+	"DELETE /api/v1/providers/{id}":                        {"PROVIDER_UPDATE"},
+	"GET /api/v1/provider-services":                        {"PROVIDER_VIEW"},
+	"POST /api/v1/provider-services":                       {"PRODUCT_PROVIDER_MANAGE"},
+	"DELETE /api/v1/provider-services/{id}":                {"PRODUCT_PROVIDER_MANAGE"},
 
 	"GET /api/v1/users":                 {"USER_VIEW"},
 	"POST /api/v1/users":                {"USER_CREATE"},
@@ -291,6 +294,7 @@ var routeAccess = map[string][]string{
 	"GET /api/v1/roles":                 {"ROLE_VIEW", "USER_ROLE_ASSIGN"},
 	"POST /api/v1/roles":                {"ROLE_CREATE"},
 	"PUT /api/v1/roles/{id}":            {"ROLE_UPDATE"},
+	"PUT /api/v1/roles/{id}/status":     {"ROLE_UPDATE"},
 	"GET /api/v1/roles/{id}/privileges": {"ROLE_VIEW", "PRIVILEGE_VIEW"},
 	"PUT /api/v1/roles/{id}/privileges": {"PRIVILEGE_ASSIGN"},
 	"GET /api/v1/audit-logs":            {"AUDIT_LOG_VIEW"},

@@ -161,7 +161,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
           initials,
           username: user.username,
           email: user.email,
-          role: user.role_assignments?.length ? user.role_assignments.map((item) => item.organisation_unit_name ? `${item.role_name} (${item.organisation_unit_name})` : item.role_name).join(", ") : user.roles?.length ? user.roles.join(", ") : "Not assigned",
+          role: user.role_assignments?.length ? user.role_assignments.map((item) => `${item.organisation_unit_name ? `${item.role_name} (${item.organisation_unit_name})` : item.role_name}${item.role_status === "INACTIVE" ? " [inactive]" : ""}`).join(", ") : user.roles?.length ? user.roles.join(", ") : "Not assigned",
           roles: user.roles ?? [],
           roleAssignments: user.role_assignments ?? [],
           status: user.is_active && user.status.toLowerCase() === "active" ? "Active" : "Inactive",

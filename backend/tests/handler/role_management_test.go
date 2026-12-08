@@ -35,6 +35,12 @@ func (s *roleManagerStub) ReplaceRolePrivileges(_ context.Context, _ int64, code
 	s.codes = codes
 	return s.err
 }
+func (s *roleManagerStub) SetRoleStatus(_ context.Context, id int64, status, _ string) (*model.Role, error) {
+	if s.err == nil && status != "ACTIVE" && status != "INACTIVE" {
+		return nil, repository.ErrInvalidRoleStatus
+	}
+	return &model.Role{ID: id, RoleCode: "CLERK", Status: status}, s.err
+}
 func (s *roleManagerStub) HoldsNationally(context.Context, int64, string) (bool, error) {
 	return s.national, nil
 }
@@ -67,6 +73,14 @@ func TestRoleManagementEndpoints(t *testing.T) {
 			func(h *handler.Handler) http.HandlerFunc { return h.GetRolePrivileges }, http.StatusOK, "ROLE_VIEW"},
 		{"missing role", http.MethodGet, "/api/v1/roles/3/privileges", ``, &roleManagerStub{err: repository.ErrRoleNotFound},
 			func(h *handler.Handler) http.HandlerFunc { return h.GetRolePrivileges }, http.StatusNotFound, "role not found"},
+		{"deactivate", http.MethodPut, "/api/v1/roles/3/status", `{"status":"inactive"}`, &roleManagerStub{national: true},
+			func(h *handler.Handler) http.HandlerFunc { return h.SetRoleStatus }, http.StatusOK, `"status":"INACTIVE"`},
+		{"bad status", http.MethodPut, "/api/v1/roles/3/status", `{"status":"paused"}`, &roleManagerStub{national: true},
+			func(h *handler.Handler) http.HandlerFunc { return h.SetRoleStatus }, http.StatusBadRequest, "ACTIVE or INACTIVE"},
+		{"last administrator", http.MethodPut, "/api/v1/roles/3/status", `{"status":"INACTIVE"}`, &roleManagerStub{national: true, err: repository.ErrLastAdministrator},
+			func(h *handler.Handler) http.HandlerFunc { return h.SetRoleStatus }, http.StatusConflict, "no active administrator"},
+		{"status needs a national holder", http.MethodPut, "/api/v1/roles/3/status", `{"status":"ACTIVE"}`, &roleManagerStub{},
+			func(h *handler.Handler) http.HandlerFunc { return h.SetRoleStatus }, http.StatusForbidden, "at the national level"},
 		{"privilege catalogue", http.MethodGet, "/api/v1/privileges", ``, &roleManagerStub{},
 			func(h *handler.Handler) http.HandlerFunc { return h.ListPrivileges }, http.StatusOK, "View roles"},
 	} {

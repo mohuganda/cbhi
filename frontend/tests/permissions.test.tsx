@@ -29,7 +29,7 @@ test('user management actions need their own privileges', () => {
 
 test('restricted initial pages fall back to the dashboard and hide navigation', () => {
   for (const initialSection of ['Schemes', 'Policies', 'Services', 'Users']) {
-    const html = renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 1, user_uuid: 'test', username: 'clerk', roles: ['Data Entry Clerk'] }, initialSection }));
+    const html = renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 1, user_uuid: 'test', username: 'clerk', roles: ['SCHEME_USER'] }, initialSection }));
     assert.match(html, /aria-label="CBHF overview for clerk"/);
     for (const label of ['Schemes', 'Packages', 'Services', 'Users', 'Roles &amp; Privileges']) assert.ok(!html.includes(`>${label}</`), label);
     assert.doesNotMatch(html, /Create scheme|Create package|Add user|Register scheme/);

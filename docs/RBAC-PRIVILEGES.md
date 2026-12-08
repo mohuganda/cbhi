@@ -156,6 +156,7 @@ Most real users hold several roles (in the seed, two users hold 11–12 roles ea
 | `GET /api/v1/roles` | Scheme Administrator | `ROLE_VIEW` or `USER_ROLE_ASSIGN` | HF Administrator, IMIS Administrator | Role list for the assignment form. |
 | `POST /api/v1/roles` | — | `ROLE_CREATE` at the national unit | IMIS Administrator | Task 47. |
 | `PUT /api/v1/roles/{id}` | — | `ROLE_UPDATE` at the national unit | IMIS Administrator | Name, description and level range (Tasks 44, 47). |
+| `PUT /api/v1/roles/{id}/status` | — | `ROLE_UPDATE` at the national unit | IMIS Administrator | Activate or deactivate a role; refused if it would leave no active administrator. |
 | `GET /api/v1/roles/{id}/privileges` | — | `ROLE_VIEW` or `PRIVILEGE_VIEW` | IMIS Administrator, Scheme Administrator | Task 47. |
 | `PUT /api/v1/roles/{id}/privileges` | — | `PRIVILEGE_ASSIGN` at the national unit | IMIS Administrator | Only privileges the caller holds nationally can be added (Task 47). |
 | `GET /api/v1/privileges` | — | `ROLE_VIEW` or `PRIVILEGE_VIEW` | IMIS Administrator, Scheme Administrator | Task 47. |

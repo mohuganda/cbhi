@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"io"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
 type createSchemeRequest struct {
@@ -28,6 +30,8 @@ type createSchemeRequest struct {
 	IsActive           *bool   `json:"is_active"`
 	CreatedBy          *int64  `json:"created_by"`
 	OrganisationID     int64   `json:"organisation_unit_id"`
+	// Packages to register with a new scheme; each needs no scheme_id.
+	Packages []createPolicyRequest `json:"packages"`
 }
 
 func (h *Handler) ListSchemes(w http.ResponseWriter, r *http.Request) {
@@ -118,6 +122,24 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "end_date cannot precede start_date"})
 		return
 	}
+	if id > 0 && len(request.Packages) > 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "packages can only be sent when registering a scheme"})
+		return
+	}
+	packages := make([]model.Policy, 0, len(request.Packages))
+	for i, pkg := range request.Packages {
+		if pkg.SchemeID != 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("package %d: leave scheme_id out; the package joins the new scheme", i+1)})
+			return
+		}
+		pkg.CreatedBy = principal.Username
+		item, err := preparePolicy(pkg)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("package %d: %v", i+1, err)})
+			return
+		}
+		packages = append(packages, *item)
+	}
 	allowed, err := h.schemes.CanAccessOrganisation(r.Context(), principal.UserID, request.OrganisationID)
 	if err != nil {
 		slog.Error("check scheme organisation access", "error", err)
@@ -128,7 +150,7 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "you do not have access to this organisation"})
 		return
 	}
-	item := &model.Scheme{ID: id, SchemeCode: request.SchemeCode, Name: request.Name, SchemeType: request.SchemeType, Description: trimNullable(request.Description), RegistrationNumber: trimNullable(request.RegistrationNumber), StartDate: startDate, EndDate: endDate, Status: request.Status, IsActive: boolValue(request.IsActive, true), CreatedBy: request.CreatedBy, OrganisationID: request.OrganisationID}
+	item := &model.Scheme{ID: id, SchemeCode: request.SchemeCode, Name: request.Name, SchemeType: request.SchemeType, Description: trimNullable(request.Description), RegistrationNumber: trimNullable(request.RegistrationNumber), StartDate: startDate, EndDate: endDate, Status: request.Status, IsActive: boolValue(request.IsActive, true), CreatedBy: request.CreatedBy, OrganisationID: request.OrganisationID, Packages: packages}
 	var created *model.Scheme
 	if id > 0 {
 		created, err = h.schemes.Update(r.Context(), principal.UserID, item)
@@ -139,6 +161,18 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "scheme not found or outside your organisations"})
 			return
+		}
+		var packageErr *repository.PackageError
+		if errors.As(err, &packageErr) {
+			message := "the package code may already exist or a value is invalid"
+			if errors.Is(err, repository.ErrPackageServiceUnavailable) {
+				message = repository.ErrPackageServiceUnavailable.Error()
+			}
+			var pgErr *pgconn.PgError
+			if errors.Is(err, repository.ErrPackageServiceUnavailable) || errors.As(err, &pgErr) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("Package %d (%s): %s. The scheme was not registered.", packageErr.Index+1, packageErr.Code, message)})
+				return
+			}
 		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && (pgErr.Code == "23505" || pgErr.Code == "23503" || pgErr.Code == "23514" || pgErr.Code == "22001") {

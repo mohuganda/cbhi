@@ -5,7 +5,7 @@ import { hierarchyMatcher } from "./dashboardData";
 import { premiumValue } from "./premiumPaymentsData";
 export const coPaymentColumns = [
   ["household_id", "Household ID"], ["member_number", "Member ID"], ["age", "Age"], ["sex", "Sex"],
-  ["co_payment", "Co-payment (UGX)"],
+  ["co_payment", "Top-up (UGX)"],
   ["service_type", "Service type (IPD/OPD)"], ["scheme", "Scheme"], ["group_name", "Group"],
   ["facility_name", "Health facility"], ["facility_type", "Level of Care"],
    ["bureau", "Bureau"], ["category", "Category"],

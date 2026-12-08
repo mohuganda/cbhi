@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
@@ -97,5 +98,130 @@ func TestRoleManagement(t *testing.T) {
 	}
 	if _, err := roles.RolePrivileges(ctx, 0); !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("missing role: %v", err)
+	}
+}
+
+// An inactive role grants nothing and can't be newly assigned, but its assignments are kept.
+func TestRoleStatus(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var userID, clerkID int64
+	var userUUID pgtype.UUID
+	if err := tx.QueryRow(ctx, `INSERT INTO "user"(username,password_hash,email,status,created_by) VALUES('status-test','x','status-test@example.com','active','test') RETURNING id, uuid`).Scan(&userID, &userUUID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE role_code = 'CLERK'`).Scan(&clerkID); err != nil {
+		t.Fatal(err)
+	}
+	unit := `(SELECT id FROM organisation_unit_hierrachy WHERE parent_id IS NULL ORDER BY id LIMIT 1)`
+	if _, err := tx.Exec(ctx, `INSERT INTO user_role(user_id,role_id,organisation_unit_id,effective_start_date,is_primary,assigned_by)
+ SELECT $1, id, `+unit+`, CURRENT_TIMESTAMP - interval '1 day', role_code = 'CLERK', 'test' FROM role WHERE role_code IN ('CLERK', 'RECEPTIONIST')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	var unitID int64
+	if err := tx.QueryRow(ctx, unit).Scan(&unitID); err != nil {
+		t.Fatal(err)
+	}
+	auth := repository.NewAuthRepository(tx)
+	roles := repository.NewRoleRepository(tx)
+	privileges := func() map[string]bool {
+		t.Helper()
+		codes, err := auth.ListActivePrivilegeCodes(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held := map[string]bool{}
+		for _, code := range codes {
+			held[code] = true
+		}
+		return held
+	}
+	var clerkOnly string
+	if err := tx.QueryRow(ctx, `SELECT p.privilege_code FROM role_privilege g JOIN privilege p ON p.id = g.privilege_id JOIN role r ON r.id = g.role_id
+ WHERE r.role_code = 'CLERK' AND g.effective_end_date IS NULL AND p.id NOT IN (SELECT g2.privilege_id FROM role_privilege g2 JOIN role r2 ON r2.id = g2.role_id
+  WHERE r2.role_code = 'RECEPTIONIST' AND g2.effective_end_date IS NULL) ORDER BY 1 LIMIT 1`).Scan(&clerkOnly); err != nil {
+		t.Fatalf("a privilege only Clerk grants: %v", err)
+	}
+	if !privileges()[clerkOnly] {
+		t.Fatalf("clerk should grant %s", clerkOnly)
+	}
+
+	role, err := roles.SetRoleStatus(ctx, clerkID, "INACTIVE", "status-test-admin")
+	if err != nil || role.Status != "INACTIVE" {
+		t.Fatalf("deactivate: %+v %v", role, err)
+	}
+	if privileges()[clerkOnly] {
+		t.Fatal("an inactive role must not grant privileges")
+	}
+	codes, err := auth.ListActiveRoleCodes(ctx, userID)
+	if err != nil || len(codes) != 1 || codes[0] != "RECEPTIONIST" {
+		t.Fatalf("active role codes = %v, %v", codes, err)
+	}
+	// It can't be given to anyone new, but resending the user's current assignments keeps it.
+	if err := roles.AssignPrimary(ctx, userUUID, model.RoleAssignment{RoleName: "Clerk", OrganisationUnitID: &unitID}, "test"); !errors.Is(err, repository.ErrRoleInactive) {
+		t.Fatalf("assign inactive role: %v", err)
+	}
+	keep := []model.RoleAssignment{{RoleName: "Receptionist", OrganisationUnitID: &unitID}, {RoleName: "Clerk", OrganisationUnitID: &unitID}}
+	if err := roles.ReplaceActive(ctx, userUUID, keep[:1], "test"); err != nil {
+		t.Fatalf("leave the inactive role out: %v", err)
+	}
+	var clerkHeld bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_role WHERE user_id = $1 AND role_id = $2 AND (effective_end_date IS NULL OR effective_end_date > CURRENT_TIMESTAMP))`, userID, clerkID).Scan(&clerkHeld); err != nil || !clerkHeld {
+		t.Fatalf("the inactive role's assignment must be kept: %v %v", clerkHeld, err)
+	}
+	listed, err := roles.ListActiveByUser(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := map[string]string{}
+	for _, a := range listed[userID] {
+		statuses[a.RoleName] = a.RoleStatus
+	}
+	if statuses["Clerk"] != "INACTIVE" || statuses["Receptionist"] != "ACTIVE" {
+		t.Fatalf("listed statuses %v", statuses)
+	}
+	// Resending it with the others is accepted too (CURRENT_TIMESTAMP is fixed in this transaction, so check only the error).
+	if err := roles.ReplaceActive(ctx, userUUID, keep, "test"); err != nil {
+		t.Fatalf("resend assignments: %v", err)
+	}
+
+	// Activating it again restores what the assignment grants.
+	if _, err := roles.SetRoleStatus(ctx, clerkID, "ACTIVE", "status-test-admin"); err != nil {
+		t.Fatal(err)
+	}
+	if !privileges()[clerkOnly] {
+		t.Fatal("reactivating the role must restore its privileges")
+	}
+	if _, err := roles.SetRoleStatus(ctx, clerkID, "PAUSED", "x"); !errors.Is(err, repository.ErrInvalidRoleStatus) {
+		t.Fatalf("bad status: %v", err)
+	}
+
+	// The last administrators' role can't be switched off.
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET is_active = FALSE WHERE id IN (SELECT user_id FROM user_role JOIN role ON role.id = user_role.role_id
+ WHERE role.role_code = 'SCHEME_ADMINISTRATOR') AND id <> $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO user_role(user_id,role_id,organisation_unit_id,effective_start_date,assigned_by)
+ SELECT $1, id, `+unit+`, CURRENT_TIMESTAMP - interval '1 day', 'test' FROM role WHERE role_code = 'SCHEME_ADMINISTRATOR'`, userID); err != nil {
+		t.Fatal(err)
+	}
+	var adminRole int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE role_code = 'SCHEME_ADMINISTRATOR'`).Scan(&adminRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := roles.SetRoleStatus(ctx, adminRole, "INACTIVE", "x"); !errors.Is(err, repository.ErrLastAdministrator) {
+		t.Fatalf("deactivating the last administrators' role: %v", err)
 	}
 }

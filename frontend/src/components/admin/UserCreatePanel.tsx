@@ -1,12 +1,12 @@
 import { RegistrationForm } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
-import { Button, InlineNotification, MultiSelect, Select, SelectItem, TextInput } from "@carbon/react";
+import { Button, InlineNotification, MultiSelect, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
 import { ArrowRight, Email, Identification, Security, User } from "@carbon/icons-react";
 import { OrganisationHierarchyPicker } from "./OrganisationHierarchyPicker";
 import { apiErrorFields } from "../../api/client";
 import { apiFieldErrors, checkContactFields, contactBlurHandler, type FieldErrors } from "../../validation";
-import { createUser, listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, replaceUserRoles, type APIRole } from "../../api/users";
+import { createUser, listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, replaceUserRoles, roleIsActive, type APIRole } from "../../api/users";
 
 export function UserCreatePanel({ createdBy, onClose, onCreated }: { createdBy: string; onClose: () => void; onCreated: () => void }) {
   const [activeSection, setActiveSection] = useState("user-account");
@@ -31,7 +31,7 @@ export function UserCreatePanel({ createdBy, onClose, onCreated }: { createdBy: 
       .finally(() => setLoadingUnits(false));
   }
   useEffect(() => {
-    listRoles().then(setRoles).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingRoles(false));
+    listRoles().then((items) => setRoles(items.filter(roleIsActive))).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingRoles(false));
     loadUnits();
   }, []);
 
@@ -51,7 +51,7 @@ export function UserCreatePanel({ createdBy, onClose, onCreated }: { createdBy: 
     <aside className="member-step-rail" aria-label="User creation sections"><ol>{steps.map(([id, title, description], index) => <li key={id} className={activeSection === id ? "active" : ""}><a href={`#${id}`} onClick={() => setActiveSection(id)}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div></a></li>)}</ol><div className="member-help"><b>Need help?</b><p>Contact your system administrator for help assigning the correct role.</p></div></aside>
     <div className="member-form-sections">
       <FormSection id="user-account" title={<> Account information </>} icon={<Security size={19} />}><div className="member-section-grid"><TextInput size="sm" id="create-user-username" name="username" labelText="Username" autoComplete="username" required /><TextInput size="sm" id="create-user-password" name="password" type="password" labelText="Temporary password" autoComplete="new-password" required /><OrganisationHierarchyPicker units={units} selectedID={selectedUnit} onSelect={setSelectedUnit} loading={loadingUnits} error={unitsError} onRetry={loadUnits} /><MultiSelect<APIRole> className="user-role-dropdown" id="create-user-roles" titleText="Roles" label={loadingRoles ? "Loading roles…" : "Select roles"} items={roles} itemToString={(role) => role?.role_name ?? ""} selectedItems={roles.filter((role) => selectedRoles.includes(role.role_name))} onChange={({ selectedItems }) => setSelectedRoles((selectedItems ?? []).map((role) => role.role_name))} disabled={loadingRoles} size="sm" /></div></FormSection>
-      <FormSection id="user-personal" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid"><TextInput size="sm" id="create-user-first-name" name="first_name" labelText="First name" /><TextInput size="sm" id="create-user-middle-name" name="middle_name" labelText="Middle name" /><TextInput size="sm" id="create-user-last-name" name="last_name" labelText="Last name" /><Select size="sm" id="create-user-gender" name="gender" labelText="Sex"><SelectItem value="" text="Select sex" /><SelectItem value="male" text="Male" /><SelectItem value="female" text="Female" /></Select></div></FormSection>
+      <FormSection id="user-personal" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid"><TextInput size="sm" id="create-user-first-name" name="first_name" labelText="First name" /><TextInput size="sm" id="create-user-middle-name" name="middle_name" labelText="Middle name" /><TextInput size="sm" id="create-user-last-name" name="last_name" labelText="Last name" /><RadioButtonGroup className="member-gender-options" legendText="Sex" name="gender" orientation="horizontal"><RadioButton id="create-user-gender-female" labelText="Female" value="female" /><RadioButton id="create-user-gender-male" labelText="Male" value="male" /></RadioButtonGroup></div></FormSection>
       <FormSection id="user-contact" title={<> Contact information </>} icon={<Email size={19} />}><div className="member-section-grid"><TextInput size="sm" id="create-user-email" name="email" type="email" labelText="Email address" maxLength={254} required {...fieldProps("email", "email")} /><TextInput size="sm" id="create-user-phone" name="phone_number" type="tel" labelText="Phone number" placeholder="07XX XXX XXX" {...fieldProps("phone_number", "phone")} /></div></FormSection>
       
     </div><FormActions><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingRoles || loadingUnits || !!unitsError || selectedUnit == null || selectedRoles.length === 0}>{submitting ? "Creating…" : "Create user"}</Button></FormActions>

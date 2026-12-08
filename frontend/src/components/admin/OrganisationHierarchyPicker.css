@@ -46,3 +46,4 @@
 .organisation-hierarchy-picker legend { margin-bottom: 4px; color: #302a26; font-size: 9px; font-weight: 600; }
 .organisation-hierarchy-heading { height: 32px; padding: 0 10px; align-items: center; font-size: 11px; }
 .organisation-hierarchy-picker .organisation-hierarchy-help { margin: 4px 0 0; padding: 0; color: #6f6963; font-size: 9px; }
+.organisation-hierarchy-more { margin: 0; padding: 8px 12px; color: #6f6963; font-size: 12px; border-bottom: 1px solid #eee7e1; }

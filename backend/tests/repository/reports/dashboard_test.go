@@ -160,7 +160,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 }
 
 // roleScopeFixture gives every active user_organization row a role assignment at that unit, as scope now comes from roles.
-const roleScopeFixture = `CREATE TEMP TABLE role(id bigint, is_current boolean DEFAULT TRUE);
+const roleScopeFixture = `CREATE TEMP TABLE role(id bigint, is_current boolean DEFAULT TRUE, status text DEFAULT 'ACTIVE');
  INSERT INTO role(id) VALUES (1);
  CREATE TEMP TABLE user_role(user_id bigint, role_id bigint DEFAULT 1, organisation_unit_id bigint,
   effective_start_date timestamp DEFAULT '2000-01-01', effective_end_date timestamp);

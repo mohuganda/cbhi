@@ -21,8 +21,8 @@ function IndicatorCard({ label, value, definition, note, index }: { label: strin
   const definitionID = `performance-definition-${index}`;
   return <article className={`performance-stat tone-${index}${dismissed ? " tooltip-dismissed" : ""}`} tabIndex={0} aria-describedby={definitionID}
     onMouseEnter={() => setDismissed(false)} onFocus={() => setDismissed(false)} onKeyDown={event => { if (event.key === "Escape") setDismissed(true); }}>
-    <span className="performance-stat-icon" aria-hidden="true"><Icon size={23} /></span>
-    <h2>{label} <Information size={12} aria-hidden="true" /></h2><strong>{value}</strong><p className="performance-stat-note">{note}</p>
+    <span className="performance-stat-icon" aria-hidden="true"><Icon size={26} /></span>
+    <h2>{label}</h2><strong>{value}</strong><p className="performance-stat-note">{note}</p>
     <div className="performance-definition" id={definitionID} role="tooltip"><strong>{label}</strong><p>{definition}</p></div>
   </article>;
 }
@@ -132,7 +132,7 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     const link = document.createElement("a"); link.href = url; link.download = `cbhf-overview-${end}.csv`; link.click(); URL.revokeObjectURL(url);
   };
   const reportStatus = tab === "co-payments" ? coPaymentsStatus : tab === "utilization" ? utilizationStatus : tab === "premiums" ? premiumsStatus : tab === "membership" ? membershipStatus : { loading, error, updated };
-  const navigation = (<div className="dashboard-report-tabs" role="group" aria-label="Dashboard reports">{["overview", "membership", "premiums", "co-payments", "utilization"].map(value => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{value === "overview" ? "Overview" : value === "membership" ? "Membership" : value === "premiums" ? "Premiums" : value === "co-payments" ? "Co-Payments" : " Utilization"}</button>)}</div>);
+  const navigation = (<div className="dashboard-report-tabs" role="group" aria-label="Dashboard reports">{["overview", "membership", "premiums", "co-payments", "utilization"].map(value => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{value === "overview" ? "Overview" : value === "membership" ? "Membership" : value === "premiums" ? "Premiums" : value === "co-payments" ? "Top-ups" : "Utilization"}</button>)}</div>);
   const toolbar = (<header className="overview-toolbar"><div className="dashboard-header-navigation">{navigation}</div><div className="overview-toolbar-actions"><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label><span className="overview-updated"><i />{reportStatus.loading ? "Updating…" : reportStatus.error ? "Update failed" : reportStatus.updated ? `Updated ${reportStatus.updated.toLocaleTimeString("en-UG",{hour:"2-digit",minute:"2-digit"})}` : "Not loaded"}</span><button className="overview-refresh" aria-label="Refresh dashboard" onClick={() => setRevision(v => v+1)} disabled={reportStatus.loading}><Renew size={17} /></button><button className="overview-export" onClick={() => tab === "co-payments" ? coPaymentsRef.current?.exportCSV() : tab === "utilization" ? utilizationRef.current?.exportCSV() : tab === "premiums" ? premiumsRef.current?.exportCSV() : tab === "membership" ? membershipRef.current?.exportCSV() : exportReport()} disabled={reportStatus.loading || !!reportStatus.error}><Download size={16} />Export</button></div></header>);
   return <div className="dashboard-page performance-dashboard" aria-label={`CBHF overview for ${accountName}`}>
     {toolbarTarget === undefined ? toolbar : toolbarTarget ? createPortal(toolbar,toolbarTarget) : null}

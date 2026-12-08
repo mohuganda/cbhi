@@ -14,7 +14,9 @@ var (
 	ErrOrganisationUnitNotFound = errors.New("active organisation unit not found")
 	ErrUserNotFound             = errors.New("user not found")
 	ErrRoleNotFound             = errors.New("role not found")
-	ErrDuplicateEmail           = errors.New("a user with this email already exists")
+	// ErrRoleInactive means the role is switched off and can't be newly assigned.
+	ErrRoleInactive   = errors.New("role is inactive; activate it on the Roles & Privileges page first")
+	ErrDuplicateEmail = errors.New("a user with this email already exists")
 )
 
 const userColumns = `
@@ -71,9 +73,12 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 
 	var roleID int64
 	if err := tx.QueryRow(ctx,
-		`SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`,
+		`SELECT id FROM role WHERE is_current=TRUE AND role_name = $1 AND status = 'ACTIVE'`,
 		role.RoleName,
 	).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+		if inactiveRole(ctx, tx, role.RoleName) {
+			return nil, ErrRoleInactive
+		}
 		return nil, ErrRoleNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("find role by name: %w", err)

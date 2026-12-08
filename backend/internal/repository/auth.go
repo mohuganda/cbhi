@@ -48,7 +48,7 @@ func (r *AuthRepository) ListActivePrivilegeCodes(ctx context.Context, userID in
 	const query = `
 		SELECT DISTINCT privilege.privilege_code
 		FROM user_role
-		JOIN role ON role.id = user_role.role_id AND role.is_current = TRUE
+		JOIN role ON role.id = user_role.role_id AND role.is_current = TRUE AND role.status = 'ACTIVE'
 		JOIN role_privilege ON role_privilege.role_id = role.id
 		JOIN privilege ON privilege.id = role_privilege.privilege_id
 		WHERE user_role.user_id = $1
@@ -84,7 +84,7 @@ func (r *AuthRepository) ListActiveRoleCodes(ctx context.Context, userID int64) 
 		SELECT DISTINCT role.role_code
 		FROM user_role
 		JOIN role ON role.id = user_role.role_id
-		WHERE role.is_current=TRUE AND user_role.user_id = $1
+		WHERE role.is_current=TRUE AND role.status = 'ACTIVE' AND user_role.user_id = $1
 			AND user_role.effective_start_date <= CURRENT_TIMESTAMP
 			AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP)
 		ORDER BY role.role_code`

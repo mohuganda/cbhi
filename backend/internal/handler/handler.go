@@ -48,6 +48,7 @@ type RoleManager interface {
 	CreateRole(context.Context, model.Role, string) (*model.Role, error)
 	UpdateRole(context.Context, model.Role, string) (*model.Role, error)
 	ReplaceRolePrivileges(context.Context, int64, []string, int64, string) error
+	SetRoleStatus(ctx context.Context, roleID int64, status, updatedBy string) (*model.Role, error)
 	HoldsNationally(context.Context, int64, string) (bool, error)
 }
 
@@ -116,8 +117,9 @@ type PolicyManager interface {
 	Update(context.Context, *model.Policy) (*model.Policy, error)
 	ListEnrollmentPolicies(context.Context, int64) ([]model.Policy, error)
 	CanEnrollPolicy(context.Context, int64, int64) (bool, error)
-	List(context.Context) ([]model.Policy, error)
+	List(ctx context.Context, userID int64) ([]model.Policy, error)
 	FindByID(context.Context, int64) (*model.Policy, error)
+	FindVisibleByID(ctx context.Context, userID, id int64) (*model.Policy, error)
 	Create(context.Context, *model.Policy) (*model.Policy, error)
 }
 

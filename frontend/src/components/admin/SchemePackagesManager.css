@@ -1,0 +1,31 @@
+.scheme-packages { padding: 12px 12px 16px; }
+.scheme-packages-count { min-width: 22px; height: 20px; margin-left: 8px; padding: 0 6px; display: inline-grid; place-items: center; color: #fff; background: #ef5b09; border-radius: 10px; font-size: 10px; vertical-align: middle; }
+.scheme-packages-empty { margin: 0 0 12px; color: #746d67; font-size: 12px; }
+.scheme-packages-list { max-height: 240px; margin: 0 0 12px; padding: 0; overflow-y: auto; list-style: none; border: 1px solid #f0ded1; border-radius: 6px; background: #fffdfb; overscroll-behavior: contain; }
+.scheme-packages-list:focus-visible { outline: 2px solid #e65300; outline-offset: 2px; }
+.scheme-packages-list li { min-height: 48px; padding: 4px 4px 4px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #f4ebe4; }
+.scheme-packages-list li:first-child { border-top: 0; }
+.scheme-packages-list li > div:first-child { min-width: 0; }
+.scheme-packages-list strong, .scheme-packages-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scheme-packages-list strong { color: #302a26; font-size: 12px; font-weight: 600; }
+.scheme-packages-list small { margin-top: 2px; color: #776f68; font-size: 11px; }
+.scheme-package-confirm { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
+.scheme-package-confirm span { margin-right: 4px; color: #a2191f; font-size: 12px; }
+.scheme-packages-add.cds--btn { color: #df5d0d; border-color: #ec8a4e; }
+.scheme-packages-add.cds--btn:hover { color: #fff; background: #e9650d; }
+.scheme-package-row-actions { flex: 0 0 auto; display: flex; }
+.scheme-packages-list strong .cds--tag { margin: 0 0 0 6px; vertical-align: middle; }
+.scheme-packages-list small.scheme-package-warning { color: #a2191f; white-space: normal; }
+
+/* Inline card for adding or editing a package without leaving the scheme form. */
+.scheme-package-card { margin: 0 0 12px; padding: 12px; border: 1px solid #ec8a4e; border-radius: 6px; background: #fff; box-shadow: 0 2px 8px rgba(233, 101, 13, .08); }
+.scheme-package-card h4 { margin: 0 0 12px; color: #302a26; font: 600 13px "IBM Plex Sans", sans-serif; }
+.scheme-package-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.scheme-package-card-wide { grid-column: 1 / -1; min-width: 0; }
+.scheme-package-card-wide .selected-services { margin: 0; }
+.scheme-package-card-note { margin: 6px 0 0; color: #746d67; font-size: 12px; }
+.scheme-package-card-note.error { color: #da1e28; }
+.scheme-package-card-actions { margin-top: 14px; display: flex; justify-content: flex-end; gap: 8px; }
+.scheme-package-card-actions .cds--btn--primary { background: #e65300; }
+.scheme-package-card-actions .cds--btn--primary:hover { background: #cf5306; }
+@media (max-width: 700px) { .scheme-package-card-grid { grid-template-columns: 1fr; } }

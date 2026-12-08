@@ -23,13 +23,15 @@ export type APIUser = {
 };
 
 /** A role held at an organisation unit. */
-export type RoleAssignment = { role_name: string; organisation_unit_id: number | null; organisation_unit_name?: string };
+export type RoleAssignment = { role_name: string; organisation_unit_id: number | null; organisation_unit_name?: string; role_status?: "ACTIVE" | "INACTIVE" };
 
 export function listUsers() {
   return getJSON<APIUser[]>("/api/v1/users");
 }
 
-export type APIRole = { id: number; role_name: string; role_code?: string; description?: string; min_level?: number; max_level?: number };
+export type APIRole = { id: number; role_name: string; role_code?: string; description?: string; min_level?: number; max_level?: number; status?: "ACTIVE" | "INACTIVE" };
+/** Inactive roles grant nothing and can't be newly assigned; roles saved before status existed count as active. */
+export const roleIsActive = (role: { status?: string }) => (role.status ?? "ACTIVE") === "ACTIVE";
 export function listRoles() { return getJSON<APIRole[]>("/api/v1/roles"); }
 
 export type APIPrivilege = { id: number; privilege_code: string; privilege_name: string; description?: string };
@@ -39,6 +41,7 @@ export function listPrivileges() { return getJSON<APIPrivilege[]>("/api/v1/privi
 export function getRolePrivileges(roleID: number) { return getJSON<{ privilege_codes: string[] }>(`/api/v1/roles/${roleID}/privileges`); }
 export function createRole(input: RoleInput) { return getJSON<APIRole>("/api/v1/roles", json("POST", input)); }
 export function updateRole(roleID: number, input: RoleInput) { return getJSON<APIRole>(`/api/v1/roles/${roleID}`, json("PUT", input)); }
+export function setRoleStatus(roleID: number, status: "ACTIVE" | "INACTIVE") { return getJSON<APIRole>(`/api/v1/roles/${roleID}/status`, json("PUT", { status })); }
 export function replaceRolePrivileges(roleID: number, codes: string[]) { return getJSON(`/api/v1/roles/${roleID}/privileges`, json("PUT", { privilege_codes: codes })); }
 
 export type CreateUserPayload = {

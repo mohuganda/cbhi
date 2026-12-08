@@ -33,7 +33,7 @@ func TestScopeFollowsRoleAssignments(t *testing.T) {
 	// accountant (FINANCIAL_REPORT_VIEW) at region 4; an expired clerk assignment at 1 must not count.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean);
  CREATE TEMP TABLE privilege(id bigint,privilege_code text,status text);
- CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,is_current boolean, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,'ACTIVE',TRUE),(2,1,'ACTIVE',TRUE),(3,2,'ACTIVE',TRUE),(4,1,'ACTIVE',TRUE);
@@ -83,7 +83,7 @@ func TestReplaceActiveRolesAtUnits(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE "user"(id bigint,uuid uuid,is_current boolean,is_active boolean DEFAULT TRUE,status text DEFAULT 'active');
- CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean,role_code text,min_level integer DEFAULT 1,max_level integer DEFAULT 7);
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean,role_code text,min_level integer DEFAULT 1,max_level integer DEFAULT 7, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_name text,hierarchy_level integer);
  CREATE TEMP TABLE user_organization(id bigint,user_id bigint,organisation_unit_id bigint,is_primary boolean,status text,effective_to date);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,
@@ -152,7 +152,7 @@ func TestCanGrantRole(t *testing.T) {
 	// Region 2 > facility 3. User 7 is an HF administrator (USER_ROLE_ASSIGN, MEMBER_VIEW) at region 2.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint);
  CREATE TEMP TABLE privilege(id bigint,status text);
- CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL),(2,1),(3,2),(4,1);
@@ -205,7 +205,7 @@ func TestCanManageUser(t *testing.T) {
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint);
  CREATE TEMP TABLE "user"(id bigint,uuid uuid,is_current boolean);
  CREATE TEMP TABLE privilege(id bigint,status text);
- CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,role_name text,is_current boolean, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL),(2,1),(3,2),(4,1);
@@ -256,7 +256,7 @@ func TestWritesFlowDownThroughTheWritePrivilege(t *testing.T) {
 	// User 7: viewer (MEMBER_VIEW) at region 2. User 8: editor (MEMBER_VIEW, MEMBER_UPDATE) at region 4.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,is_current boolean);
  CREATE TEMP TABLE privilege(id bigint,privilege_code text,status text);
- CREATE TEMP TABLE role(id bigint,is_current boolean);
+ CREATE TEMP TABLE role(id bigint,is_current boolean, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE role_privilege(role_id bigint,privilege_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,'ACTIVE',TRUE),(2,1,'ACTIVE',TRUE),(3,2,'ACTIVE',TRUE),(4,1,'ACTIVE',TRUE),(5,4,'ACTIVE',TRUE);

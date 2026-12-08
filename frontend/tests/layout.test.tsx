@@ -4,6 +4,7 @@ import { GroupMembershipFields, readGroupMembershipCounts } from "../src/compone
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
+import { UserEditPanel } from "../src/components/admin/UserEditPanel";
 import './reports/dashboard.test';
 import './reports/premiumPayments.test';
 import './permissions.test';
@@ -247,3 +248,84 @@ test('the Audit Logs section opens for AUDIT_LOG_VIEW holders only', () => {
  assert.ok(!other.includes('aria-label="Audit Logs"'), 'menu hidden without the privilege');
 });
 
+import { PackageServiceList } from '../src/components/admin/PackageServicesPanel';
+test('package details list every service in a scrollable list', () => {
+ const services = Array.from({ length: 30 }, (_, i) => ({ service_id: i + 1, service_name: `Service ${i + 1}`, service_code: `SVC-${i + 1}` }));
+ const html = renderToStaticMarkup(h(PackageServiceList, { services }));
+ assert.match(html, /class="package-services-list"/);
+ assert.match(html, /tabindex="0"/);
+ assert.equal((html.match(/<li>/g) ?? []).length, 30);
+ assert.match(html, /Service 30<\/strong><small>SVC-30/);
+ assert.match(renderToStaticMarkup(h(PackageServiceList, { services: [] })), /No services have been added/);
+});
+
+import { SelectedServicesList } from '../src/components/admin/PolicyCreatePanel';
+test('package form lists the selected services with a way to remove each', () => {
+ const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC' }];
+ const html = renderToStaticMarkup(h(SelectedServicesList, { services, onRemove: () => {}, onClear: () => {} }));
+ assert.match(html, /Selected services <span>2<\/span>/);
+ assert.ok(html.indexOf('Antenatal care') < html.indexOf('X-ray'), 'sorted by name');
+ assert.match(html, /Remove X-ray/);
+ assert.match(html, /Clear all/);
+ const empty = renderToStaticMarkup(h(SelectedServicesList, { services: [], onRemove: () => {}, onClear: () => {} }));
+ assert.match(empty, /No services selected yet/);
+ assert.ok(!empty.includes('Clear all'));
+});
+
+import { mergeServiceCatalog } from '../src/components/admin/PolicyCreatePanel';
+test('editing a package offers every scheme service with the package services ticked', () => {
+ const offered = [{ id: 1, service_name: 'Antenatal care', service_code: 'ANC' }, { id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 3, service_name: 'Lab', service_code: 'LAB' }];
+ const existing = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 9, service_name: 'Retired service', service_code: 'OLD' }];
+ const { catalog, selected } = mergeServiceCatalog(offered, existing);
+ assert.deepEqual(catalog.map(s => s.id), [1, 2, 3, 9]);
+ assert.equal(selected[0], catalog[1], 'selected item is the catalog entry itself');
+ assert.deepEqual(selected.map(s => s.id), [2, 9]);
+});
+
+import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
+test('scheme form lists its packages with remove and confirm steps', () => {
+ const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', max_dependants: 0 }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
+ const noop = () => {};
+ const html = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: null, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ assert.match(html, /class="scheme-packages-list"/);
+ assert.match(html, /B-1 · 50,000.00 \/ annually/);
+ assert.match(html, /P-1 · Not configured/);
+ assert.match(html, /Remove Basic/);
+ const confirming = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: 2, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ assert.match(confirming, /Remove this package\?/);
+ assert.equal((confirming.match(/Remove this package\?/g) ?? []).length, 1);
+ const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
+ assert.match(unsaved, /saved when you register the scheme/);
+ assert.match(unsaved, /Choose the scheme&#x27;s facility first/);
+});
+
+import { DraftPackageList, PackageCard, draftToPackagePayload, emptyDraft } from '../src/components/admin/SchemePackagesManager';
+test('a new scheme collects packages inline and sends them with the scheme', () => {
+ const noop = () => {};
+ const draft = { ...emptyDraft(1), name: ' Basic ', policy_code: ' PKG-1 ', expiry_date: '', premium_amount: '50000', services: [{ id: 3, service_name: 'X-ray', service_code: 'XR' }] };
+ assert.deepEqual(draftToPackagePayload(draft), { policy_code: 'PKG-1', name: 'Basic', description: null, effective_date: draft.effective_date, expiry_date: null, status: 'ACTIVE', services: [{ service_id: 3 }], premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', status: 'ACTIVE' }] });
+ const list = renderToStaticMarkup(h(DraftPackageList, { drafts: [draft], catalog: [], onEdit: noop, onRemove: noop }));
+ assert.match(list, /Not saved yet/);
+ assert.match(list, /50,000.00 \/ annually · 1 service/);
+ assert.match(list, /Not offered at the selected facility: X-ray/);
+ const card = renderToStaticMarkup(h(PackageCard, { initial: emptyDraft(2), catalog: [], loadingServices: false, servicesError: '', saveLabel: 'Add to scheme', onSave: noop, onCancel: noop }));
+ for (const id of ['name', 'code', 'start', 'premium']) assert.match(card, new RegExp(`id="package-card-2-${id}"[^>]*required|required[^>]*id="package-card-2-${id}"`), id);
+ assert.equal((card.match(/form="scheme-package-card"/g) ?? []).length, 7, 'card fields stay out of the scheme form');
+ assert.match(card, /New package/);
+ assert.match(card, /Add to scheme/);
+});
+
+test('roles show their status and can be switched off', () => {
+ const html = renderToStaticMarkup(h(RolesPrivileges,{searchQuery:'',onSearchChange:()=>{},canCreate:false,canUpdate:true,canAssign:false}));
+ assert.ok(html.includes('<th>Status</th>'), 'status column');
+ assert.ok(html.includes('Deactivate roles you are not using'), 'explains status');
+});
+
+test('an assignment of an inactive role is kept read-only on the edit form', () => {
+ const user = {uuid:'u',username:'mutoni',firstName:'',middleName:'',lastName:'',email:'m@x.ug',phoneNumber:'',gender:'',rawStatus:'active',isActive:true,roles:['Clerk','Receptionist'],
+  roleAssignments:[{role_name:'Clerk',organisation_unit_id:5,organisation_unit_name:'Kisenyi',role_status:'INACTIVE' as const},{role_name:'Receptionist',organisation_unit_id:5,organisation_unit_name:'Kisenyi',role_status:'ACTIVE' as const}]};
+ const html = renderToStaticMarkup(h(UserEditPanel,{user,updatedBy:'solema',onClose:()=>{},onUpdated:()=>{}}));
+ assert.ok(html.includes('Clerk @ Kisenyi'), 'inactive assignment listed');
+ assert.ok(html.includes('grants nothing until it is activated'), 'explains inactive role');
+ assert.equal((html.match(/id="edit-user-role-\d+"/g) ?? []).length, 1, 'only the active assignment is editable');
+});

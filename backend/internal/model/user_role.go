@@ -15,4 +15,6 @@ type RoleAssignment struct {
 	RoleName             string `json:"role_name"`
 	OrganisationUnitID   *int64 `json:"organisation_unit_id"`
 	OrganisationUnitName string `json:"organisation_unit_name,omitempty"`
+	// RoleStatus is set when listing; an INACTIVE role's assignment grants nothing until the role is activated.
+	RoleStatus string `json:"role_status,omitempty"`
 }

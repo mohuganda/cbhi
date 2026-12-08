@@ -145,6 +145,13 @@ button { cursor: pointer; }
 .member-dependants { margin: 14px 0; padding: 12px 0 0; background: #fff; border-top: 1px solid #e4ddd7; }
 .member-dependants > header { display: flex; align-items: center; gap: 8px; color: #302a26; }.member-dependants > header h3 { margin: 0; font-size: 12px; }.member-dependants > header > span { min-width: 22px; height: 20px; margin-left: auto; display: grid; place-items: center; color: #fff; background: #ef5b09; border-radius: 10px; font-size: 9px; }
 .member-dependants > p { margin: 12px 0 2px; color: #746d67; font-size: 10px; }.member-dependants .dependants-error { color: #da1e28; }.dependants-table-wrap { margin-top: 10px; overflow-x: auto; }.member-dependants table { width: 100%; border-collapse: collapse; }.member-dependants th, .member-dependants td { padding: 8px 6px; text-align: left; vertical-align: middle; border-top: 1px solid #eee7e1; font-size: 9px; }.member-dependants th { color: #746d67; font-size: 8px; text-transform: uppercase; }.member-dependants td:first-child { min-width: 120px; }.member-dependants td strong, .member-dependants td small { display: block; }.member-dependants td strong { font-size: 9px; }.member-dependants td small { margin-top: 3px; color: #776f68; font-size: 8px; }.member-dependants td .status { font-size: 8px; }
+.package-services-list { max-height: 260px; margin: 10px 0 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid #eee7e1; border-radius: 4px; overscroll-behavior: contain; }
+.package-services-list li { padding: 8px 10px; border-top: 1px solid #eee7e1; }
+.package-services-list li:first-child { border-top: 0; }
+.package-services-list strong, .package-services-list small { display: block; }
+.package-services-list strong { color: #302a26; font-size: 10px; font-weight: 600; }
+.package-services-list small { margin-top: 3px; color: #776f68; font-size: 9px; }
+.package-services-list:focus-visible { outline: 2px solid #e65300; outline-offset: 2px; }
 #edit-personal-information { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #edit-personal-information > h3, #edit-personal-information > .cds--form-item:first-of-type { grid-column: 1 / -1; }
 .user-registration-form { grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 52px; gap: 0; }
@@ -694,6 +701,14 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .user-role-assignments { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
 .user-role-assignment { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; }
 @media (max-width: 640px) { .user-role-assignment { grid-template-columns: 1fr auto; } .user-role-assignment > :nth-child(2) { grid-column: 1; } }
+/* Required and invalid fields after a submit attempt (see validation/formFeedback.ts). */
+input[data-validation-error]:not([type="radio"]):not([type="checkbox"]), select[data-validation-error], textarea[data-validation-error] { outline: 2px solid var(--cds-support-error, #da1e28) !important; outline-offset: -2px; }
+input[type="radio"][data-validation-error] + .cds--radio-button__label .cds--radio-button__appearance, input[type="checkbox"][data-validation-error] + .cds--checkbox-label::before { border-color: var(--cds-support-error, #da1e28); }
+.field-validation-error { margin-top: 4px; color: var(--cds-text-error, #da1e28); font-size: 12px; line-height: 1.33; letter-spacing: .32px; }
+
+/* Date fields open their calendar on click (see utils/datePicker.ts). */
+input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], [type="time"]):not(:disabled):not([readonly]) { cursor: pointer; }
+
 /* Pop-up forms: the panel fits the screen, the fields scroll and Cancel / Save stay pinned to the bottom. */
 .member-registration-modal .member-create-panel { max-height: calc(100vh - 42px); }
 .member-registration-modal .member-create-panel > * { flex-shrink: 0; }
@@ -771,3 +786,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .role-privilege-group { border: 0; margin: 0; padding: 0; }
 .audit-changes { width: 100%; border-collapse: collapse; font-size: 0.8125rem; margin-top: 0.5rem; table-layout: fixed; }
 .audit-changes th, .audit-changes td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--cds-border-subtle, #e0e0e0); overflow-wrap: anywhere; vertical-align: top; }
+.role-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.role-inactive-note { margin: 0 0 8px; color: #77716b; font-size: 12px; }
+.user-role-inactive { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+.user-role-inactive span { display: block; color: #77716b; font-size: 11px; }

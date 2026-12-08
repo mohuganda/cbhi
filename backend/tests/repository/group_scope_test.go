@@ -34,7 +34,7 @@ func TestGroupOrganisationHierarchy(t *testing.T) {
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_organization(id bigserial,user_id bigint,organisation_unit_id bigint,is_primary boolean,status text,effective_from date,effective_to date);
  CREATE TEMP TABLE group_type(id bigint,type_name text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE role(id bigint,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE role(id bigint,is_current boolean DEFAULT TRUE, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  INSERT INTO role(id) VALUES(1);
  INSERT INTO user_role VALUES(101,1,1,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),(102,1,2,CURRENT_TIMESTAMP-INTERVAL '1 day',NULL),
@@ -155,7 +155,7 @@ func TestOrganisationScope(t *testing.T) {
 	defer tx.Rollback(ctx)
 	// Country 1 > regions 2, 3. User 101 national, 102 at region 2.
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE role(id bigint,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE role(id bigint,is_current boolean DEFAULT TRUE, status text DEFAULT 'ACTIVE');
  CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,organisation_unit_id bigint,effective_start_date timestamp,effective_end_date timestamp);
  CREATE TEMP TABLE organisation_type(id bigint,name text);
  CREATE TEMP TABLE organization (LIKE public.organization INCLUDING DEFAULTS INCLUDING IDENTITY);

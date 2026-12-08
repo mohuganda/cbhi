@@ -13,6 +13,8 @@ type Role struct {
 	Description *string `json:"description,omitempty"`
 	MinLevel    int     `json:"min_level"`
 	MaxLevel    int     `json:"max_level"`
+	// Status is ACTIVE or INACTIVE; an inactive role grants nothing and can't be newly assigned.
+	Status string `json:"status"`
 }
 
 // Privilege is a permission that roles grant.
