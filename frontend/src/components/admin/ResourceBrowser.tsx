@@ -6,7 +6,7 @@ import { RegistrationModal } from "../layout/Registration";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import { Add, Edit, Filter, Group, Location, Plan, Security, TrashCan, UserFollow, UserMultiple } from "@carbon/icons-react";
-import { listGroups, listMembers, listMemberPolicyEnrollments, listOrganisationPage, listPolicies, listResourceLocations, listSchemePage } from "../../api/resources";
+import { listGroups, listMembers, listMemberPolicyEnrollments, listOrganisationPage, listPolicies, listResourceLocations, listSchemes } from "../../api/resources";
 import { GroupCreatePanel } from "./GroupCreatePanel";
 import { GroupEditPanel } from "./GroupEditPanel";
 import { MemberCreatePanel } from "./MemberCreatePanel";
@@ -74,7 +74,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     } else if (resource === "Organisations") {
       request = listOrganisationPage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
     } else if (resource === "Schemes") {
-      request = listSchemePage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
+      request = listSchemes().then((records) => records.map((record) => ({ ...record })));
     } else if (resource === "Policies") {
       request = listPolicies().then((records) => records.map((record) => ({
         ...record,
@@ -114,7 +114,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     return () => { cancelled = true; };
   }, [selectedMemberID, rows]);
 
-  const serverPaged = ["Locations", "Organisations", "Schemes"].includes(resource);
+  const serverPaged = ["Locations", "Organisations"].includes(resource);
   const clientPaging = usePagination(visible, `${resource}|${searchQuery}|${statusFilter}`);
   const shownRows = serverPaged ? visible : clientPaging.pageItems;
   const allVisibleSelected = shownRows.length > 0 && shownRows.every((row) => selected.includes(row.id));
