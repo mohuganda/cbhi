@@ -1,3 +1,4 @@
+import { DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES } from "../layout/ListPage";
 import { REPORT_CATEGORY } from "./reportCategory";
 import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from "react";
 import { DataTableSkeleton, InlineNotification, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@carbon/react";
@@ -42,7 +43,7 @@ export function ServiceUtilizationReport({ units, start, end, scope, revision, r
 }) {
   const [rows, setRows] = useState<ServiceUtilizationRow[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [updated, setUpdated] = useState<Date | null>(null);
   const match = useMemo(() => hierarchyMatcher(units), [units]);
   useEffect(() => {
@@ -76,7 +77,7 @@ export function ServiceUtilizationReport({ units, start, end, scope, revision, r
             </TableBody>
           </Table>
         </div>
-        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 20, 30, 40, 50]} totalItems={filtered.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
+        <Pagination page={page} pageSize={pageSize} pageSizes={TABLE_PAGE_SIZES} totalItems={filtered.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
       </TableContainer>
     </>}
   </section>;

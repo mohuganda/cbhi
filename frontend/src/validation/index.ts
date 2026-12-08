@@ -34,15 +34,6 @@ export function validateNationalID(value: string, nationality?: string | null): 
   return foreignIDPattern.test(id) ? undefined : "Enter 5 to 20 letters or digits.";
 }
 
-/** Warning (not an error) when a Ugandan NIN's sex letter contradicts the selected sex. */
-export function nationalIDSexWarning(value: string, gender?: string | null): string | undefined {
-  const id = normalizeNationalID(value);
-  const sex = (gender ?? "").trim().toLowerCase();
-  if (!ugandanNINPattern.test(id) || (sex !== "male" && sex !== "female")) return undefined;
-  const ninSex = id[1] === "M" ? "male" : "female";
-  return ninSex === sex ? undefined : `This NIN indicates ${ninSex}, but the selected sex is ${sex}. Check both fields.`;
-}
-
 // ---- Phone ---------------------------------------------------------------
 
 // Mobile (07…), 03… and 04… landlines; 9 digits after the +256 country code.

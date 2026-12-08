@@ -35,7 +35,7 @@ export function GroupEditPanel({ group, updatedBy, onClose, onUpdated }: { group
     finally { setSaving(false); }
   }
 
-  const steps = [["edit-group-information", "Group information", "Registration and classification"], ["edit-group-membership", "Group membership", "Total members and gender counts"], ["edit-group-contact", "Contact information", "Phone and email details"], ["edit-group-account", "Status and review", "Verify and save changes"]];
+  const steps = [["edit-group-information", "Group information", "Registration and classification"], ["edit-group-membership", "Group membership", "Total members and gender counts"], ["edit-group-contact", "Contact information", "Phone and email details"]];
 
   return <div className="member-create-panel group-registration-panel"><RegistrationHeader eyebrow={<> Group management </>} title={<> Edit community group </>} description={<> Update registration, contact, and account information for {group.group_name}. </>} onClose={onClose} />{error && <InlineNotification kind="error" lowContrast title="Could not update group" subtitle={error} onClose={() => setError("")} />}<RegistrationForm className=" group-registration-form" onSubmit={submit}>
     <aside className="member-step-rail" aria-label="Group edit sections"><ol>{steps.map(([id, title, description], index) => <li key={id} className={activeSection === id ? "active" : ""}><a href={`#${id}`} onClick={() => setActiveSection(id)}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div></a></li>)}</ol><div className="member-help"><b>Need help?</b><p>Contact your system administrator if you need assistance updating this group.</p><button type="button">View help guide <span aria-hidden="true">↗</span></button></div></aside>

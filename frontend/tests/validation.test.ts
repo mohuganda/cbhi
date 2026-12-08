@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  apiFieldErrors, checkContactFields, checkRequestBody, contactBlurHandler, isUgandan, legacyFormatWarning, nationalIDLabel, nationalIDSexWarning,
+  apiFieldErrors, checkContactFields, checkRequestBody, contactBlurHandler, isUgandan, legacyFormatWarning, nationalIDLabel,
   normalizeEmail, normalizeNationalID, normalizePhone, validateEmail, validateNationalID, validatePhone,
 } from '../src/validation';
 
@@ -38,13 +38,6 @@ test('National ID label and normalization follow nationality', () => {
   assert.equal(normalizeNationalID(' cm 9001 234567ab '), 'CM9001234567AB');
   assert.match(nationalIDLabel('UGANDA'), /NIN/);
   assert.match(nationalIDLabel('KENYA'), /Passport/);
-});
-
-test('NIN sex letter mismatch is a warning only', () => {
-  assert.match(nationalIDSexWarning('CM9001234567AB', 'female')!, /indicates male/);
-  assert.equal(nationalIDSexWarning('CF9001234567AB', 'female'), undefined);
-  assert.equal(nationalIDSexWarning('CM9001234567AB', ''), undefined, 'no sex selected');
-  assert.equal(nationalIDSexWarning('P1234567', 'female'), undefined, 'not a Ugandan NIN');
 });
 
 test('phones normalize to E.164 and must be Ugandan mobile or landline (03, 04, 07)', () => {

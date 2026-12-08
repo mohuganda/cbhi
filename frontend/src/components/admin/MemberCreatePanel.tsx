@@ -9,13 +9,12 @@ import type { GroupRecord, MemberRecord, PolicyRecord, PrincipalPolicyMember, Re
 import type { Location } from "../../types/api";
 import { apiErrorFields } from "../../api/client";
 import { NationalitySelect } from "./NationalitySelect";
-import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, nationalIDLabel, nationalIDSexWarning, normalizeNationalID, validateNationalID } from "../../validation";
+import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, nationalIDLabel, normalizeNationalID, validateNationalID } from "../../validation";
 
 const levels = ["country", "sub_region", "district", "county", "subcounty", "parish", "village"] as const;
 type Level = typeof levels[number];
 const emptyAddress = () => ({ ...Object.fromEntries(levels.map((level) => [level, ""])), country: "Uganda" }) as Record<Level, string>;
 const today = new Date().toISOString().slice(0, 10);
-const isAdult = (dateOfBirth: string) => { const adultFrom = new Date(); adultFrom.setFullYear(adultFrom.getFullYear() - 18); return Boolean(dateOfBirth) && dateOfBirth <= adultFrom.toISOString().slice(0, 10); };
 
 export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }: { createdBy: string; onClose: () => void; onCreated: () => void; dependentOf?: MemberRecord }) {
   const [locations, setLocations] = useState<Location[]>([]);
@@ -80,7 +79,6 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     const nin = normalizeNationalID(value("national_id_number"));
     const ninError = validateNationalID(nin, nationality);
     if (ninError) validationErrors.national_id_number = ninError;
-    else if (!nin && enrollNow && principal && isAdult(value("date_of_birth"))) validationErrors.national_id_number = "National ID is required for an adult principal member.";
     if (value("date_of_birth") > today) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
     if (enrollNow && value("expiry_date") && value("expiry_date") < value("effective_date")) validationErrors.expiry_date = "Expiry date cannot be before the effective date.";
     setFieldErrors(validationErrors);
@@ -98,7 +96,6 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     ["contact-information", "Contact information", "Phone, email and address"],
     ["location-details", "Location details", "Member's place of residence"],
     ["enrollment-details", "Enrollment details", "Package and coverage"],
-    ["review-confirm", "Review and confirm", "Verify and submit"],
   ];
 
   return <div className="member-create-panel"><RegistrationHeader eyebrow={<> Member management </>} title={<> {dependentOf ? `Add dependant for ${dependentOf.first_name} ${dependentOf.last_name}` : "Register and enroll member"} </>} description={<> {dependentOf ? "Register and link a dependant to this principal member's package." : "Register the member, enroll them in a package, and generate their member number in one transaction."} </>} onClose={onClose} />{error && <InlineNotification kind="error" lowContrast title={dependentOf ? "Could not add dependant" : "Could not register and enroll member"} subtitle={error} onClose={() => setError("")} />}<form className="member-registration-form" onSubmit={submit}>
@@ -111,7 +108,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     </RadioButtonGroup>
     {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" disabled={loadingGroups} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
     <NationalitySelect id="member-nationality" value={nationality} onChange={(next) => { setNationality(next); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} />
-    <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} helperText={enrollNow && principal ? "Required for adult principal members." : undefined} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} warn={!fieldErrors.national_id_number && Boolean(nationalIDSexWarning(nationalID, gender))} warnText={nationalIDSexWarning(nationalID, gender)} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
+    <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="member-first-name" name="first_name" labelText="First name" required />
     <TextInput id="member-last-name" name="last_name" labelText="Last name" required />
     <RadioButtonGroup className="member-gender-options" legendText="Sex" name="gender" orientation="horizontal" valueSelected={gender} onChange={(value) => setGender(String(value))}>

@@ -240,7 +240,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
 </> : null}</>}
       sidebar={<>{compact && drawerOpen && <div className="admin-nav-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}      <aside className={compact ? `admin-sidebar admin-nav-drawer${drawerOpen ? " open" : ""}` : `admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
-        <div className="admin-brand">{(compact || !sidebarOpen) && sidebarToggle}<img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
           {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>
@@ -250,7 +249,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
       </aside></>}
       topbar={        <header className="admin-topbar">
-          <div className="admin-topbar-spacer">{(compact || sidebarOpen) && sidebarToggle}{(compact || !sidebarOpen) && <div className="admin-topbar-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>}</div>
+          <div className="admin-topbar-spacer">{sidebarToggle}<div className="admin-topbar-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div></div>
           <div className="admin-account">
             <button className="admin-account-button" aria-label={`${accountName}, ${primaryRole}. Account options`} aria-haspopup="menu" popoverTarget="account-options">
               <span className="admin-avatar" aria-hidden="true">{accountInitials}</span>

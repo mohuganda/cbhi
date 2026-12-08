@@ -9,7 +9,7 @@ import type { GroupRecord, MemberRecord, PolicyEnrollmentRecord, PolicyRecord, P
 import type { Location } from "../../types/api";
 import { apiErrorFields } from "../../api/client";
 import { NationalitySelect, nationalityOption } from "./NationalitySelect";
-import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, nationalIDLabel, nationalIDSexWarning, normalizeNationalID, validateNationalID, type FieldErrors } from "../../validation";
+import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, nationalIDLabel, normalizeNationalID, validateNationalID, type FieldErrors } from "../../validation";
 
 const optional = (data: FormData, key: string) => String(data.get(key) ?? "").trim() || null;
 const levels = ["country", "sub_region", "district", "county", "subcounty", "parish", "village"] as const;
@@ -142,14 +142,13 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     finally { setSaving(false); }
   }
 
-  const ninWarning = (!nationalIDChanged && legacyFormatWarning("nin", storedNationalID, nationality)) || nationalIDSexWarning(nationalID, gender);
+  const ninWarning = (!nationalIDChanged && legacyFormatWarning("nin", storedNationalID, nationality));
   const steps = [
     ["edit-personal-information", "Personal information", "Basic details about the member"],
     ["edit-contact-information", "Contact information", "Phone, email and address"],
     ["edit-location-details", "Location details", "Member's place of residence"],
     ["edit-enrollment-details", "Enrollment details", "Package and coverage"],
     ["edit-account-details", "Account details", "Status of the member"],
-    ["edit-review-confirm", "Review and confirm", "Verify and save"],
   ];
 
   return <div className="member-create-panel"><RegistrationHeader eyebrow={<> Member management </>} title={<> Edit member </>} description={<> Update all details captured during member registration. </>} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not update member" subtitle={error} onClose={() => setError("")} />}<form className="member-registration-form" onSubmit={submit}>

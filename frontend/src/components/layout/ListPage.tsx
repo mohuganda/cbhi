@@ -15,7 +15,9 @@ export function TableSearch({ id, label, placeholder, value, onChange }: { id: s
 }
 
 /** Page sizes every table offers. */
-export const TABLE_PAGE_SIZES = [10, 20, 30, 40, 50];
+export const TABLE_PAGE_SIZES = [15, 30, 50, 100];
+/** Rows a table shows before the user picks another page size. */
+export const DEFAULT_TABLE_PAGE_SIZE = TABLE_PAGE_SIZES[0];
 
 /** Pager shown under a table, with the shared page-size options. */
 export function TablePagination({ page, pageSize, totalItems, onChange }: { page: number; pageSize: number; totalItems: number; onChange: (page: number, pageSize: number) => void }) {

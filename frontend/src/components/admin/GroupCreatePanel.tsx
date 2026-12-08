@@ -69,7 +69,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
     } finally { setSubmitting(false); }
   }
 
-  const steps = [["group-information", "Group information", "Registration and classification"], ["new-group-membership", "Group membership", "Total members and gender counts"], ["group-contact", "Contact information", "Phone and email details"], ["group-location", "Location details", "Group's primary location"], ["group-review", "Review and confirm", "Verify and submit"]];
+  const steps = [["group-information", "Group information", "Registration and classification"], ["new-group-membership", "Group membership", "Total members and gender counts"], ["group-contact", "Contact information", "Phone and email details"], ["group-location", "Location details", "Group's primary location"]];
 
   return <div className="member-create-panel group-registration-panel">
     <RegistrationHeader eyebrow={<> Group management </>} title={<> Register community group </>} description={<> Capture the group details, contact information, and primary location in one transaction. </>} onClose={onClose} />
