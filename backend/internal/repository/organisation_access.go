@@ -15,26 +15,26 @@ type OrganisationUnit struct {
 }
 
 func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return r.listUnits(ctx, userID, AssignedOrganisationHierarchy, true)
+	return r.listUnits(ctx, userID, true)
 }
 
-func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string, providersOnly bool) ([]OrganisationUnit, error) {
-	rows, err := r.db.Query(ctx, scope+`
- , scoped_units AS (
-  SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id,
-   (NOT $2::boolean OR EXISTS (
-    SELECT 1 FROM provider p WHERE p.organisation_unit_id = unit.id
-   )) AS selectable
-  FROM organisation_unit_hierrachy unit JOIN accessible ON accessible.id = unit.id
- ), visible_units(id, parent_id) AS (
-  SELECT id, parent_id FROM scoped_units WHERE selectable
+func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, requireActiveProvider bool) ([]OrganisationUnit, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`
+ , visible(id) AS (
+  SELECT accessible.id FROM accessible
+  WHERE NOT $2::boolean OR EXISTS (
+   SELECT 1 FROM provider
+   WHERE provider.organisation_unit_id = accessible.id
+     AND provider.is_current=TRUE AND LOWER(provider.status) = 'active'
+  )
   UNION
-  SELECT parent.id, parent.parent_id
-  FROM scoped_units parent JOIN visible_units child ON child.parent_id = parent.id
+  SELECT parent.id FROM visible
+  JOIN organisation_unit_hierrachy child ON child.id = visible.id
+  JOIN accessible parent ON parent.id = child.parent_id
  )
- SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id, unit.selectable
- FROM scoped_units unit JOIN visible_units visible ON visible.id = unit.id
- ORDER BY unit.hierarchy_level, unit.org_unit_name, unit.id`, userID, providersOnly)
+ SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id, TRUE AS selectable
+ FROM organisation_unit_hierrachy unit JOIN visible ON visible.id = unit.id
+ ORDER BY unit.hierarchy_level, unit.org_unit_name, unit.id`, userID, requireActiveProvider)
 	if err != nil {
 		return nil, fmt.Errorf("list accessible organisation units: %w", err)
 	}

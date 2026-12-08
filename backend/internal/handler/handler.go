@@ -20,7 +20,7 @@ type UserCreator interface {
 }
 
 type UserLister interface {
-	List(context.Context) ([]model.User, error)
+	List(context.Context, int64) ([]model.User, error)
 }
 
 type UserUpdater interface {

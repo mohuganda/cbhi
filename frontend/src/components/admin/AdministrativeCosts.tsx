@@ -109,7 +109,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
 
     </div>}
     <section className="resource-table-wrap administrative-cost-table" aria-label="Financial ledger" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Month</th><th>Facility</th><th>Scheme</th><th>Organisation</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
+      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Month</th><th>Facility</th><th>Scheme</th><th>Health facility</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
         <tbody>{!loading && pageItems.map(line => {
           const isSelected = selected.includes(line.cost.id);
           return <tr key={line.key} className={`financial-ledger-row${isSelected ? " selected" : ""}`} onClick={() => toggle(line.cost.id, !isSelected)}>

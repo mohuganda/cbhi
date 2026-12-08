@@ -312,11 +312,11 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 	}
 
 	if enrollment := registration.PolicyEnrollment; enrollment != nil {
-		var schemeCode string
-		if err := tx.QueryRow(ctx, `SELECT scheme.scheme_code
+		var schemeID int64
+		if err := tx.QueryRow(ctx, `SELECT scheme.id
 			FROM policy JOIN scheme ON scheme.id = policy.scheme_id
-			WHERE policy.id = $1`, enrollment.PolicyID).Scan(&schemeCode); err != nil {
-			return nil, fmt.Errorf("resolve package numbering codes: %w", err)
+			WHERE policy.id = $1`, enrollment.PolicyID).Scan(&schemeID); err != nil {
+			return nil, fmt.Errorf("resolve package scheme ID: %w", err)
 		}
 		if !enrollment.IsPrincipal {
 			var valid bool
@@ -350,12 +350,9 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		if err := recordEnrollmentPayment(ctx, tx, enrollment, policyMemberID); err != nil {
 			return nil, err
 		}
-		created.Number, err = enrollmentMemberNumber(ctx, tx, schemeCode, policyMemberID, enrollment.PrincipalPolicyMemberID, enrollment.RelationshipType)
+		created.Number, err = assignEnrollmentMemberNumber(ctx, tx, schemeID, created.ID, policyMemberID,
+			enrollment.PrincipalPolicyMemberID, enrollment.RelationshipType, enrollment.CreatedBy, true)
 		if err != nil {
-			return nil, fmt.Errorf("generate enrolled member number: %w", err)
-		}
-		if _, err := tx.Exec(ctx, `UPDATE member SET number = $2, updated_by = $3,
-			updated_at = CURRENT_TIMESTAMP WHERE is_current=TRUE AND id = $1`, created.ID, created.Number, enrollment.CreatedBy); err != nil {
 			return nil, fmt.Errorf("assign enrolled member number: %w", err)
 		}
 	}

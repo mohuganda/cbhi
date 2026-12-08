@@ -26,7 +26,7 @@ func (*userRepositoryStub) FindByUUID(context.Context, pgtype.UUID) (*model.User
 	return nil, nil
 }
 
-func (*userRepositoryStub) List(context.Context) ([]model.User, error) {
+func (*userRepositoryStub) List(context.Context, int64) ([]model.User, error) {
 	return []model.User{}, nil
 }
 
