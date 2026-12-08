@@ -225,3 +225,48 @@ func TestRoleStatus(t *testing.T) {
 		t.Fatalf("deactivating the last administrators' role: %v", err)
 	}
 }
+
+// SCHEME_USER is active and covers day-to-day scheme work, without administration.
+func TestSchemeUserRole(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var userID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO "user"(username,password_hash,email,status,created_by) VALUES('scheme-user-test','x','scheme-user-test@example.com','active','test') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO user_role(user_id,role_id,organisation_unit_id,effective_start_date,is_primary,assigned_by)
+ SELECT $1, id, (SELECT id FROM organisation_unit_hierrachy WHERE parent_id IS NULL ORDER BY id LIMIT 1), CURRENT_TIMESTAMP - interval '1 day', TRUE, 'test'
+ FROM role WHERE role_code = 'SCHEME_USER' AND status = 'ACTIVE'`, userID); err != nil {
+		t.Fatal(err)
+	}
+	codes, err := repository.NewAuthRepository(tx).ListActivePrivilegeCodes(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := map[string]bool{}
+	for _, code := range codes {
+		held[code] = true
+	}
+	for _, code := range []string{"MEMBER_CREATE", "POLICY_MEMBER_ADD", "GROUP_MEMBER_ADD", "CLAIM_CREATE", "CLAIM_SUBMIT", "ELIGIBILITY_CHECK"} {
+		if !held[code] {
+			t.Errorf("scheme user lacks %s (has %v)", code, codes)
+		}
+	}
+	for _, code := range []string{"MEMBER_DEACTIVATE", "POLICY_MEMBER_REMOVE", "CLAIM_DELETE", "CLAIM_APPROVE", "PAYMENT_CREATE", "PREMIUM_WAIVE", "USER_VIEW", "ROLE_VIEW", "SCHEME_CREATE", "PRODUCT_CREATE", "REPORT_VIEW", "AUDIT_LOG_VIEW"} {
+		if held[code] {
+			t.Errorf("scheme user must not hold %s", code)
+		}
+	}
+}
