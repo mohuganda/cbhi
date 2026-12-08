@@ -17,10 +17,12 @@ var (
 	ErrDuplicateEmail           = errors.New("a user with this email already exists")
 )
 
-const userColumns = `
+const userAccountColumns = `
 	id, uuid, username, password_hash, first_name, middle_name, last_name,
 	email, phone_number, status, is_active, member_id, location, gender,
-	created_by, created_at, updated_by, updated_at,
+	created_by, created_at, updated_by, updated_at`
+
+const userColumns = userAccountColumns + `,
  COALESCE((SELECT membership.organisation_unit_id FROM user_organization membership
  WHERE membership.user_id = "user".id AND membership.status = 'ACTIVE'
  AND membership.effective_from <= CURRENT_DATE
@@ -174,10 +176,25 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*
 	return user, nil
 }
 
-func (r *UserRepository) List(ctx context.Context) ([]model.User, error) {
-	query := `SELECT ` + userColumns + ` FROM "user" WHERE is_current=TRUE ORDER BY username`
+func (r *UserRepository) List(ctx context.Context, userID int64) ([]model.User, error) {
+	query := AssignedOrganisationHierarchy + `
+ SELECT ` + userAccountColumns + `, scoped.organisation_unit_id, scoped.org_unit_name
+ FROM "user"
+ JOIN LATERAL (
+  SELECT membership.organisation_unit_id, unit.org_unit_name
+  FROM user_organization membership
+  JOIN accessible ON accessible.id = membership.organisation_unit_id
+  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
+  WHERE membership.user_id = "user".id AND membership.status = 'ACTIVE'
+    AND membership.effective_from <= CURRENT_DATE
+    AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+  ORDER BY membership.is_primary DESC, membership.effective_from DESC, membership.id DESC
+  LIMIT 1
+ ) scoped ON TRUE
+ WHERE "user".is_current=TRUE
+ ORDER BY username`
 
-	rows, err := r.db.Query(ctx, query)
+	rows, err := r.db.Query(ctx, query, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
