@@ -33,6 +33,12 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "Could not load performance indicators"})
 		return
 	}
+	implementing, err := reports.DashboardImplementingFacilities(r.Context(), h.db, principal.UserID)
+	if err != nil {
+		slog.Error("dashboard implementing facilities", "error", err)
+		writeJSON(w, 500, map[string]string{"error": "Could not load implementing facilities"})
+		return
+	}
 	type row struct {
 		reports.DashboardUnit
 		Trend        json.RawMessage `json:"trend"`
@@ -42,5 +48,5 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	for _, metric := range metrics {
 		rows = append(rows, row{metric, json.RawMessage(metric.Trend), json.RawMessage(metric.Demographics)})
 	}
-	writeJSON(w, 200, map[string]any{"units": units, "metrics": rows})
+	writeJSON(w, 200, map[string]any{"units": units, "metrics": rows, "implementing_facilities": implementing})
 }

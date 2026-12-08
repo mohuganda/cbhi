@@ -10,7 +10,7 @@ import { hierarchyMatcher, percent, summarize, summarizeDemographics } from "./d
 import "./DashboardPage.css";
 import { PremiumPaymentsReport } from "./PremiumPaymentsReport";
 import { MembershipReport, type MembershipReportHandle, type MembershipReportStatus } from "./MembershipReport";
-const empty: DashboardReport = { units: [], metrics: [] };
+const empty: DashboardReport = { units: [], metrics: [], implementing_facilities: [] };
 const number = (value: number) => value.toLocaleString("en-UG");
 const dateString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const today = () => dateString(new Date());
@@ -101,7 +101,9 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
   const regions = data.units.filter(u => u.hierarchy_level === 2);
   const districts = data.units.filter(u => u.hierarchy_level === 3 && (!region || inScope(u.id,Number(region))));
   const facilities = data.units.filter(u => u.hierarchy_level === 6 && (!(district || region) || inScope(u.id,Number(district || region))));
-  const implementing = facilities.filter(u => (!facility || u.id === Number(facility)) && scoped.some(row => row.enrolled > 0 && inScope(row.unit_id,u.id)));
+  const implementing = data.implementing_facilities
+    .filter(row => !scope || inScope(row.unit_id, Number(scope)))
+    .reduce((sum, row) => sum + row.count, 0);
   const scopeName = data.units.find(u => u.id === Number(scope))?.org_unit_name ?? "All assigned facilities";
   const monthly = new Map<string,number>(); scoped.forEach(row => row.trend.forEach(p => monthly.set(p.month,(monthly.get(p.month) ?? 0)+p.enrolled)));
   const points = [...monthly].sort(([a],[b]) => a.localeCompare(b));
@@ -112,7 +114,7 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     ["Currently enrolled members",number(totals.active),"Active, living members with an active package enrollment covering the period end. Uses current record statuses.",`${percent(totals.active,totals.registered)} of registered members`],
     ["Retention rate",percent(totals.active,totals.enrolled),"Currently enrolled members ÷ ever enrolled members × 100, using the selected reporting period end and organisation scope.","Currently enrolled / ever enrolled"],
     ["CBHF coverage","—","Active covered members ÷ target population for the selected geography × 100.","Target population not configured"],
-    ["Implementing facilities",number(implementing.length),"Facilities in the organisation hierarchy with enrolled members at that facility or its descendants.","Of assigned facilities"],
+    ["Implementing facilities",number(implementing),"Providers with an active scheme at their organisation unit, within your assigned scope and the selected geography.","Providers with active schemes"],
     ["Utilization rate",percent(totals.users,totals.active),"Distinct active members with services recorded in completed encounters during the period ÷ active members at period end × 100.","Active members accessing services"],
     ["Utilization ratio",percent(totals.costs,totals.premiums),"Utilization cost (covered service costs) ÷ premiums collected × 100 for the selected period and organisation scope. Undefined when no premiums are collected.","Utilization cost / premiums collected"],
   ];
