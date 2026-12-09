@@ -1,6 +1,6 @@
 import { financialLedgerCSV, ledgerLines } from "../src/components/admin/financialRecordsCSV";
 import { AdministrativeCosts, FinancialCostForm } from "../src/components/admin/AdministrativeCosts";
-import { GroupMembershipFields, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
+import { GroupMembershipFields, autoFillGroupCounts, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
@@ -108,6 +108,24 @@ test('group counts are compact and accept total membership without gender data',
  assert.deepEqual(readGroupMembershipCounts(data),{total_members:19,male_members:8,female_members:12});
  data.set('male_members','-1');
  assert.throws(() => readGroupMembershipCounts(data),/whole number/);
+});
+
+test('group gender counts auto-fill from the total and vice versa', () => {
+ const base = { total_members: '20', male_members: '', female_members: '' };
+ // Entering male fills female so the pair sums to the total.
+ assert.deepEqual(autoFillGroupCounts({ ...base, male_members: '8' }, 'male_members'), { total_members: '20', male_members: '8', female_members: '12' });
+ // Entering female fills male (vice versa).
+ assert.deepEqual(autoFillGroupCounts({ ...base, female_members: '5' }, 'female_members'), { total_members: '20', male_members: '15', female_members: '5' });
+ // Editing the total fills the single gender count that is already present.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '30', male_members: '8', female_members: '' }, 'total_members'), { total_members: '30', male_members: '8', female_members: '22' });
+ // No total yet: nothing is derived.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '', male_members: '8', female_members: '' }, 'male_members'), { total_members: '', male_members: '8', female_members: '' });
+ // A count larger than the total leaves the counterpart untouched.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '20', male_members: '25', female_members: '' }, 'male_members'), { total_members: '20', male_members: '25', female_members: '' });
+ // A valid auto-filled pair passes form validation.
+ const data = new FormData();
+ data.set('total_members', '20'); data.set('male_members', '8'); data.set('female_members', '12');
+ assert.deepEqual(readGroupMembershipCounts(data), { total_members: 20, male_members: 8, female_members: 12 });
 });
 
 test('registration and edit forms include group membership fields', () => {
