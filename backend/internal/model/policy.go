@@ -37,7 +37,6 @@ type PolicyPremium struct {
 	ID               int64    `json:"id,omitempty"`
 	PremiumAmount    *float64 `json:"premium_amount"`
 	PaymentFrequency string   `json:"payment_frequency"`
-	MaxDependants    int32    `json:"max_dependants"`
 	EffectiveDate    string   `json:"effective_date"`
 	ExpiryDate       *string  `json:"expiry_date"`
 	Status           string   `json:"status"`

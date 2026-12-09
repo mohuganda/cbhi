@@ -17,35 +17,34 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context) ([]model.Group, error)
+	List(context.Context, int64) ([]model.Group, error)
 }
 
 type GroupUpdater interface {
-	Update(context.Context, *model.Group, string) (*model.Group, error)
+	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
 }
 
-func (s *GroupService) List(ctx context.Context) ([]model.Group, error) {
+func (s *GroupService) List(ctx context.Context, userID int64) ([]model.Group, error) {
 	lister, ok := s.groups.(GroupLister)
 	if !ok {
 		return nil, errors.New("list groups: repository does not support listing")
 	}
-	groups, err := lister.List(ctx)
+	groups, err := lister.List(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list groups: %w", err)
 	}
 	return groups, nil
 }
 
-func (s *GroupService) Update(ctx context.Context, group *model.Group, groupType string) (*model.Group, error) {
+func (s *GroupService) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {
 	if group == nil {
 		return nil, invalidGroupRegistration("group is required")
 	}
-	group.GroupNumber = strings.TrimSpace(group.GroupNumber)
 	group.GroupName = strings.TrimSpace(group.GroupName)
 	group.Status = strings.TrimSpace(group.Status)
 	groupType = strings.TrimSpace(groupType)
-	if group.ID <= 0 || group.GroupNumber == "" || group.GroupName == "" || group.Status == "" || groupType == "" {
-		return nil, invalidGroupRegistration("group id, number, name, type and status are required")
+	if group.ID <= 0 || group.GroupName == "" || group.Status == "" || groupType == "" {
+		return nil, invalidGroupRegistration("group id, name, type and status are required")
 	}
 	if err := validateGroupCounts(group); err != nil {
 		return nil, err
@@ -62,7 +61,7 @@ func (s *GroupService) Update(ctx context.Context, group *model.Group, groupType
 	if !ok {
 		return nil, errors.New("update group: repository does not support updates")
 	}
-	updated, err := updater.Update(ctx, group, groupType)
+	updated, err := updater.Update(ctx, userID, group, groupType)
 	if err != nil {
 		return nil, fmt.Errorf("update group: %w", err)
 	}
@@ -83,7 +82,6 @@ func (s *GroupService) Register(ctx context.Context, registration *model.GroupRe
 	}
 	g := &registration.Group
 	a := &registration.Address
-	g.GroupNumber = strings.TrimSpace(g.GroupNumber)
 	g.GroupName = strings.TrimSpace(g.GroupName)
 	g.Status = strings.TrimSpace(g.Status)
 	g.CreatedBy = strings.TrimSpace(g.CreatedBy)
@@ -91,8 +89,6 @@ func (s *GroupService) Register(ctx context.Context, registration *model.GroupRe
 	a.Status = strings.TrimSpace(a.Status)
 
 	switch {
-	case g.GroupNumber == "":
-		return nil, invalidGroupRegistration("group_number is required")
 	case g.GroupName == "":
 		return nil, invalidGroupRegistration("group_name is required")
 	case registration.GroupType == "":
@@ -121,11 +117,10 @@ func (s *GroupService) Register(ctx context.Context, registration *model.GroupRe
 	}
 	for i := range registration.Members {
 		assignment := &registration.Members[i]
-		assignment.GroupNumber = g.GroupNumber
 		if assignment.GroupMember.CreatedBy == "" {
 			assignment.GroupMember.CreatedBy = g.CreatedBy
 		}
-		if err := normalizeAndValidateGroupMember(assignment); err != nil {
+		if err := normalizeAndValidateGroupMember(assignment, false); err != nil {
 			return nil, err
 		}
 	}
@@ -141,24 +136,11 @@ func invalidGroupRegistration(message string) error {
 	return fmt.Errorf("%w: %s", ErrInvalidGroupRegistration, message)
 }
 
-// Gender counts may both be unspecified; older registrations may omit all counts.
 func validateGroupCounts(g *model.Group) error {
-	if g.TotalMembers == nil && g.MaleMembers == nil && g.FemaleMembers == nil {
-		return nil
-	}
-	if g.TotalMembers == nil {
-		return invalidGroupRegistration("total_members is required when gender counts are supplied")
-	}
-	if (g.MaleMembers == nil) != (g.FemaleMembers == nil) {
-		return invalidGroupRegistration("supply both male_members and female_members, or leave both unspecified")
-	}
 	for _, count := range []*int64{g.TotalMembers, g.MaleMembers, g.FemaleMembers} {
 		if count != nil && (*count < 0 || *count > 2147483647) {
 			return invalidGroupRegistration("member counts must be whole numbers between 0 and 2147483647")
 		}
-	}
-	if g.MaleMembers != nil && *g.TotalMembers != *g.MaleMembers+*g.FemaleMembers {
-		return invalidGroupRegistration("gender counts must add up to total group members")
 	}
 	return nil
 }

@@ -54,7 +54,7 @@ func (r *PolicyRepository) List(ctx context.Context, userID int64) ([]model.Poli
 		byID[items[i].ID] = i
 		items[i].Premiums = []model.PolicyPremium{}
 	}
-	premiums, err := r.db.Query(ctx, `SELECT policy_id,id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=ANY($1::bigint[]) AND LOWER(status)='active' ORDER BY policy_id,effective_date DESC,id`, ids)
+	premiums, err := r.db.Query(ctx, `SELECT policy_id,id,premium_amount,payment_frequency,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=ANY($1::bigint[]) AND LOWER(status)='active' ORDER BY policy_id,effective_date DESC,id`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("list package premiums: %w", err)
 	}
@@ -62,7 +62,7 @@ func (r *PolicyRepository) List(ctx context.Context, userID int64) ([]model.Poli
 	for premiums.Next() {
 		var policyID int64
 		var premium model.PolicyPremium
-		if err := premiums.Scan(&policyID, &premium.ID, &premium.PremiumAmount, &premium.PaymentFrequency, &premium.MaxDependants, &premium.EffectiveDate, &premium.ExpiryDate, &premium.Status); err != nil {
+		if err := premiums.Scan(&policyID, &premium.ID, &premium.PremiumAmount, &premium.PaymentFrequency, &premium.EffectiveDate, &premium.ExpiryDate, &premium.Status); err != nil {
 			return nil, err
 		}
 		i := byID[policyID]
@@ -108,7 +108,7 @@ func (r *PolicyRepository) loadPolicy(ctx context.Context, id int64, row pgx.Row
 	if err != nil {
 		return nil, err
 	}
-	rows, err = r.db.Query(ctx, `SELECT id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC`, id)
+	rows, err = r.db.Query(ctx, `SELECT id,premium_amount,payment_frequency,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (r *PolicyRepository) loadPolicy(ctx context.Context, id int64, row pgx.Row
 	item.Premiums = []model.PolicyPremium{}
 	for rows.Next() {
 		var v model.PolicyPremium
-		if err = rows.Scan(&v.ID, &v.PremiumAmount, &v.PaymentFrequency, &v.MaxDependants, &v.EffectiveDate, &v.ExpiryDate, &v.Status); err != nil {
+		if err = rows.Scan(&v.ID, &v.PremiumAmount, &v.PaymentFrequency, &v.EffectiveDate, &v.ExpiryDate, &v.Status); err != nil {
 			return nil, err
 		}
 		item.Premiums = append(item.Premiums, v)
@@ -185,7 +185,7 @@ func createPolicyIn(ctx context.Context, tx DBTX, item *model.Policy) (*model.Po
 		}
 	}
 	for _, premium := range item.Premiums {
-		_, err := tx.Exec(ctx, `INSERT INTO policy_premium (policy_id, premium_amount, payment_frequency, max_dependants, effective_date, expiry_date, status, created_by) VALUES ($1,$2,$3,$4,$5::text::date,$6::text::date,$7,$8)`, created.ID, premium.PremiumAmount, premium.PaymentFrequency, premium.MaxDependants, premium.EffectiveDate, premium.ExpiryDate, premium.Status, item.CreatedBy)
+		_, err := tx.Exec(ctx, `INSERT INTO policy_premium (policy_id, premium_amount, payment_frequency, effective_date, expiry_date, status, created_by) VALUES ($1,$2,$3,$4::text::date,$5::text::date,$6,$7)`, created.ID, premium.PremiumAmount, premium.PaymentFrequency, premium.EffectiveDate, premium.ExpiryDate, premium.Status, item.CreatedBy)
 		if err != nil {
 			return nil, fmt.Errorf("create policy premium: %w", err)
 		}
@@ -374,18 +374,18 @@ func (r *PolicyRepository) Update(ctx context.Context, item *model.Policy) (*mod
 func replaceChangedPremium(ctx context.Context, tx pgx.Tx, item *model.Policy) error {
 	p := item.Premiums[0]
 	var current model.PolicyPremium
-	err := tx.QueryRow(ctx, `SELECT premium_amount,payment_frequency,max_dependants FROM policy_premium
- WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC LIMIT 1 FOR UPDATE`, item.ID).Scan(&current.PremiumAmount, &current.PaymentFrequency, &current.MaxDependants)
+	err := tx.QueryRow(ctx, `SELECT premium_amount,payment_frequency FROM policy_premium
+ WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC LIMIT 1 FOR UPDATE`, item.ID).Scan(&current.PremiumAmount, &current.PaymentFrequency)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if err == nil && current.PremiumAmount != nil && p.PremiumAmount != nil && *current.PremiumAmount == *p.PremiumAmount && current.PaymentFrequency == p.PaymentFrequency && current.MaxDependants == p.MaxDependants {
+	if err == nil && current.PremiumAmount != nil && p.PremiumAmount != nil && *current.PremiumAmount == *p.PremiumAmount && current.PaymentFrequency == p.PaymentFrequency {
 		return nil
 	}
 	today := time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
 	if _, err = tx.Exec(ctx, `UPDATE policy_premium SET expiry_date=$2::text::date,status='INACTIVE' WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active'`, item.ID, today); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,max_dependants,effective_date,expiry_date,status,created_by) VALUES($1,$2,$3,$4,$5::text::date,NULL,'ACTIVE',$6)`, item.ID, p.PremiumAmount, p.PaymentFrequency, p.MaxDependants, today, item.CreatedBy)
+	_, err = tx.Exec(ctx, `INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,expiry_date,status,created_by) VALUES($1,$2,$3,$4::text::date,NULL,'ACTIVE',$5)`, item.ID, p.PremiumAmount, p.PaymentFrequency, today, item.CreatedBy)
 	return err
 }

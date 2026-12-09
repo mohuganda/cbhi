@@ -75,7 +75,7 @@ func (s *enrollmentPremiumStub) CanEnrollPolicy(_ context.Context, user, policy 
 func (s *enrollmentPremiumStub) FindByID(_ context.Context, id int64) (*model.Policy, error) {
 	s.loaded = true
 	amount := 5000.0
-	return &model.Policy{ID: id, Name: "Private package configuration", Services: []model.PolicyService{{ServiceID: 1}}, Premiums: []model.PolicyPremium{{PremiumAmount: &amount, MaxDependants: 3}}}, s.loadErr
+	return &model.Policy{ID: id, Name: "Private package configuration", Services: []model.PolicyService{{ServiceID: 1}}, Premiums: []model.PolicyPremium{{PremiumAmount: &amount}}}, s.loadErr
 }
 func TestEnrollmentPremiumAccess(t *testing.T) {
 	for _, tc := range []struct {
@@ -114,7 +114,7 @@ func TestEnrollmentPremiumAccess(t *testing.T) {
 					t.Fatal("incorrect authenticated scope")
 				}
 				body := res.Body.String()
-				if !strings.Contains(body, `"premium_amount":5000`) || !strings.Contains(body, `"max_dependants":3`) {
+				if !strings.Contains(body, `"premium_amount":5000`) {
 					t.Fatal("premium fields missing")
 				}
 				if strings.Contains(body, "Private package") || strings.Contains(body, "services") {

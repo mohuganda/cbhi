@@ -39,6 +39,8 @@ func (s *GroupTypeService) Create(ctx context.Context, groupType *model.GroupTyp
 		return nil, invalidGroupType("type_code is required")
 	case groupType.TypeName == "":
 		return nil, invalidGroupType("type_name is required")
+	case retiredGroupType(groupType.TypeCode), retiredGroupType(groupType.TypeName):
+		return nil, invalidGroupType("Family and Household are no longer group types")
 	case groupType.Status == "":
 		return nil, invalidGroupType("status is required")
 	case groupType.CreatedBy == "":
@@ -66,4 +68,14 @@ func (s *GroupTypeService) Search(ctx context.Context, filters model.GroupTypeSe
 
 func invalidGroupType(message string) error {
 	return fmt.Errorf("%w: %s", ErrInvalidGroupType, message)
+}
+
+func retiredGroupType(value string) bool {
+	switch strings.ToLower(value) {
+	case "family", "family group", "family_group", "family-group",
+		"household", "household group", "household_group", "household-group":
+		return true
+	default:
+		return false
+	}
 }

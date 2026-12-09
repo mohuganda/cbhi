@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -186,7 +185,7 @@ func preparePolicy(request createPolicyRequest) (*model.Policy, error) {
 		return nil, errors.New("expiry_date cannot precede effective_date")
 	}
 	for i := range request.Premiums {
-		request.Premiums[i].EffectiveDate = time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
+		request.Premiums[i].EffectiveDate = effectiveDate.Format("2006-01-02")
 		request.Premiums[i].ExpiryDate = nil
 		request.Premiums[i].Status = "ACTIVE"
 	}
@@ -228,8 +227,8 @@ func validatePolicyBenefits(services []model.PolicyService, premiums []model.Pol
 	}
 	for i := range premiums {
 		p := &premiums[i]
-		if p.PremiumAmount == nil || !validPolicyAmount(*p.PremiumAmount) || p.MaxDependants < 0 {
-			return fmt.Errorf("premium %d: amount is required and amount and dependants must be nonnegative", i+1)
+		if p.PremiumAmount == nil || !validPolicyAmount(*p.PremiumAmount) {
+			return fmt.Errorf("premium %d: amount is required and must be nonnegative", i+1)
 		}
 		p.PaymentFrequency = strings.ToUpper(strings.TrimSpace(p.PaymentFrequency))
 		switch p.PaymentFrequency {

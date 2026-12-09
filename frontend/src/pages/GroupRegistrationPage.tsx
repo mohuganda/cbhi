@@ -101,7 +101,6 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
     try {
       const payload: GroupRegistrationPayload = {
         ...readGroupMembershipCounts(data),
-        group_number: String(data.get("group_number")),
         group_name: String(data.get("group_name")),
         group_type: String(data.get("group_type")),
         registration_date: optional(data, "registration_date"),
@@ -138,7 +137,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
 
       setSubmitting(true);
       const created = await registerGroup(payload);
-      setSuccess({ name: created.group_name, number: created.group_number });
+      setSuccess({ name: created.group_name, number: created.facility_group_number });
       form.reset();
       setMembershipRevision(value => value + 1);
       setMembers([]);
@@ -184,7 +183,6 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
           <form onSubmit={handleSubmit}>
             <FormSection number="01" title="Group details" description="Core identity and registration information.">
               <div className="form-grid">
-                <Field label="Group number" required><input name="group_number" placeholder="e.g. GRP-000124" required /></Field>
                 <Field label="Group name" required><input name="group_name" placeholder="e.g. Bukoto Traders Association" required /></Field>
                 <Field label="Group type" required>
                   <select name="group_type" required disabled={loadingTypes}><option value="">{loadingTypes ? "Loading group types…" : "Select group type"}</option>{groupTypes.map((type) => <option key={type.id} value={type.type_name}>{type.type_name}</option>)}</select>

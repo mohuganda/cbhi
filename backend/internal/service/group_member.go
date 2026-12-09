@@ -24,7 +24,7 @@ func NewGroupMemberService(groupMembers GroupMemberRepository) *GroupMemberServi
 }
 
 func (s *GroupMemberService) Assign(ctx context.Context, assignment *model.GroupMemberAssignment) (*model.GroupMember, error) {
-	if err := normalizeAndValidateGroupMember(assignment); err != nil {
+	if err := normalizeAndValidateGroupMember(assignment, true); err != nil {
 		return nil, err
 	}
 
@@ -35,7 +35,7 @@ func (s *GroupMemberService) Assign(ctx context.Context, assignment *model.Group
 	return created, nil
 }
 
-func normalizeAndValidateGroupMember(assignment *model.GroupMemberAssignment) error {
+func normalizeAndValidateGroupMember(assignment *model.GroupMemberAssignment, requireGroupNumber bool) error {
 	if assignment == nil {
 		return invalidGroupMember("assignment is required")
 	}
@@ -48,7 +48,7 @@ func normalizeAndValidateGroupMember(assignment *model.GroupMemberAssignment) er
 	}
 
 	switch {
-	case assignment.GroupNumber == "":
+	case requireGroupNumber && assignment.GroupNumber == "":
 		return invalidGroupMember("group_number is required")
 	case assignment.MemberID <= 0 && assignment.MemberNumber == "":
 		return invalidGroupMember("member_id or member_number is required")

@@ -70,6 +70,9 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 		return fmt.Errorf("begin role assignment: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return err
+	}
 
 	var userID, roleID int64
 	if err := tx.QueryRow(ctx, `SELECT id FROM "user" WHERE is_current=TRUE AND uuid = $1 FOR UPDATE`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {

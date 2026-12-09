@@ -7,6 +7,11 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
+const retiredGroupTypes = `('family', 'family group', 'family_group', 'family-group', 'household', 'household group', 'household_group', 'household-group')`
+const selectableGroupType = `is_current=TRUE
+	AND LOWER(BTRIM(type_code)) NOT IN ` + retiredGroupTypes + `
+	AND LOWER(BTRIM(type_name)) NOT IN ` + retiredGroupTypes
+
 type GroupTypeRepository struct {
 	db DBTX
 }
@@ -43,7 +48,7 @@ func (r *GroupTypeRepository) Search(ctx context.Context, filters model.GroupTyp
 		SELECT id, uuid, type_code, type_name, description, status,
 			created_at, created_by, updated_at, updated_by
 		FROM group_type
-		WHERE is_current=TRUE AND ($1::text IS NULL
+		WHERE ` + selectableGroupType + ` AND ($1::text IS NULL
 			OR type_code ILIKE '%' || $1 || '%'
 			OR type_name ILIKE '%' || $1 || '%'
 			OR description ILIKE '%' || $1 || '%')

@@ -30,12 +30,12 @@ func TestGroupTypeServiceCreateNormalizesFields(t *testing.T) {
 	repository := &groupTypeRepositoryStub{}
 	groupTypeService := service.NewGroupTypeService(repository)
 	created, err := groupTypeService.Create(context.Background(), &model.GroupType{
-		TypeCode: " FAMILY ", TypeName: " Family Group ", Status: " active ", CreatedBy: " admin ",
+		TypeCode: " COMMUNITY ", TypeName: " Community Group ", Status: " active ", CreatedBy: " admin ",
 	})
 	if err != nil {
 		t.Fatalf("create group type: %v", err)
 	}
-	if created.TypeCode != "FAMILY" || created.TypeName != "Family Group" || created.CreatedBy != "admin" {
+	if created.TypeCode != "COMMUNITY" || created.TypeName != "Community Group" || created.CreatedBy != "admin" {
 		t.Fatalf("group type was not normalized: %#v", created)
 	}
 }
@@ -47,5 +47,22 @@ func TestGroupTypeServiceCreateValidatesRequiredFields(t *testing.T) {
 	_, err := groupTypeService.Create(context.Background(), &model.GroupType{})
 	if !errors.Is(err, service.ErrInvalidGroupType) {
 		t.Fatalf("expected ErrInvalidGroupType, got %v", err)
+	}
+}
+
+func TestGroupTypeServiceRejectsRetiredTypes(t *testing.T) {
+	t.Parallel()
+
+	for _, groupType := range []model.GroupType{
+		{TypeCode: " HH ", TypeName: " household ", Status: "active", CreatedBy: "admin"},
+		{TypeCode: " Household ", TypeName: "Community Group", Status: "active", CreatedBy: "admin"},
+		{TypeCode: " FAM ", TypeName: " Family Group ", Status: "active", CreatedBy: "admin"},
+		{TypeCode: " FAMILY ", TypeName: "Community Group", Status: "active", CreatedBy: "admin"},
+	} {
+		repository := &groupTypeRepositoryStub{}
+		_, err := service.NewGroupTypeService(repository).Create(context.Background(), &groupType)
+		if !errors.Is(err, service.ErrInvalidGroupType) || repository.created != nil {
+			t.Fatalf("expected %s / %s to be rejected before persisting, got %v", groupType.TypeCode, groupType.TypeName, err)
+		}
 	}
 }

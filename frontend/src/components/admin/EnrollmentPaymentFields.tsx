@@ -13,15 +13,15 @@ function localNow() {
 export function enrollmentPayment(data: FormData) {
   const value = (key: string) => String(data.get(`payment_${key}`) ?? "").trim();
   const status = value("status");
-  if (!["PAID", "PARTIALLY_PAID", "WAIVED", "UNPAID"].includes(status)) throw new Error("Select a payment status.");
+  if (!["PAID", "PARTIALLY_PAID"].includes(status)) throw new Error("Select a payment status.");
   const total = value("total");
-  const amount = status === "PAID" ? total : status === "PARTIALLY_PAID" ? value("amount") : "0";
+  const amount = status === "PAID" ? total : value("amount");
   if (!/^\d{1,12}(\.\d{1,2})?$/.test(total)) throw new Error("Enter a valid total payable with at most two decimal places.");
   if (Number(amount) > Number(total)) throw new Error("Payment amount cannot exceed total payable.");
   const dependants = Number(value("dependants"));
   if (!Number.isInteger(dependants) || dependants < 0) throw new Error("Enter a non-negative whole number of dependants.");
   if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount)) throw new Error("Enter a valid payment amount with at most two decimal places.");
-  if ((status === "PAID" || status === "UNPAID") && Number(total) === 0) throw new Error("Enter a total payable greater than zero for this status.");
+  if (Number(total) === 0) throw new Error("Enter a total payable greater than zero for this status.");
   if (status === "PARTIALLY_PAID" && (Number(amount) <= 0 || Number(amount) >= Number(total))) throw new Error("Enter a partial payment greater than zero and less than the total payable.");
   return { payment_status: status, total_amount_payable: total, dependants_covered: dependants, receipt_number: value("receipt"), payment_reference: value("reference"), payment_date: value("date"), payment_amount: amount, payment_method: value("method"), paid_by: value("payer") };
 }
@@ -56,10 +56,8 @@ export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: st
       <FormattedNumberInput size="sm" id="payment-total-premium" name="payment_total" labelText="Total payable (UGX)" maxDigits={12} value={total} onValueChange={setTotal} helperText="Enter the agreed total premium payable." required />
       <Select size="sm" id="payment-status" name="payment_status" labelText="Payment status" value={status} onChange={(event) => setStatus(event.target.value)} required>
         <SelectItem value="" text="Select payment status" />
-        <SelectItem value="PAID" text="Full payment" />
-        <SelectItem value="PARTIALLY_PAID" text="Partial payment" />
-        <SelectItem value="WAIVED" text="Waived" />
-        <SelectItem value="UNPAID" text="Unpaid" />
+        <SelectItem value="PAID" text="Paid" />
+        <SelectItem value="PARTIALLY_PAID" text="Partially paid" />
       </Select>
       {recordsPayment && <>
         <Select size="sm" id="payment-method" name="payment_method" labelText="Payment method" defaultValue="" required>

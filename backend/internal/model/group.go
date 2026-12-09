@@ -7,25 +7,31 @@ import (
 )
 
 type Group struct {
+	MaleMembersSubmitted   bool `json:"-"`
+	FemaleMembersSubmitted bool `json:"-"`
+
 	TotalMembers  *int64 `json:"total_members"`
 	MaleMembers   *int64 `json:"male_members"`
 	FemaleMembers *int64 `json:"female_members"`
 
-	ID                 int64       `json:"id"`
-	UUID               pgtype.UUID `json:"uuid"`
-	GroupNumber        string      `json:"group_number"`
-	GroupName          string      `json:"group_name"`
-	GroupTypeID        int64       `json:"group_type_id"`
-	RegistrationDate   *time.Time  `json:"registration_date,omitempty"`
-	RegistrationNumber *string     `json:"registration_number,omitempty"`
-	PhoneNumber        *string     `json:"phone_number,omitempty"`
-	Email              *string     `json:"email,omitempty"`
-	Status             string      `json:"status"`
-	CreatedAt          time.Time   `json:"created_at"`
-	CreatedBy          string      `json:"created_by"`
-	UpdatedAt          time.Time   `json:"updated_at"`
-	UpdatedBy          *string     `json:"updated_by,omitempty"`
-	IsCurrent          bool        `json:"is_current"`
+	ID                  int64       `json:"id"`
+	UUID                pgtype.UUID `json:"uuid"`
+	FacilityGroupNumber string      `json:"facility_group_number"`
+	GroupNumber         string      `json:"group_number"`
+	GroupName           string      `json:"group_name"`
+	OrganisationUnitID  *int64      `json:"organisation_unit_id,omitempty"`
+	FacilityName        *string     `json:"facility_name,omitempty"`
+	GroupTypeID         int64       `json:"group_type_id"`
+	RegistrationDate    *time.Time  `json:"registration_date,omitempty"`
+	RegistrationNumber  *string     `json:"registration_number,omitempty"`
+	PhoneNumber         *string     `json:"phone_number,omitempty"`
+	Email               *string     `json:"email,omitempty"`
+	Status              string      `json:"status"`
+	CreatedAt           time.Time   `json:"created_at"`
+	CreatedBy           string      `json:"created_by"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+	UpdatedBy           *string     `json:"updated_by,omitempty"`
+	IsCurrent           bool        `json:"is_current"`
 }
 
 type GroupAddress struct {
@@ -47,6 +53,7 @@ type GroupAddress struct {
 }
 
 type GroupRegistration struct {
+	UserID    int64
 	Group     Group
 	GroupType string
 	Address   GroupAddress

@@ -8,13 +8,19 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
 func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
-	groups, err := h.groupLister.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	groups, err := h.groupLister.List(r.Context(), principal.UserID)
 	if err != nil {
 		slog.Error("list groups", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list groups"})
@@ -23,10 +29,20 @@ func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, groups)
 }
 
+type groupCountUpdate struct {
+	value   *int64
+	present bool
+}
+
+func (c *groupCountUpdate) UnmarshalJSON(data []byte) error {
+	c.present = true
+	return json.Unmarshal(data, &c.value)
+}
+
 type updateGroupRequest struct {
-	TotalMembers  *int64 `json:"total_members"`
-	MaleMembers   *int64 `json:"male_members"`
-	FemaleMembers *int64 `json:"female_members"`
+	TotalMembers  *int64           `json:"total_members"`
+	MaleMembers   groupCountUpdate `json:"male_members"`
+	FemaleMembers groupCountUpdate `json:"female_members"`
 
 	GroupNumber        string  `json:"group_number"`
 	GroupName          string  `json:"group_name"`
@@ -62,8 +78,15 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "registration_date must use YYYY-MM-DD"})
 		return
 	}
-	updated, err := h.groupUpdater.Update(r.Context(), &model.Group{TotalMembers: request.TotalMembers, MaleMembers: request.MaleMembers, FemaleMembers: request.FemaleMembers, ID: id, GroupNumber: request.GroupNumber, GroupName: request.GroupName, RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy}, request.GroupType)
-	if errors.Is(err, service.ErrInvalidGroupRegistration) {
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	updated, err := h.groupUpdater.Update(r.Context(), principal.UserID, &model.Group{
+		ID: id, GroupName: request.GroupName, RegistrationDate: registrationDate,
+		RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email,
+		Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy,
+		TotalMembers: request.TotalMembers, MaleMembers: request.MaleMembers.value, FemaleMembers: request.FemaleMembers.value,
+		MaleMembersSubmitted: request.MaleMembers.present, FemaleMembersSubmitted: request.FemaleMembers.present,
+	}, request.GroupType)
+	if errors.Is(err, service.ErrInvalidGroupRegistration) || errors.Is(err, repository.ErrGroupOrTypeNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -149,18 +172,19 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		assignment.GroupNumber = request.GroupNumber
 		members = append(members, *assignment)
 	}
 
+	principal, _ := middleware.PrincipalFromContext(r.Context())
 	registration := &model.GroupRegistration{
+		UserID:    principal.UserID,
 		GroupType: request.GroupType,
 		Group: model.Group{
 			TotalMembers:  request.TotalMembers,
 			MaleMembers:   request.MaleMembers,
 			FemaleMembers: request.FemaleMembers,
 
-			GroupNumber: request.GroupNumber, GroupName: request.GroupName,
+			GroupName:        request.GroupName,
 			RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber,
 			PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status,
 			CreatedBy: request.CreatedBy, IsCurrent: boolValue(request.IsCurrent, true),
@@ -181,6 +205,10 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 	created, err := h.groups.Register(r.Context(), registration)
 	if errors.Is(err, service.ErrInvalidGroupRegistration) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, repository.ErrGroupFacilityRequired) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return
 	}
 	if errors.Is(err, repository.ErrGroupTypeNotFound) {

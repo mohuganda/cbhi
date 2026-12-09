@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-var ErrInvalidEnrollmentPayment = errors.New("payment requires a receipt number, payment date, non-negative amount (up to two decimal places), payment method and payer")
-var ErrInvalidEnrollmentPaymentStatus = errors.New("payment status must match the total payable and payment amount")
+var ErrInvalidEnrollmentPayment = errors.New("payment requires a receipt number, payment date, positive amount (up to two decimal places), payment method and payer")
+var ErrInvalidEnrollmentPaymentStatus = errors.New("payment status must be PAID or PARTIALLY_PAID and match the total payable and payment amount")
 var ErrInvalidCoveredDependants = errors.New("dependants_covered must be a non-negative integer")
 var paymentAmountPattern = regexp.MustCompile(`^\d{1,12}(\.\d{1,2})?$`)
 
@@ -41,27 +41,15 @@ func (p *EnrollmentPayment) Validate() error {
 	if !paymentAmountPattern.MatchString(p.TotalAmountPayable.String()) {
 		return ErrInvalidEnrollmentPayment
 	}
-	switch p.PaymentStatus {
-	case "WAIVED", "UNPAID":
-		if p.PaymentAmount == "" {
-			p.PaymentAmount = "0"
-		}
-		amount, _ := p.PaymentAmount.Float64()
-		if !paymentAmountPattern.MatchString(p.PaymentAmount.String()) || amount != 0 {
-			return ErrInvalidEnrollmentPaymentStatus
-		}
-		return nil
-	case "PAID":
-		amount, _ := p.PaymentAmount.Float64()
-		if amount == 0 {
-			return ErrInvalidEnrollmentPaymentStatus
-		}
-	case "", "PARTIALLY_PAID":
-	default:
+	if p.PaymentStatus != "" && p.PaymentStatus != "PAID" && p.PaymentStatus != "PARTIALLY_PAID" {
 		return ErrInvalidEnrollmentPaymentStatus
 	}
 	if err != nil || p.ReceiptNumber == "" || len(p.ReceiptNumber) > 255 || len(p.PaymentReference) > 255 || p.PaymentMethod == "" || len(p.PaymentMethod) > 100 || p.PaidBy == "" || len(p.PaidBy) > 255 || !paymentAmountPattern.MatchString(p.PaymentAmount.String()) {
 		return ErrInvalidEnrollmentPayment
+	}
+	amount, _ := p.PaymentAmount.Float64()
+	if amount == 0 {
+		return ErrInvalidEnrollmentPaymentStatus
 	}
 	return nil
 }

@@ -22,7 +22,7 @@ export type GroupUpdatePayload = {
   male_members?: number | null;
   female_members?: number | null;
 
-  group_number: string; group_name: string; group_type: string;
+  group_name: string; group_type: string;
   registration_date?: string | null; registration_number?: string | null;
   phone_number?: string | null; email?: string | null; status: string;
   is_current: boolean; updated_by: string;

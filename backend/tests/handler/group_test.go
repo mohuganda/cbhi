@@ -27,7 +27,7 @@ func TestRegisterGroup(t *testing.T) {
 	registrar := &groupRegistrarStub{}
 	h := handler.NewWithGroupRegistrar(registrar)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/groups", strings.NewReader(`{
-		"group_number":"GRP-001",
+		"group_number":"ignored-client-value",
 		"group_name":"Bukoto Traders",
         "total_members":20,"male_members":8,"female_members":12,
 		"group_type":"Community Group",
@@ -58,10 +58,13 @@ func TestRegisterGroup(t *testing.T) {
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
 	}
-	if registrar.registration == nil || registrar.registration.GroupType != "Community Group" {
-		t.Fatal("group registration was not passed to service")
+	if registrar.registration == nil || registrar.registration.GroupType != "Community Group" || registrar.registration.UserID != 7 {
+		t.Fatal("group registration and authenticated user ID were not passed to the service")
 	}
 	counts := registrar.registration.Group
+	if counts.GroupNumber != "" {
+		t.Fatalf("submitted group number reached registration: %q", counts.GroupNumber)
+	}
 	if counts.TotalMembers == nil || *counts.TotalMembers != 20 || counts.MaleMembers == nil || *counts.MaleMembers != 8 || counts.FemaleMembers == nil || *counts.FemaleMembers != 12 {
 		t.Fatalf("missing counts: %+v", counts)
 	}
@@ -69,7 +72,7 @@ func TestRegisterGroup(t *testing.T) {
 		t.Fatal("expected current and primary values to default to true")
 	}
 	if len(registrar.registration.Members) != 1 ||
-		registrar.registration.Members[0].GroupNumber != "GRP-001" ||
+		registrar.registration.Members[0].GroupNumber != "" ||
 		registrar.registration.Members[0].MemberNumber != "MEM-001" ||
 		registrar.registration.Members[0].GroupMember.CreatedBy != "admin" {
 		t.Fatalf("unexpected member assignments: %#v", registrar.registration.Members)

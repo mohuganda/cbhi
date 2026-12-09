@@ -55,7 +55,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
     setSubmitting(true);
     try {
       await registerGroup({
-        ...readGroupMembershipCounts(data), group_number: value("group_number"), group_name: value("group_name"), group_type: value("group_type"),
+        ...readGroupMembershipCounts(data), group_name: value("group_name"), group_type: value("group_type"),
         registration_date: new Date().toISOString().slice(0, 10), registration_number: value("registration_number") || null,
         phone_number: contact.values.phone_number, email: contact.values.email, status: "active",
         created_by: createdBy, is_current: true,
@@ -72,13 +72,12 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
   const steps = [["group-information", "Group information", "Registration and classification"], ["new-group-membership", "Group membership", "Total members and gender counts"], ["group-contact", "Contact information", "Phone and email details"], ["group-location", "Location details", "Group's primary location"]];
 
   return <div className="member-create-panel group-registration-panel">
-    <RegistrationHeader eyebrow={<> Group management </>} title={<> Register community group </>} description={<> Capture the group details, contact information, and primary location in one transaction. </>} onClose={onClose} />
+    <RegistrationHeader eyebrow={<> Group management </>} title={<> Register community group </>} description={<> The group will be registered under your assigned facility. </>} onClose={onClose} />
     {error && <InlineNotification kind="error" lowContrast title="Could not register group" subtitle={error} onClose={() => setError("")} />}
     <RegistrationForm className=" group-registration-form" onSubmit={submit}>
       <aside className="member-step-rail" aria-label="Group registration sections"><ol>{steps.map(([id, title, description], index) => <li key={id} className={activeSection === id ? "active" : ""}><a href={`#${id}`} onClick={() => setActiveSection(id)}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div></a></li>)}</ol><div className="member-help"><b>Need help?</b><p>Contact your system administrator if you need assistance registering a group.</p><button type="button">View help guide <span aria-hidden="true">↗</span></button></div></aside>
       <div className="member-form-sections">
         <FormSection id="group-information" title={<> Group information </>} icon={<Group size={19} />}><div className="member-section-grid">
-          <TextInput size="sm" id="panel-group-number" name="group_number" labelText="Group number" placeholder="GRP-000124" required />
           <TextInput size="sm" id="panel-group-name" name="group_name" labelText="Group name" placeholder="Bukoto Traders Association" required />
           <Select size="sm" id="panel-group-type" name="group_type" labelText="Group type" disabled={loadingTypes} required><SelectItem value="" text={loadingTypes ? "Loading types…" : "Select group type"} />{groupTypes.map((type) => <SelectItem key={type.id} value={type.type_name} text={type.type_name} />)}</Select>
           <TextInput size="sm" id="panel-registration-number" name="registration_number" labelText="Registration number" />

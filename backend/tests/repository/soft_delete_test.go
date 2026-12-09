@@ -41,6 +41,7 @@ func TestSoftDeletePostgres(t *testing.T) {
    id bigint PRIMARY KEY, uuid uuid DEFAULT gen_random_uuid(), status text DEFAULT 'ACTIVE', note text DEFAULT 'retain',
    organisation_unit_id bigint, scheme_id bigint, policy_id bigint, member_id bigint, policy_member_id bigint, provider_id bigint, encounter_id bigint,
    parent_id bigint, org_unit_name text DEFAULT 'Unit', role_name text DEFAULT 'Role', group_number text, group_name text, group_type_id bigint,
+   total_members bigint, male_members bigint, female_members bigint, facility_group_sequence bigint,
    registration_date date, registration_number text, phone_number text, email text, created_at timestamp DEFAULT CURRENT_TIMESTAMP,
    created_by text DEFAULT 'tester', updated_at timestamp DEFAULT CURRENT_TIMESTAMP, updated_by text,
    code text DEFAULT 'MATCH', country text DEFAULT 'Uganda', sub_region text, district text, county text, subcounty text,
@@ -72,7 +73,7 @@ func TestSoftDeletePostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	global := map[string]bool{"groups": true, "group-types": true, "organisations": true, "organisation-types": true, "locations": true, "services": true, "roles": true, "relationship-types": true}
+	global := map[string]bool{"group-types": true, "organisations": true, "organisation-types": true, "locations": true, "services": true, "roles": true, "relationship-types": true}
 	for resource, table := range targets {
 		t.Run(resource, func(t *testing.T) {
 			sub, err := tx.Begin(ctx)
@@ -140,7 +141,7 @@ func TestSoftDeletePostgres(t *testing.T) {
 	if err != nil || total != 0 || len(locations) != 0 {
 		t.Fatalf("location search: %d %v %v", total, locations, err)
 	}
-	groups, err := repository.NewGroupRepository(tx).List(ctx)
+	groups, err := repository.NewGroupRepository(tx).List(ctx, 7)
 	if err != nil || len(groups) != 0 {
 		t.Fatalf("group list: %v %v", groups, err)
 	}

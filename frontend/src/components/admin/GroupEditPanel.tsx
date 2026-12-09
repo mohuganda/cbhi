@@ -29,7 +29,7 @@ export function GroupEditPanel({ group, updatedBy, onClose, onUpdated }: { group
     if (Object.keys(contact.errors).length > 0) return;
     setSaving(true);
     try {
-      await updateGroup(group.id, { ...readGroupMembershipCounts(data), group_number: value("group_number"), group_name: value("group_name"), group_type: value("group_type"), registration_date: value("registration_date") || null, registration_number: value("registration_number") || null, phone_number: contact.values.phone_number, email: contact.values.email, status: value("status"), is_current: true, updated_by: updatedBy });
+      await updateGroup(group.id, { ...readGroupMembershipCounts(data), group_name: value("group_name"), group_type: value("group_type"), registration_date: value("registration_date") || null, registration_number: value("registration_number") || null, phone_number: contact.values.phone_number, email: contact.values.email, status: value("status"), is_current: true, updated_by: updatedBy });
       onUpdated();
     } catch (cause) { setFieldErrors((current) => ({ ...current, ...apiFieldErrors(apiErrorFields(cause)) })); setError(cause instanceof Error ? cause.message : "Group update failed."); }
     finally { setSaving(false); }
@@ -41,7 +41,6 @@ export function GroupEditPanel({ group, updatedBy, onClose, onUpdated }: { group
     <aside className="member-step-rail" aria-label="Group edit sections"><ol>{steps.map(([id, title, description], index) => <li key={id} className={activeSection === id ? "active" : ""}><a href={`#${id}`} onClick={() => setActiveSection(id)}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div></a></li>)}</ol><div className="member-help"><b>Need help?</b><p>Contact your system administrator if you need assistance updating this group.</p><button type="button">View help guide <span aria-hidden="true">↗</span></button></div></aside>
     <div className="member-form-sections">
       <FormSection id="edit-group-information" title={<> Group information </>} icon={<Group size={19} />}><div className="member-section-grid">
-        <TextInput size="sm" id="edit-group-number" name="group_number" labelText="Group number" defaultValue={group.group_number} required />
         <TextInput size="sm" id="edit-group-name" name="group_name" labelText="Group name" defaultValue={group.group_name} required />
         <Select size="sm" id="edit-group-type" name="group_type" labelText="Group type" value={selectedType} onChange={(event) => setSelectedType(event.target.value)} required><SelectItem value="" text="Select group type" />{types.map((type) => <SelectItem key={type.id} value={type.type_name} text={type.type_name} />)}</Select>
         <TextInput size="sm" id="edit-registration-number" name="registration_number" labelText="Registration number" defaultValue={group.registration_number ?? ""} />

@@ -41,7 +41,7 @@ export function PolicyMemberEnrollPanel({ member, createdBy, onClose, onEnrolled
     <Checkbox id="enrollment-principal" labelText="Principal package member" checked={principal} onChange={(_, data) => setPrincipal(data.checked)} />
     <div className="member-section-grid enrollment-payment-grid">
     <Select id="enrollment-policy" name="policy_id" labelText="Package" disabled={loading} value={selectedPolicy} onChange={(event) => choosePolicy(event.target.value)} required><SelectItem value="" text={loading ? "Loading packages…" : "Select package"} />{policies.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.policy_code} — ${item.name}`} />)}</Select>
-    <TextInput id="enrollment-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={new Date().toISOString().slice(0, 10)} readOnly required />
+    <TextInput id="enrollment-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={new Date().toISOString().slice(0, 10)} required />
     <TextInput id="enrollment-expiry-date" name="expiry_date" type="date" labelText="End date" />
     </div>
     {principal && <EnrollmentPaymentFields policyID={selectedPolicy} payer={`${member.first_name} ${member.last_name}`} />}

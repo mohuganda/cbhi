@@ -40,7 +40,6 @@ export type GroupRegistrationPayload = {
   male_members?: number | null;
   female_members?: number | null;
 
-  group_number: string;
   group_name: string;
   group_type: string;
   registration_date?: string | null;
@@ -71,7 +70,11 @@ export type GroupRegistrationPayload = {
 };
 
 export type CreatedGroup = GroupRegistrationPayload & {
+  group_number: string;
+  facility_group_number: string;
   id: number;
+  organisation_unit_id?: number;
+  facility_name?: string;
   uuid: string;
   group_type_id: number;
   created_at: string;

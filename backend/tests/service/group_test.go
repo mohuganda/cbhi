@@ -45,7 +45,7 @@ func TestGroupServiceRegisterValidatesDates(t *testing.T) {
 	}
 }
 
-func (s *groupRepositoryStub) Update(_ context.Context, group *model.Group, _ string) (*model.Group, error) {
+func (s *groupRepositoryStub) Update(_ context.Context, _ int64, group *model.Group, _ string) (*model.Group, error) {
 	s.called = true
 	return group, nil
 }
@@ -61,9 +61,11 @@ func TestGroupMembershipCounts(t *testing.T) {
 		{"total only", count(20), nil, nil, true},
 		{"zero total", count(0), nil, nil, true},
 		{"balanced", count(20), count(8), count(12), true},
-		{"mismatched", count(20), count(8), count(10), false},
-		{"partial", count(20), count(8), nil, false},
-		{"missing total", nil, count(8), count(12), false},
+		{"mismatched", count(20), count(8), count(10), true},
+		{"male only", count(20), count(8), nil, true},
+		{"female only", count(20), nil, count(8), true},
+		{"negative female", count(20), nil, count(-1), false},
+		{"missing total", nil, count(8), count(12), true},
 		{"negative", count(-1), nil, nil, false},
 		{"overflow", count(2147483648), nil, nil, false},
 	} {
@@ -71,12 +73,12 @@ func TestGroupMembershipCounts(t *testing.T) {
 			t.Run(tc.name+"/"+operation, func(t *testing.T) {
 				repo := &groupRepositoryStub{}
 				svc := service.NewGroupService(repo)
-				group := model.Group{ID: 1, GroupNumber: "GRP-1", GroupName: "Community", Status: "active", CreatedBy: "admin", TotalMembers: tc.total, MaleMembers: tc.male, FemaleMembers: tc.female}
+				group := model.Group{ID: 1, GroupName: "Community", Status: "active", CreatedBy: "admin", TotalMembers: tc.total, MaleMembers: tc.male, FemaleMembers: tc.female}
 				var err error
 				if operation == "register" {
 					_, err = svc.Register(context.Background(), &model.GroupRegistration{Group: group, GroupType: "Community", Address: model.GroupAddress{Status: "active", EffectiveStartDate: time.Now()}})
 				} else {
-					_, err = svc.Update(context.Background(), &group, "Community")
+					_, err = svc.Update(context.Background(), 7, &group, "Community")
 				}
 				if tc.valid && err != nil {
 					t.Fatal(err)

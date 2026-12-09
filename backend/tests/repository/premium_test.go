@@ -68,30 +68,27 @@ func (r premiumRow) Scan(dest ...any) error {
 	amount := 1000.0
 	*(dest[0].(**float64)) = &amount
 	*(dest[1].(*string)) = "ANNUALLY"
-	*(dest[2].(*int32)) = 2
 	return nil
 }
 func TestUpdatePolicyPremiumHistory(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		amount     float64
-		frequency  string
-		dependants int32
-		missing    bool
-		fail       string
-		writes     int
+		name      string
+		amount    float64
+		frequency string
+		missing   bool
+		fail      string
+		writes    int
 	}{
-		{"unchanged", 1000, "ANNUALLY", 2, false, "", 0},
-		{"amount changed", 2000, "ANNUALLY", 2, false, "", 2},
-		{"frequency changed", 1000, "MONTHLY", 2, false, "", 2},
-		{"dependants changed", 1000, "ANNUALLY", 3, false, "", 2},
-		{"no current premium", 1000, "ANNUALLY", 2, true, "", 2},
-		{"expiry failure", 2000, "ANNUALLY", 2, false, "UPDATE", 1},
-		{"insert failure", 2000, "ANNUALLY", 2, false, "INSERT", 2},
+		{"unchanged", 1000, "ANNUALLY", false, "", 0},
+		{"amount changed", 2000, "ANNUALLY", false, "", 2},
+		{"frequency changed", 1000, "MONTHLY", false, "", 2},
+		{"no current premium", 1000, "ANNUALLY", true, "", 2},
+		{"expiry failure", 2000, "ANNUALLY", false, "UPDATE", 1},
+		{"insert failure", 2000, "ANNUALLY", false, "INSERT", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tx := &premiumTx{missing: tc.missing, fail: tc.fail}
-			item := &model.Policy{ID: 42, CreatedBy: "tester", Premiums: []model.PolicyPremium{{PremiumAmount: &tc.amount, PaymentFrequency: tc.frequency, MaxDependants: tc.dependants}}}
+			item := &model.Policy{ID: 42, CreatedBy: "tester", Premiums: []model.PolicyPremium{{PremiumAmount: &tc.amount, PaymentFrequency: tc.frequency}}}
 			before := time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
 			_, err := repository.NewPolicyRepository(premiumDB{tx: tx}).Update(context.Background(), item)
 			after := time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
@@ -116,7 +113,7 @@ func TestUpdatePolicyPremiumHistory(t *testing.T) {
 					t.Fatal("expiry must be today's date")
 				}
 				if tc.writes == 2 {
-					if !strings.Contains(tx.queries[1], "NULL,'ACTIVE'") || tx.args[1][4] != date || tx.args[1][0] != int64(42) {
+					if !strings.Contains(tx.queries[1], "NULL,'ACTIVE'") || tx.args[1][3] != date || tx.args[1][0] != int64(42) {
 						t.Fatal("replacement must start on expiry date with no expiry of its own")
 					}
 				}
