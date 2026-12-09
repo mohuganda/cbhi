@@ -1,6 +1,7 @@
 import { formatNumber } from "../../utils/numberFormat";
 import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
+import { useToast } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TablePagination, TableSearch, TABLE_PAGE_SIZES, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { useConfirm } from "../layout/AppLayout";
@@ -48,7 +49,9 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
+  // Action outcomes are toasts.
+  const setNotice = (message: string) => toast.success(message);
   const [deleting, setDeleting] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(TABLE_PAGE_SIZES[0]);
@@ -142,20 +145,19 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const confirm = useConfirm();
   async function deleteRows(records = selectedRows) {
     if (deleting || !records.length || !(await confirm({ title: `Delete ${records.length} ${singular}${records.length === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
-    setDeleting(true); setError(""); setNotice("");
+    setDeleting(true); setError("");
     try {
       const result = await deleteRecords(resource.toLowerCase() as DeletableResource, records.map((row) => row.id));
       setSelected([]); setEditing(false); setSchemePackages(null);
       if (result.deleted) setNotice(`${result.deleted} record${result.deleted === 1 ? "" : "s"} deleted.`);
       load();
-      if (result.errors.length) setError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+      if (result.errors.length) toast.error(`${result.errors.length} deletion${result.errors.length === 1 ? "" : "s"} failed`, result.errors[0]);
     } finally { setDeleting(false); }
   }
 
   return <ListPage className={`resource-${resource.toLowerCase()}${usesPersistentActions ? " actions-table-page" : ""}`}>
-    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div><div className="users-heading-actions"><TableSearch id={`${resource}-search`} label={`Search ${displayResource.toLowerCase()}`} placeholder={resource === "Members" ? "Type here to search members" : undefined} value={searchQuery} onChange={onSearchChange} />{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => setNotice(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action}</Button></div></PageHeading>
+    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div><div className="users-heading-actions"><TableSearch id={`${resource}-search`} label={`Search ${displayResource.toLowerCase()}`} placeholder={resource === "Members" ? "Type here to search members" : undefined} value={searchQuery} onChange={onSearchChange} />{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => toast.info(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action}</Button></div></PageHeading>
     {error && <InlineNotification kind="error" lowContrast title={`Could not load ${displayResource.toLowerCase()}`} subtitle={error} onClose={() => setError("")} />}
-    {notice && <InlineNotification kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
     <RegistrationModal layout="entity" open={resource === "Schemes" && !!schemePackages} onClose={() => setSchemePackages(null)} size="lg">
       {resource === "Schemes" && schemePackages && <PolicyCreatePanel key={schemePackages.id} scheme={schemePackages} createdBy={createdBy} onClose={() => setSchemePackages(null)} onCreated={() => { setSchemePackages(null); setPackagesRevision((value) => value + 1); setNotice("Package created successfully."); }} />}
     </RegistrationModal>

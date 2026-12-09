@@ -4,7 +4,7 @@ import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator, roleLabel } from "../utils/permissions";
 import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
-import { AppLayout, useConfirm } from "../components/layout/AppLayout";
+import { AppLayout, useConfirm, useToast } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
@@ -103,7 +103,8 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [selected, setSelected] = useState<number[]>([]);
   const [sectionQuery, setSectionQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
+  const setNotice = (message: string) => toast.success(message);
   const [creatingUser, setCreatingUser] = useState(false);
   const [editingUser, setEditingUser] = useState(false);
   const [detailTab, setDetailTab] = useState("Overview");
@@ -196,12 +197,12 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const confirm = useConfirm();
   async function deleteSelectedUsers() {
     if (deletingUsers || !selectedUsers.length || !(await confirm({ title: `Delete ${selectedUsers.length} user${selectedUsers.length === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
-    setDeletingUsers(true); setUsersError(""); setNotice("");
+    setDeletingUsers(true); setUsersError("");
     try {
       const result = await deleteRecords("users", selectedUsers.map((user) => user.uuid));
       setSelected([]); setEditingUser(false); loadUsers();
       if (result.deleted) setNotice(`${result.deleted} user(s) deleted.`);
-      if (result.errors.length) setUsersError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+      if (result.errors.length) toast.error(`${result.errors.length} deletion${result.errors.length === 1 ? "" : "s"} failed`, result.errors[0]);
     } finally { setDeletingUsers(false); }
   }
 
@@ -219,7 +220,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   async function setSelectedStatus(status: UserStatus) {
     const activating = status === "Active";
     const targets = selectedUsers.filter((user) => user.status !== status && (activating || user.uuid !== currentUser?.user_uuid));
-    if (!targets.length) { setNotice(activating ? "The selected users are already active." : "There is nobody to disable: you can't disable your own account here."); return; }
+    if (!targets.length) { toast.info(activating ? "The selected users are already active." : "There is nobody to disable: you can't disable your own account here."); return; }
     const names = targets.length === 1 ? targets[0].username : `${targets.length} users`;
     const saved: string[] = [];
     const confirmed = await confirm({
@@ -242,7 +243,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   }
 
   function action(message: string) {
-    setNotice(message);
+    toast.info(message);
   }
 
   function openSection(section: string) {
@@ -300,7 +301,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
               </div>
             </PageHeading>
 
-            {notice && <InlineNotification className="admin-notice" kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
             {usersError && <InlineNotification className="admin-notice" kind="error" lowContrast title="Could not load users" subtitle={usersError} onClose={() => setUsersError("")} />}
 
             {selected.length > 0 && <div className="selection-toolbar user-actions-bar">

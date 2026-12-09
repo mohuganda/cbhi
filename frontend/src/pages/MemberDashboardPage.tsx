@@ -3,7 +3,7 @@ import { formatNumber } from "../utils/numberFormat";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Renew, Search as SearchIcon } from "@carbon/icons-react";
 import { MemberActions } from "../components/admin/MemberActions";
-import { useConfirm, useUnsavedChanges } from "../components/layout/AppLayout";
+import { useConfirm, useToast, useUnsavedChanges } from "../components/layout/AppLayout";
 import { Button, ComposedModal, Form, InlineNotification, ModalBody, ModalFooter, ModalHeader, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, listMembers, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
@@ -47,7 +47,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   const [tab, setTab] = useState<Tab>("Coverage & eligibility");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
   const confirm = useConfirm();
   // Closing either encounter form after typing asks before discarding it.
   const startForm = useUnsavedChanges();
@@ -134,7 +134,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
       });
       setStartingEncounter(false);
       setEncounterStartedToday(true);
-      setNotice(`Encounter started at ${encounter.provider_name}.`);
+      toast.success(`Encounter started at ${encounter.provider_name}.`);
       await loadEncounter(); setTab("Utilization");
     } catch (cause) {
       setEncounterError(cause instanceof Error ? cause.message : "Could not start the encounter.");
@@ -171,8 +171,8 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
           body: utilizations.length ? "No more services can be added after it is completed, and the invoice becomes available." : <><p><strong>No services have been recorded.</strong> Completing it now gives an empty invoice.</p><p>No more services can be added after it is completed.</p></> }
       : { title: "Cancel this encounter?", body: "The encounter is closed without an invoice.", confirmLabel: "Cancel encounter", cancelLabel: "Keep it open", danger: true });
     if (!confirmed) return;
-    try { const updated = await updateEncounterStatus(encounter.id, status, createdBy); setEncounter(updated); setNotice(`Encounter ${updated.encounter_number} ${status.toLowerCase()}.`); await loadEncounter(); }
-    catch (cause) { setNotice(cause instanceof Error ? cause.message : "Could not update the encounter."); }
+    try { const updated = await updateEncounterStatus(encounter.id, status, createdBy); setEncounter(updated); toast.success(`Encounter ${updated.encounter_number} ${status.toLowerCase()}.`); await loadEncounter(); }
+    catch (cause) { toast.error("Could not update the encounter", cause instanceof Error ? cause.message : undefined); }
   }
 
   const toolbar = <div className="member-portal-toolbar"><button onClick={onBack}><ArrowLeft size={18} /> Back to members</button><span>Member dashboard</span></div>;
@@ -188,11 +188,11 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
         <div className="member-identity-actions">{SHOW_INSURANCE_CARD && policies.length > 1 && <label className="member-card-package">Card package<select aria-label="Insurance card package" value={policies.some((policy) => String(policy.id) === cardPolicyID) ? cardPolicyID : String(activePolicy?.id ?? "")} onChange={(event) => setCardPolicyID(event.target.value)}>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name}</option>)}</select></label>}{SHOW_INSURANCE_CARD && <button disabled={generatingCard || !policies.length} onClick={async () => {
           setGeneratingCard(true);
           try { await downloadInsuranceCard(member.id, member.number, policies.some((policy) => String(policy.id) === cardPolicyID) ? Number(cardPolicyID) : activePolicy?.id); }
-          catch (cause) { setNotice(cause instanceof Error ? cause.message : "Could not generate insurance card."); }
+          catch (cause) { toast.error("Could not generate the insurance card", cause instanceof Error ? cause.message : undefined); }
           finally { setGeneratingCard(false); }
         }}>{generatingCard ? "Generating card…" : "Download insurance card"}</button>}<button className="member-portal-primary" disabled={!eligibility.eligible || !policies.length || encounterStartedToday} title={eligibility.encounter_active ? "This member already has an active encounter" : encounterStartedToday ? "This member already has an encounter for today" : undefined} onClick={() => { setEncounterError(""); setStartingEncounter(true); }}>{eligibility.encounter_active ? "Encounter active" : encounterStartedToday ? "Encounter recorded" : "Start encounter"}</button></div>
       </div>
-      <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { setNotice(message); load(); }} />
+      <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { toast.success(message); load(); }} />
       <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", ...(member.is_principal ? ["Dependants"] : [])] as Tab[]).map((item) => <button key={item} className={activeTab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
       </section>
       {startingEncounter && <ComposedModal open size="sm" className="encounter-dialog" preventCloseOnClickOutside onClose={() => { if (savingEncounter) return false; void startForm.guard(() => setStartingEncounter(false))(); return false; }}>
@@ -231,8 +231,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
         </ModalBody>
         <ModalFooter><Button kind="secondary" disabled={savingService} onClick={serviceForm.guard(() => setAddingService(false))}>Cancel</Button><Button type="submit" form="add-service-form" disabled={savingService || priceLoading || !selectedPricedService}>{savingService ? "Recording…" : "Record service"}</Button></ModalFooter>
       </ComposedModal>}
-      {notice && <div className="member-portal-notice">{notice}<button aria-label="Dismiss" onClick={() => setNotice("")}>×</button></div>}
-      {activeTab === "Utilization" && encounter?.status === "COMPLETED" && <div className="invoice-download-bar"><div><strong>Encounter completed</strong><span>The invoice is ready for download.</span></div><button className="member-portal-primary" onClick={() => downloadEncounterInvoice(encounter.id, encounter.encounter_number).catch((cause: Error) => setNotice(cause.message))}>Download invoice PDF</button></div>}
+      {activeTab === "Utilization" && encounter?.status === "COMPLETED" && <div className="invoice-download-bar"><div><strong>Encounter completed</strong><span>The invoice is ready for download.</span></div><button className="member-portal-primary" onClick={() => downloadEncounterInvoice(encounter.id, encounter.encounter_number).catch((cause: Error) => toast.error("Could not download the invoice", cause.message))}>Download invoice PDF</button></div>}
 
       {activeTab === "Coverage & eligibility" && <>
         {/*<section className="member-portal-card eligibility-card"><small>Current eligibility</small><h2>{eligibility.eligible ? "Eligible" : "Not eligible"}</h2><p>{eligibility.eligible ? <>Member has an active enrollment under the <strong>{activePolicy?.name}</strong>.</> : eligibility.reason === "MEMBER_INACTIVE" ? "This member is inactive and cannot receive covered services." : "No active policy enrollment was found for this member."}</p><div className="eligibility-rules"><div><span>Enrollment</span><strong>{eligibility.eligible ? "Active" : "Inactive"}</strong></div><div><span>Policy</span><strong>{activePolicy ? "Active" : "Not active"}</strong></div><div><span>Waiting period</span><strong>{services.length ? "Satisfied" : eligibility.eligible ? "Pending or no services" : "—"}</strong></div></div></section>*/}
