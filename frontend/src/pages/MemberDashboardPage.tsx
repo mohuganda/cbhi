@@ -1,7 +1,7 @@
 import { FormattedNumberInput } from "../components/layout/FormattedNumberInput";
 import { formatNumber } from "../utils/numberFormat";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Renew, Search as SearchIcon } from "@carbon/icons-react";
+import { Renew, Search as SearchIcon } from "@carbon/icons-react";
 import { MemberActions } from "../components/admin/MemberActions";
 import { useConfirm, useToast, useUnsavedChanges } from "../components/layout/AppLayout";
 import { Button, ComposedModal, Form, InlineNotification, ModalBody, ModalFooter, ModalHeader, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
@@ -34,7 +34,7 @@ function yearsOld(dateOfBirth: string) {
   return age;
 }
 
-export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded = false }: { memberNumber: string; createdBy: string; onBack: () => void; embedded?: boolean }) {
+export function MemberDashboardPage({ memberNumber, createdBy, embedded = false }: { memberNumber: string; createdBy: string; embedded?: boolean }) {
   const [cardPolicyID, setCardPolicyID] = useState("");
   const [generatingCard, setGeneratingCard] = useState(false);
   const [pricedServices, setPricedServices] = useState<EncounterServiceOption[]>([]);
@@ -175,13 +175,10 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
     catch (cause) { toast.error("Could not update the encounter", cause instanceof Error ? cause.message : undefined); }
   }
 
-  const toolbar = <div className="member-portal-toolbar"><button onClick={onBack}><ArrowLeft size={18} /> Back to members</button><span>Member dashboard</span></div>;
 
   return <main className={`member-portal-page${embedded ? " embedded" : ""}`}>
-    {(loading || error) && toolbar}
     {loading ? <div className="member-portal-state"><Renew className="member-portal-spinner" size={28} /><p>Loading member coverage…</p></div> : error ? <div className="member-portal-state error"><h2>Unable to open member</h2><p>{error}</p><button onClick={load}>Try again</button></div> : member && eligibility && <div className="member-portal-canvas">
       <section className="member-banner" aria-label={`${name} summary`}>
-      {toolbar}
       <div className="member-identity-card">
         <div className="member-portal-avatar">{initials}</div>
         <div className="member-identity-copy"><div><h1>{name}</h1><span className={`member-portal-status ${member.status.toLowerCase()}`}>{member.status}</span></div><p>Member ID · {member.number}</p><p>{member.group_name}</p><p>{member.gender ? member.gender.charAt(0).toUpperCase() + member.gender.slice(1).toLowerCase() : "Not specified"} · {yearsOld(member.date_of_birth)} years · {member.is_principal ? "Principal member" : "Dependant"}</p></div>

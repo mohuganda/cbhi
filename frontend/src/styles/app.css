@@ -319,7 +319,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .member-link-row:hover td { background: #fff3e9 !important; }
 .member-portal-page { min-height: 100vh; color: #161616; background: #f7f7f7; font-family: "IBM Plex Sans", sans-serif; }
 .member-portal-page.embedded { min-height: calc(100vh - 48px); padding: 10px 14px 18px; overflow: auto; }
-.member-portal-page.embedded .member-portal-toolbar { height: 32px; padding: 0 2px; background: transparent; border: 0; font-size: 11px; }
+
 .member-portal-page.embedded .member-portal-canvas { width: 100%; margin: 6px auto 16px; }
 .member-portal-page.embedded .member-identity-card { min-height: 96px; padding: 14px 18px; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; }
 .member-portal-page.embedded .member-portal-avatar { width: 52px; height: 52px; font-size: 17px; }
@@ -346,8 +346,8 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .member-portal-page.embedded .eligible-service-main p { margin: 3px 0; font-size: 10px; }
 .member-portal-page.embedded .eligible-services-list dl { gap: 8px; }
 .member-portal-page.embedded .eligible-services-list dd { margin: 0; font-size: 11px; }
-.member-portal-toolbar { height: 54px; padding: 0 max(24px, calc((100vw - 1160px) / 2)); display: flex; align-items: center; justify-content: space-between; color: #525252; background: #fff; border-bottom: 1px solid #e0e0e0; font-size: 13px; }
-.member-portal-toolbar button { display: inline-flex; align-items: center; gap: 8px; color: #e65300; background: none; border: 0; cursor: pointer; font: inherit; }
+
+
 .member-portal-canvas { width: min(1160px, calc(100% - 48px)); margin: 26px auto 60px; }
 .member-identity-card { min-height: 154px; padding: 28px 30px; display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 26px; background: #fff; border: 1px solid #dedede; }
 .member-portal-avatar { width: 82px; height: 82px; display: grid; place-items: center; color: #161616; background: #f8f8f8; border-radius: 50%; font-size: 26px; font-weight: 600; }
@@ -490,7 +490,6 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .selection-toolbar > strong, .selection-toolbar > span { display: inline-flex; align-items: center; min-height: 22px; line-height: 22px; font-size: 10px; }
 /* Member dashboard: back link, identity, actions and tabs form one banner. */
 .member-portal-page .member-banner { margin-bottom: 12px; background: #fff; border: 1px solid #e2dcd6; }
-.member-portal-page.embedded .member-banner .member-portal-toolbar { height: 38px; padding: 0 18px; background: #fffaf6; border-bottom: 1px solid #efe6de; font-size: 11px; }
 .member-portal-page.embedded .member-banner .member-identity-card { min-height: 0; padding: 16px 18px 10px; background: transparent; border: 0; }
 .member-portal-page.embedded .member-banner .member-identity-copy p { margin-top: 3px; color: #6f6963; font-size: 11px; }
 .member-portal-page.embedded .member-banner .member-identity-actions button { min-height: 32px; height: 32px; font-size: 11px; }
@@ -822,8 +821,8 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 /* Wraps a modal form to notice edits without changing its layout. */
 .registration-modal-content { display: contents; }
 /* Breadcrumb above each page, with links in the app's orange. */
-.admin-breadcrumb { box-sizing: border-box; height: var(--breadcrumb-height); margin: 0; padding: 0 24px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; background: #fff; border-bottom: 1px solid #e2dcd6; transition: margin-right .28s ease; }
-/* The breadcrumb is a bar of its own. An open side panel runs from the top bar beside it, and pushes it aside like the page. */
+.admin-breadcrumb { box-sizing: border-box; height: var(--breadcrumb-height); margin: 0; padding: 0 24px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; background: transparent; transition: margin-right .28s ease; }
+/* An open side panel runs from the top bar beside the breadcrumb, and pushes it aside like the page. */
 .admin-breadcrumb + .resource-browser .resource-context { top: calc(-1 * var(--breadcrumb-height)); }
 .admin-breadcrumb:has(+ .resource-browser .resource-context.open), .admin-breadcrumb:has(+ .admin-content > .context-panel.open) { margin-right: var(--side-panel-width); }
 .admin-breadcrumb + .admin-content > .context-panel { margin-top: calc(-1 * var(--breadcrumb-height)); }
@@ -839,3 +838,8 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 .users-heading-actions { flex: 0 0 auto; max-width: 100%; justify-content: flex-end; }
 @media (max-width: 860px) { .users-heading-actions { flex-wrap: wrap; } }
 .users-heading-actions > .cds--form-item, .users-heading-actions > .cds--text-input-wrapper { flex: 0 1 170px; }
+/* Side panels: a line separates the title and close button from the details below. */
+.resource-context > header, .context-panel > header { padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid #e2dcd6; }
+/* The workspace shares the pages' off-white, so the breadcrumb sits on the same colour as the page below. */
+.admin-workspace { background: #faf9f7; }
+.member-portal-page.embedded { background: transparent; }
