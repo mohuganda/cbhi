@@ -1,6 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap');
 /* Right-hand detail and form panels take a quarter of the screen width. */
-:root { --side-panel-width: 25vw; }
+:root { --side-panel-width: 25vw; --breadcrumb-height: 32px; }
 
 :root { font-family: "IBM Plex Sans", sans-serif; color: #18352c; background: #f4f7f5; font-synthesis: none; }
 * { box-sizing: border-box; }
@@ -822,7 +822,10 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 /* Wraps a modal form to notice edits without changing its layout. */
 .registration-modal-content { display: contents; }
 /* Breadcrumb above each page: same background as the page, links in the app's orange. */
-.admin-breadcrumb { margin: 0; padding: 16px 24px 0; background: transparent; }
+.admin-breadcrumb { box-sizing: border-box; height: var(--breadcrumb-height); margin: 0; padding: 16px 24px 0; background: transparent; }
+/* An open side panel runs from the top bar, beside the breadcrumb rather than under it. */
+.admin-breadcrumb + .resource-browser .resource-context { top: calc(-1 * var(--breadcrumb-height)); }
+.admin-breadcrumb:has(+ .resource-browser .resource-context.open) { padding-right: calc(var(--side-panel-width) + 24px); }
 .admin-breadcrumb:has(+ .resource-browser) { background: #faf9f7; }
 .admin-breadcrumb .cds--breadcrumb { display: flex; flex-wrap: wrap; align-items: center; }
 .admin-breadcrumb .cds--breadcrumb-item { display: inline-flex; align-items: center; }
@@ -831,3 +834,9 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 .admin-breadcrumb .cds--breadcrumb-item a:hover, .admin-breadcrumb .cds--breadcrumb-item a:focus { color: #b84300; text-decoration: underline; }
 .admin-breadcrumb .cds--breadcrumb-item--current { color: #525252; }
 .admin-breadcrumb + .resource-browser { padding-top: 12px; }
+/* Page headings: the title keeps room to read, and the search and filters wrap below it when space runs out. */
+.users-heading { flex-wrap: wrap; }
+.users-heading > div:first-child { flex: 1 1 260px; min-width: 240px; }
+.users-heading-actions { flex: 0 0 auto; max-width: 100%; justify-content: flex-end; }
+@media (max-width: 860px) { .users-heading-actions { flex-wrap: wrap; } }
+.users-heading-actions > .cds--form-item, .users-heading-actions > .cds--text-input-wrapper { flex: 0 1 170px; }
