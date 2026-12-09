@@ -26,6 +26,8 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
   const [addressType, setAddressType] = useState("RESIDENTIAL");
   const [affiliation, setAffiliation] = useState("household");
   const [groupNumber, setGroupNumber] = useState("");
+  // The member's group when the form opened; it may be outside the user's units.
+  const [memberGroup, setMemberGroup] = useState("");
   const [loadingDetails, setLoadingDetails] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [nationality, setNationality] = useState(nationalityOption(member.nationality));
@@ -64,7 +66,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
         setAddress({ country: "Uganda", sub_region: details.address.sub_region ?? "", district: details.address.district ?? "", county: details.address.county ?? "", subcounty: details.address.subcounty ?? "", parish: details.address.parish ?? "", village: details.address.village ?? "" });
         setAddressType(details.address.address_type_code || "RESIDENTIAL");
       }
-      if (details.group_assignment?.group_number) { setAffiliation("group"); setGroupNumber(details.group_assignment.group_number); }
+      if (details.group_assignment?.group_number) { setAffiliation("group"); setGroupNumber(details.group_assignment.group_number); setMemberGroup(details.group_assignment.group_number); }
     }).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingDetails(false));
     Promise.all([listMemberPolicyEnrollments(member.id), listEnrollmentPolicies(), listRelationshipTypes()]).then(([enrollments, policyItems, typeItems]) => {
       setPackages(policyItems); setRelationshipTypes(typeItems);
@@ -159,7 +161,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
       <RadioButton id="edit-affiliation-group" labelText="Group" value="group" />
       <RadioButton id="edit-affiliation-household" labelText="Individual" value="household" />
     </RadioButtonGroup>
-    {affiliation === "group" && <Select className="member-group-selection" id="edit-member-group" labelText="Group" value={groupNumber} disabled={loadingDetails} onChange={(event) => setGroupNumber(event.target.value)} required><SelectItem value="" text={loadingDetails ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`} />)}</Select>}
+    {affiliation === "group" && <Select className="member-group-selection" id="edit-member-group" labelText="Group" value={groupNumber} disabled={loadingDetails} onChange={(event) => setGroupNumber(event.target.value)} required><SelectItem value="" text={loadingDetails ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{memberGroup && !groups.some((group) => group.group_number === memberGroup) && <SelectItem value={memberGroup} text={`${member.group_name || memberGroup} (${memberGroup})`} />}{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`} />)}</Select>}
     <NationalitySelect id="edit-member-nationality" value={nationality} onChange={(next) => { setNationality(next); clearFieldError("national_id_number"); }} />
     <TextInput id="edit-member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} warn={!fieldErrors.national_id_number && Boolean(ninWarning)} warnText={ninWarning} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); clearFieldError("national_id_number"); }} onBlur={() => { const message = nationalIDChanged ? validateNationalID(nationalID, nationality) : undefined; if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="edit-member-first-name" name="first_name" labelText="First name" defaultValue={member.first_name} required />
