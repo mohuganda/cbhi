@@ -1,4 +1,5 @@
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
@@ -11,6 +12,8 @@ import { listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, assi
 export type EditableUser = { organisationUnitID?: number; organisation?: string; uuid: string; username: string; firstName: string; middleName: string; lastName: string; email: string; phoneNumber: string; gender: string; rawStatus: string; isActive: boolean; roles: string[] };
 
 export function UserEditPanel({ user, updatedBy, onClose, onUpdated }: { user: EditableUser; updatedBy: string; onClose: () => void; onUpdated: () => void }) {
+  const guardClose = useGuardedClose();
+  const confirm = useConfirm();
   const [activeSection, setActiveSection] = useState("edit-user-account");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -40,9 +43,11 @@ export function UserEditPanel({ user, updatedBy, onClose, onUpdated }: { user: E
     const contact = checkContactFields(data, [{ name: "email", kind: "email", required: true }, { name: "phone_number", kind: "phone" }], { email: user.email, phone_number: user.phoneNumber });
     setFieldErrors(contact.errors);
     if (Object.keys(contact.errors).length > 0) return;
+    const status = value("status");
+    // Deactivating locks the user out, so it is confirmed first.
+    if (user.isActive && user.rawStatus.toLowerCase() === "active" && status !== "active" && !(await confirm({ title: `Deactivate ${user.username}?`, body: `${user.username} will not be able to sign in until their status is set back to Active.`, confirmLabel: "Deactivate user", danger: true }))) return;
     setSaving(true);
     try {
-      const status = value("status");
       await updateUser(user.uuid, { username: value("username"), first_name: optional("first_name"), middle_name: optional("middle_name"), last_name: optional("last_name"), email: contact.values.email ?? "", phone_number: contact.values.phone_number, gender: optional("gender"), status, is_active: status === "active", updated_by: updatedBy, organisation_unit_id: organisationChanged ? selectedUnit : undefined });
       if (selectedRole !== user.roles[0]) await assignUserRole(user.uuid, selectedRole, updatedBy);
       onUpdated();
@@ -61,7 +66,7 @@ export function UserEditPanel({ user, updatedBy, onClose, onUpdated }: { user: E
         <FormSection id="edit-user-contact" title={<> Contact information </>} icon={<Email size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-email" name="email" type="email" labelText="Email address" maxLength={254} defaultValue={user.email} required {...fieldProps("email", "email", user.email ?? "")} warn={!fieldErrors.email && Boolean(legacyFormatWarning("email", user.email))} warnText={legacyFormatWarning("email", user.email)} /><TextInput size="sm" id="edit-user-phone" name="phone_number" type="tel" labelText="Phone number" defaultValue={user.phoneNumber} {...fieldProps("phone_number", "phone", user.phoneNumber ?? "")} warn={!fieldErrors.phone_number && Boolean(legacyFormatWarning("phone", user.phoneNumber))} warnText={legacyFormatWarning("phone", user.phoneNumber)} /></div></FormSection>
         <FormSection id="edit-user-status" title={<> Account status </>} icon={<Identification size={19} />}><div className="member-section-grid"><Select size="sm" id="edit-user-status-value" name="status" labelText="Status" defaultValue={user.rawStatus || (user.isActive ? "active" : "inactive")}><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div></FormSection>
       </div>
-      <FormActions><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingRoles || loadingUnits || !!unitsError || !selectedUnit || !selectedRole}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
+      <FormActions><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingRoles || loadingUnits || !!unitsError || !selectedUnit || !selectedRole}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
     </RegistrationForm>
   </div>;
 }

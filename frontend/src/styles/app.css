@@ -815,3 +815,5 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 .encounter-dialog-form { display: grid; gap: 16px; }
 .encounter-dialog-form > p:first-child { margin: 0; color: #525252; font-size: 13px; }
 .encounter-dialog-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* Wraps a modal form to notice edits without changing its layout. */
+.registration-modal-content { display: contents; }

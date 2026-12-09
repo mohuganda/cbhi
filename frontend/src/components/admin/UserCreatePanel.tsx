@@ -1,4 +1,4 @@
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
@@ -9,6 +9,7 @@ import { apiFieldErrors, checkContactFields, contactBlurHandler, type FieldError
 import { createUser, listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, type APIRole } from "../../api/users";
 
 export function UserCreatePanel({ createdBy, onClose, onCreated }: { createdBy: string; onClose: () => void; onCreated: () => void }) {
+  const guardClose = useGuardedClose();
   const [activeSection, setActiveSection] = useState("user-account");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -54,6 +55,6 @@ export function UserCreatePanel({ createdBy, onClose, onCreated }: { createdBy: 
       <FormSection id="user-personal" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid"><TextInput size="sm" id="create-user-first-name" name="first_name" labelText="First name" /><TextInput size="sm" id="create-user-middle-name" name="middle_name" labelText="Middle name" /><TextInput size="sm" id="create-user-last-name" name="last_name" labelText="Last name" /><RadioButtonGroup className="member-gender-options" legendText="Sex" name="gender" orientation="horizontal"><RadioButton id="create-user-gender-female" labelText="Female" value="female" /><RadioButton id="create-user-gender-male" labelText="Male" value="male" /></RadioButtonGroup></div></FormSection>
       <FormSection id="user-contact" title={<> Contact information </>} icon={<Email size={19} />}><div className="member-section-grid"><TextInput size="sm" id="create-user-email" name="email" type="email" labelText="Email address" maxLength={254} required {...fieldProps("email", "email")} /><TextInput size="sm" id="create-user-phone" name="phone_number" type="tel" labelText="Phone number" placeholder="07XX XXX XXX" {...fieldProps("phone_number", "phone")} /></div></FormSection>
       
-    </div><FormActions><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingRoles || loadingUnits || !!unitsError || selectedUnit == null || !selectedRole}>{submitting ? "Creating…" : "Create user"}</Button></FormActions>
+    </div><FormActions><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingRoles || loadingUnits || !!unitsError || selectedUnit == null || !selectedRole}>{submitting ? "Creating…" : "Create user"}</Button></FormActions>
   </RegistrationForm></div>;
 }

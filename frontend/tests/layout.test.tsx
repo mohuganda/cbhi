@@ -263,17 +263,15 @@ test('editing a package offers every scheme service with the package services ti
 });
 
 import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
-test('scheme form lists its packages with remove and confirm steps', () => {
+test('scheme form lists its packages, each with a remove button', () => {
  const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY' }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
  const noop = () => {};
- const html = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: null, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ const html = renderToStaticMarkup(h(SchemePackageList, { packages, onRemove: noop }));
  assert.match(html, /class="scheme-packages-list"/);
  assert.match(html, /B-1 · 50,000.00 \/ annually/);
  assert.match(html, /P-1 · Not configured/);
  assert.match(html, /Remove Basic/);
- const confirming = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: 2, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
- assert.match(confirming, /Remove this package\?/);
- assert.equal((confirming.match(/Remove this package\?/g) ?? []).length, 1);
+ assert.match(html, /Remove Plus/);
  const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
  assert.match(unsaved, /saved when you register the scheme/);
  assert.match(unsaved, /Choose the scheme&#x27;s facility first/);

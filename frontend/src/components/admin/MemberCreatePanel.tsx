@@ -1,5 +1,5 @@
 import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentFields";
-import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
+import { FormActions, FormSection, RegistrationHeader, useGuardedClose } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
 import { ArrowRight, Location as LocationIcon, Phone, Security, User } from "@carbon/icons-react";
@@ -17,6 +17,7 @@ const emptyAddress = () => ({ ...Object.fromEntries(levels.map((level) => [level
 const today = new Date().toISOString().slice(0, 10);
 
 export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }: { createdBy: string; onClose: () => void; onCreated: () => void; dependentOf?: MemberRecord }) {
+  const guardClose = useGuardedClose();
   const [locations, setLocations] = useState<Location[]>([]);
   const [groups, setGroups] = useState<GroupRecord[]>([]);
   const [packages, setPackages] = useState<PolicyRecord[]>([]);
@@ -199,6 +200,6 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       {!principal && <><Select id="registration-principal-member" name="principal_policy_member_id" labelText="Principal member to link" disabled={!selectedPackage || loadingPrincipals} value={selectedPrincipal} onChange={(event) => setSelectedPrincipal(event.target.value)} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : principals.length ? "Select principal member" : "No principal member enrolled in this package"} />{principals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="registration-relationship" name="relationship_type" labelText="Relationship to principal" required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
       </>}
     </div></FormSection></div>
-    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && (loadingGroups || groups.length === 0)) || (enrollNow && !principal && principals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
+    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && (loadingGroups || groups.length === 0)) || (enrollNow && !principal && principals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
   </form></div>;
 }

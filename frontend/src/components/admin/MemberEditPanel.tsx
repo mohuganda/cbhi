@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
 import { Location as LocationIcon, Phone, Save, Security, User, UserFollow } from "@carbon/icons-react";
-import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
+import { FormActions, FormSection, RegistrationHeader, useGuardedClose } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { enrollPolicyMember, getMemberRegistrationDetails, listEnrollmentPolicies, listGroups, listMemberPolicyEnrollments, listPolicyPrincipals, listRelationshipTypes, updateMember, updatePolicyMember } from "../../api/resources";
 import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentFields";
 import { listLocations } from "../../api/locations";
@@ -17,6 +18,8 @@ type Level = typeof levels[number];
 const today = new Date().toISOString().slice(0, 10);
 
 export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDependant }: { member: MemberRecord; updatedBy: string; onClose: () => void; onUpdated: () => void; onAddDependant?: () => void }) {
+  const guardClose = useGuardedClose();
+  const confirm = useConfirm();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [deceased, setDeceased] = useState(Boolean(member.deceased));
@@ -107,6 +110,8 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     if (enrollNow && !enrollmentLocked && expiryDate && expiryDate < effectiveDate) validationErrors.expiry_date = "End date cannot be before the start date.";
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
+    // Recording a death is sensitive and hard to undo, so it is confirmed first.
+    if (deceased && !member.deceased && !(await confirm({ title: `Record ${member.first_name} ${member.last_name} as deceased?`, body: "Check the member and the date of death before saving. This is hard to undo.", confirmLabel: "Record as deceased", danger: true }))) return;
     setSaving(true);
     try {
       await updateMember(member.id, {
@@ -217,6 +222,6 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     <Checkbox id="edit-member-deceased" labelText="Member is deceased" checked={deceased} onChange={(_, data) => setDeceased(data.checked)} />
     {deceased && <TextInput id="edit-member-date-of-death" name="date_of_death" type="date" labelText="Date of death" max={today} defaultValue={member.date_of_death?.slice(0, 10) ?? ""} invalid={Boolean(fieldErrors.date_of_death)} invalidText={fieldErrors.date_of_death} onChange={() => clearFieldError("date_of_death")} />}
     </div></FormSection></div>
-    <FormActions id="edit-review-confirm">{onAddDependant && <Button type="button" kind="secondary" className="member-add-dependant" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Save} disabled={saving || loadingDetails || (enrollNow && !enrollmentLocked && (!selectedPackage || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))))}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
+    <FormActions id="edit-review-confirm">{onAddDependant && <Button type="button" kind="secondary" className="member-add-dependant" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={Save} disabled={saving || loadingDetails || (enrollNow && !enrollmentLocked && (!selectedPackage || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))))}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
   </form></div>;
 }

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { InlineNotification, Modal } from "@carbon/react";
 export function AppLayout({ modals, switcher, sidebar, topbar, administration, children }: { modals?: ReactNode; switcher?: ReactNode; sidebar: ReactNode; topbar: ReactNode; administration?: ReactNode; children: ReactNode }) {
  return <main className="admin-shell">{modals}{switcher}{sidebar}<section className="admin-workspace">{topbar}{children}</section>{administration}</main>;
@@ -24,11 +24,18 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
  const [request, setRequest] = useState<ConfirmRequest | null>(null);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState("");
+ // Focus goes back where it was (such as the field being typed in) when the dialog closes.
+ const returnFocus = useRef<HTMLElement | null>(null);
  const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>((resolve) => {
+  returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   setError(""); setBusy(false);
   setRequest((current) => { current?.resolve(false); return { options, resolve }; });
  }), []);
- const close = (confirmed: boolean) => { request?.resolve(confirmed); setRequest(null); };
+ const close = (confirmed: boolean) => {
+  request?.resolve(confirmed); setRequest(null);
+  const target = returnFocus.current;
+  if (target) setTimeout(() => { if (target.isConnected) target.focus(); }, 0);
+ };
  async function accept() {
   if (!request || busy) return;
   if (!request.options.action) { close(true); return; }
@@ -50,3 +57,20 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
 /** Asks before an action: `if (!(await confirm({ title: "Delete this enrollment?", danger: true }))) return;` */
 export function useConfirm() { return useContext(ConfirmContext); }
+
+/**
+ * Asks before closing a form that has unsaved changes. Call markDirty from the form's input and change
+ * events, reset when it opens or saves, and wrap each way of closing it: onClick={guard(onClose)}.
+ */
+export function useUnsavedChanges() {
+ const confirm = useConfirm();
+ const dirty = useRef(false);
+ const markDirty = useCallback(() => { dirty.current = true; }, []);
+ const reset = useCallback(() => { dirty.current = false; }, []);
+ const guard = useCallback((close: () => void) => async () => {
+  if (dirty.current && !(await confirm({ title: "Discard your changes?", body: "What you entered in this form will be lost.", confirmLabel: "Discard changes", cancelLabel: "Keep editing", danger: true }))) return;
+  dirty.current = false;
+  close();
+ }, [confirm]);
+ return { markDirty, reset, guard, isDirty: () => dirty.current };
+}

@@ -1,4 +1,4 @@
-import { RegistrationHeader } from "../layout/Registration";
+import { RegistrationHeader, useGuardedClose } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
 import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
@@ -24,6 +24,7 @@ const serviceLabel = (service: ServiceOption | null) => service ? `${service.ser
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_id: number; service_id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
 export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery: string; onSearchChange: (value: string) => void }) {
+ const guardClose = useGuardedClose();
  const [providers, setProviders] = useState<Provider[]>([]);
  const [services, setServices] = useState<ServiceOption[]>([]);
  const [items, setItems] = useState<PricedService[]>([]);
@@ -124,7 +125,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
        <TextArea id="priced-remarks" name="remarks" labelText="Remarks (optional)" rows={3} disabled={saving} />
       </div></FormSection>
      </div>
-     <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || !provider}>{saving ? "Saving…" : "Save service and cost"}</Button></FormActions>
+     <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(() => setOpen(false))}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || !provider}>{saving ? "Saving…" : "Save service and cost"}</Button></FormActions>
     </RegistrationForm>
    </div>
   </RegistrationModal>}

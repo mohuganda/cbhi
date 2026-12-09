@@ -4,6 +4,7 @@ import { Add, Edit, Gift, TrashCan } from "@carbon/icons-react";
 import { listOrganisationServices, listPolicies, listSchemeServices, registerPolicy, type PolicyRecord, type ServiceOption } from "../../api/resources";
 import { deleteRecord } from "../../api/delete";
 import { FormSection } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { SelectedServicesList } from "./PolicyCreatePanel";
 import { premiumSummary } from "./SchemePackagesPanel";
@@ -99,19 +100,12 @@ export function PackageCard({ initial, catalog, loadingServices, servicesError, 
 }
 
 /** The scheme's saved packages, each with a remove button that asks to confirm first. */
-export function SchemePackageList({ packages, confirmingID, removingID, disabled = false, onAskRemove, onCancelRemove, onRemove }: {
-  packages: PackageRow[]; confirmingID: number | null; removingID: number | null; disabled?: boolean;
-  onAskRemove: (id: number) => void; onCancelRemove: () => void; onRemove: (id: number) => void;
-}) {
+export function SchemePackageList({ packages, disabled = false, onRemove }: { packages: PackageRow[]; disabled?: boolean; onRemove: (item: PackageRow) => void }) {
   if (!packages.length) return <p className="scheme-packages-empty">No packages have been added to this scheme.</p>;
   return <ul className="scheme-packages-list" tabIndex={0} aria-label="Scheme packages">
     {packages.map((item) => <li key={item.id}>
       <div><strong>{item.name}</strong><small>{item.policy_code} · {premiumSummary(item)}</small></div>
-      {confirmingID === item.id ? <div className="scheme-package-confirm" role="group" aria-label={`Confirm removing ${item.name}`}>
-        <span>Remove this package?</span>
-        <Button kind="ghost" size="sm" type="button" disabled={removingID === item.id} onClick={onCancelRemove}>Cancel</Button>
-        <Button kind="danger" size="sm" type="button" disabled={removingID === item.id} onClick={() => onRemove(item.id)}>{removingID === item.id ? "Removing…" : "Remove"}</Button>
-      </div> : <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={TrashCan} iconDescription={`Remove ${item.name}`} tooltipPosition="left" disabled={disabled || removingID != null} onClick={() => onAskRemove(item.id)} />}
+      <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={TrashCan} iconDescription={`Remove ${item.name}`} tooltipPosition="left" disabled={disabled} onClick={() => onRemove(item)} />
     </li>)}
   </ul>;
 }
@@ -168,8 +162,7 @@ export function SchemePackagesManager({ schemeID, organisationUnitID, drafts, on
   const [loading, setLoading] = useState(!isNew);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [confirmingID, setConfirmingID] = useState<number | null>(null);
-  const [removingID, setRemovingID] = useState<number | null>(null);
+  const confirm = useConfirm();
   const [actionError, setActionError] = useState("");
   const [card, setCard] = useState<PackageDraft | null>(null);
   const [savingCard, setSavingCard] = useState(false);
@@ -211,19 +204,17 @@ export function SchemePackagesManager({ schemeID, organisationUnitID, drafts, on
     }
   }
 
-  async function remove(id: number) {
-    setRemovingID(id); setActionError("");
-    try {
-      await deleteRecord("policies", id);
-      setPackages((current) => current.filter((item) => item.id !== id));
-      setConfirmingID(null);
-      onChanged("Package removed from the scheme.");
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "Could not remove the package.");
-    } finally {
-      setRemovingID(null);
-    }
+  // Asks in the shared dialog, which also shows the removal's progress and any error.
+  async function remove(item: PackageRow) {
+    setActionError("");
+    const removed = await confirm({
+      title: `Remove ${item.name}?`, body: "The package is removed from this scheme. Its record is retained in the database.",
+      confirmLabel: "Remove package", busyLabel: "Removing…", danger: true,
+      action: async () => { await deleteRecord("policies", item.id); setPackages((current) => current.filter((row) => row.id !== item.id)); },
+    });
+    if (removed) onChanged("Package removed from the scheme.");
   }
+
 
   const count = isNew ? drafts.length : loading || error ? null : packages.length;
   const needsFacility = isNew && organisationUnitID == null;
@@ -233,7 +224,7 @@ export function SchemePackagesManager({ schemeID, organisationUnitID, drafts, on
       {isNew ? <DraftPackageList drafts={drafts} catalog={loadingServices || servicesError || needsFacility ? undefined : catalog} disabled={disabled || card != null} onEdit={(key) => { setActionError(""); setCard(drafts.find((item) => item.key === key) ?? null); }} onRemove={(key) => onDraftsChange(drafts.filter((item) => item.key !== key))} />
         : loading ? <InlineLoading description="Loading packages…" />
         : error ? <><InlineNotification kind="error" lowContrast title="Could not load packages" subtitle={error} hideCloseButton /><Button kind="ghost" size="sm" type="button" onClick={() => setRevision((value) => value + 1)}>Retry</Button></>
-        : <SchemePackageList packages={packages} confirmingID={confirmingID} removingID={removingID} disabled={disabled || card != null} onAskRemove={setConfirmingID} onCancelRemove={() => setConfirmingID(null)} onRemove={remove} />}
+        : <SchemePackageList packages={packages} disabled={disabled || card != null} onRemove={(item) => void remove(item)} />}
       {card ? <PackageCard key={card.key} initial={card} catalog={catalog} loadingServices={loadingServices} servicesError={servicesError} saving={savingCard} saveLabel={isNew ? (drafts.some((item) => item.key === card.key) ? "Update package" : "Add to scheme") : "Save package"} onSave={saveCard} onCancel={() => { setCard(null); setActionError(""); }} />
         : (isNew || (!loading && !error)) && <>
           <Button className="scheme-packages-add" kind="tertiary" size="sm" type="button" renderIcon={Add} disabled={disabled || needsFacility} onClick={openNew}>Add package</Button>

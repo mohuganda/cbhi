@@ -17,7 +17,7 @@ import {
 import type { AuthUser } from "../api/auth";
 import { OperationsConsole } from "../components/admin/OperationsConsole";
 import { ResourceBrowser } from "../components/admin/ResourceBrowser";
-import { listUsers } from "../api/users";
+import { listUsers, updateUser } from "../api/users";
 import { UserCreatePanel } from "../components/admin/UserCreatePanel";
 import { UserEditPanel } from "../components/admin/UserEditPanel";
 import { AuditLogs } from "../components/admin/AuditLogs";
@@ -215,9 +215,30 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
     setSelected((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
   }
 
-  function setSelectedStatus(status: UserStatus) {
-    setUsers((current) => current.map((user) => selected.includes(user.id) ? { ...user, status } : user));
-    setNotice(`${selected.length} user${selected.length === 1 ? "" : "s"} ${status === "Active" ? "activated" : "disabled"}.`);
+  // Saves the new status for each selected user, after confirming; your own account is never disabled here.
+  async function setSelectedStatus(status: UserStatus) {
+    const activating = status === "Active";
+    const targets = selectedUsers.filter((user) => user.status !== status && (activating || user.uuid !== currentUser?.user_uuid));
+    if (!targets.length) { setNotice(activating ? "The selected users are already active." : "There is nobody to disable: you can't disable your own account here."); return; }
+    const names = targets.length === 1 ? targets[0].username : `${targets.length} users`;
+    const saved: string[] = [];
+    const confirmed = await confirm({
+      title: `${activating ? "Activate" : "Disable"} ${names}?`,
+      body: activating ? `${names} will be able to sign in again.` : `${names} will not be able to sign in until activated again.`,
+      confirmLabel: activating ? "Activate" : "Disable", busyLabel: "Saving…", danger: !activating,
+      action: async () => {
+        try {
+          for (const user of targets) {
+            if (saved.includes(user.uuid)) continue;
+            await updateUser(user.uuid, { username: user.username, first_name: user.firstName || null, middle_name: user.middleName || null, last_name: user.lastName || null, email: user.email, phone_number: user.phoneNumber || null, gender: user.gender || null, status: activating ? "active" : "inactive", is_active: activating, updated_by: currentUser?.username ?? "portal" });
+            saved.push(user.uuid);
+          }
+        } catch (cause) {
+          throw new Error(`${saved.length} of ${targets.length} saved. ${cause instanceof Error ? cause.message : ""}`.trim());
+        } finally { if (saved.length) loadUsers(); }
+      },
+    });
+    if (confirmed) setNotice(`${names} ${activating ? "activated" : "disabled"}.`);
   }
 
   function action(message: string) {

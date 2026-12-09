@@ -3,7 +3,7 @@ import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem } from "@carbon/react";
 import { Building, Calendar, Money, Wallet, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
-import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
+import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader, useGuardedClose } from "../layout/Registration";
 import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
@@ -127,6 +127,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
 }
 
 export function FinancialCostForm({ record: editing = null, onSaved, onCancel, onBusyChange }: { record?: AdministrativeCost | null; onSaved: (cost: AdministrativeCost) => void; onCancel: () => void; onBusyChange?: (busy: boolean) => void }) {
+  const guardClose = useGuardedClose();
   const [revenueKeys, setRevenueKeys] = useState<number[]>(editing?.details?.revenues?.map((_, i) => i) ?? []);
   const [nextRevenueKey, setNextRevenueKey] = useState(editing?.details?.revenues?.length ?? 0);
   const [categories, setCategories] = useState<Record<number,string>>({});
@@ -203,7 +204,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
         <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || revenueKeys.length>=100} onClick={()=>{setRevenueKeys(keys=>[...keys,nextRevenueKey]);setNextRevenueKey(key=>key+1);}}>Add revenue entry</Button>
       </FormSection>
       </div>
-      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save report"}</Button></FormActions>
+      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={guardClose(onCancel)}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save report"}</Button></FormActions>
     </RegistrationForm>
   </div>;
 }

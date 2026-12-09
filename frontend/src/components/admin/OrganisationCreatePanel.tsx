@@ -1,4 +1,4 @@
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormNavigation, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
@@ -14,6 +14,7 @@ type Level = typeof levels[number];
 const emptyAddress = () => ({ ...Object.fromEntries(levels.map((level) => [level, ""])), country: "Uganda" }) as Record<Level, string>;
 
 export function OrganisationCreatePanel({ createdBy, onClose, onCreated }: { createdBy: string; onClose: () => void; onCreated: () => void }) {
+  const guardClose = useGuardedClose();
   const [types, setTypes] = useState<OrganisationType[]>([]); const [parents, setParents] = useState<OrganisationRecord[]>([]); const [locations, setLocations] = useState<Location[]>([]);
   const [loadingTypes, setLoadingTypes] = useState(true); const [loadingParents, setLoadingParents] = useState(true); const [loadingLocations, setLoadingLocations] = useState(true);
   const [address, setAddress] = useState(emptyAddress); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [activeSection, setActiveSection] = useState("organisation-information");
@@ -35,6 +36,6 @@ export function OrganisationCreatePanel({ createdBy, onClose, onCreated }: { cre
       <FormSection id="organisation-contact" title={<> Contact information </>} icon={<Phone size={19} />}><div className="member-section-grid"><TextInput size="sm" id="organisation-phone" name="phone_number" type="tel" labelText="Phone number" placeholder="07XX XXX XXX" {...fieldProps("phone_number", "phone")} /><TextInput size="sm" id="organisation-email" name="email" type="email" labelText="Email address" maxLength={254} {...fieldProps("email", "email")} /></div></FormSection>
       <section className="member-form-section" id="organisation-location"><header><span><LocationIcon size={19} /></span><div><h3>Location</h3><small>Uganda</small></div></header><div className="member-section-grid">{levels.slice(1).map((level, index) => { const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); return <Select size="sm" key={level} id={`organisation-${level}`} labelText={label} value={address[level]} disabled={loadingLocations || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)}><SelectItem value="" text={loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{optionsFor(level).map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</div></section>
       <FormSection id="organisation-registration" title="Registration information" icon={<Information size={19} />}><div className="member-section-grid"><TextInput size="sm" id="organisation-registration-number" name="registration_number" labelText="Registration number" /><TextInput size="sm" id="organisation-tin" name="tax_identification_number" labelText="Tax identification number" /><TextInput size="sm" id="organisation-registration-date" name="registration_date" type="date" labelText="Registration date" /></div></FormSection></div>
-    <FormActions><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingTypes || types.length === 0}>{saving ? "Registering…" : "Register facility"}</Button></FormActions>
+    <FormActions><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingTypes || types.length === 0}>{saving ? "Registering…" : "Register facility"}</Button></FormActions>
   </RegistrationForm></div>;
 }

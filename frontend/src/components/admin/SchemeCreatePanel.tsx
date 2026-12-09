@@ -1,4 +1,4 @@
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
@@ -10,6 +10,7 @@ import { registerScheme, updateScheme, type SchemeRecord } from "../../api/resou
 import { listSchemeOrganisationUnits, type OrganisationUnit } from "../../api/users";
 
 export function SchemeCreatePanel({ createdBy, onClose, onCreated, onPackagesChanged, initial }: { initial?: SchemeRecord; createdBy: number; onClose: () => void; onCreated: () => void; onPackagesChanged?: () => void }) {
+  const guardClose = useGuardedClose();
   // Packages added to a new scheme wait here and are registered with it in one request.
   const [drafts, setDrafts] = useState<PackageDraft[]>([]);
   const [packageCardOpen, setPackageCardOpen] = useState(false);
@@ -57,6 +58,6 @@ export function SchemeCreatePanel({ createdBy, onClose, onCreated, onPackagesCha
         </Select>
       )}<TextInput size="sm" id="scheme-registration-number" name="registration_number" defaultValue={initial?.registration_number ?? ""} labelText="Registration number" /><TextArea id="scheme-description" name="description" defaultValue={initial?.description ?? ""} labelText="Description" rows={3} />{initial && <><Select size="sm" id="scheme-status" name="status" labelText="Status" defaultValue={initial.status}><SelectItem value="ACTIVE" text="Active" /><SelectItem value="PENDING" text="Pending" /><SelectItem value="INACTIVE" text="Inactive" />{!["ACTIVE", "PENDING", "INACTIVE"].includes(initial.status) && <SelectItem value={initial.status} text={initial.status} />}</Select><Checkbox id="scheme-active" labelText="Scheme is active" checked={isActive} onChange={(_, { checked }) => setIsActive(checked)} /></>}</div></FormSection>
       <SchemePackagesManager key={initial?.id ?? "new"} schemeID={initial?.id} organisationUnitID={selectedUnit} drafts={drafts} onDraftsChange={setDrafts} disabled={saving} onCardOpenChange={setPackageCardOpen} onChanged={(message) => { setNotice(message); onPackagesChanged?.(); }} /></div>
-    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loading || !!unitsError || selectedUnit == null}>{saving ? "Saving…" : initial ? "Save changes" : drafts.length ? `Register scheme and ${drafts.length} package${drafts.length === 1 ? "" : "s"}` : "Register scheme"}</Button></FormActions>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loading || !!unitsError || selectedUnit == null}>{saving ? "Saving…" : initial ? "Save changes" : drafts.length ? `Register scheme and ${drafts.length} package${drafts.length === 1 ? "" : "s"}` : "Register scheme"}</Button></FormActions>
   </RegistrationForm></div>;
 }

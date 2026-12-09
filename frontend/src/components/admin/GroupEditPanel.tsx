@@ -1,5 +1,5 @@
 import { GroupMembershipFields, readGroupMembershipCounts } from "./GroupMembershipFields";
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
@@ -11,6 +11,7 @@ import { apiErrorFields } from "../../api/client";
 import { apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, type FieldErrors } from "../../validation";
 
 export function GroupEditPanel({ group, updatedBy, onClose, onUpdated }: { group: GroupRecord; updatedBy: string; onClose: () => void; onUpdated: () => void }) {
+  const guardClose = useGuardedClose();
   const [types, setTypes] = useState<GroupType[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -50,6 +51,6 @@ export function GroupEditPanel({ group, updatedBy, onClose, onUpdated }: { group
       <FormSection id="edit-group-contact" title={<> Contact information </>} icon={<Phone size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-group-phone" name="phone_number" type="tel" labelText="Phone number" defaultValue={group.phone_number ?? ""} {...fieldProps("phone_number", "phone", group.phone_number ?? "")} warn={!fieldErrors.phone_number && Boolean(legacyFormatWarning("phone", group.phone_number))} warnText={legacyFormatWarning("phone", group.phone_number)} /><TextInput size="sm" id="edit-group-email" name="email" type="email" labelText="Email address" maxLength={254} defaultValue={group.email ?? ""} {...fieldProps("email", "email", group.email ?? "")} warn={!fieldErrors.email && Boolean(legacyFormatWarning("email", group.email))} warnText={legacyFormatWarning("email", group.email)} /></div></FormSection>
       <FormSection id="edit-group-account" title={<> Account status </>} icon={<Settings size={19} />}><div className="member-section-grid"><Select size="sm" id="edit-group-status" name="status" labelText="Status" defaultValue={group.status}><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div></FormSection>
     </div>
-    <FormActions><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
+    <FormActions><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
   </RegistrationForm></div>;
 }

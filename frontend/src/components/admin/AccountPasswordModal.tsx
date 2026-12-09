@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Button, InlineNotification, PasswordInput } from "@carbon/react";
 import { changePassword } from "../../api/auth";
-import { RegistrationModal, RegistrationHeader } from "../layout/Registration";
+import { RegistrationModal, RegistrationHeader, useGuardedClose } from "../layout/Registration";
 
 export function AccountPasswordModal({ onClose }: { onClose: () => void }) {
+  const guardClose = useGuardedClose();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -29,7 +30,7 @@ export function AccountPasswordModal({ onClose }: { onClose: () => void }) {
         <PasswordInput id="account-current-password" labelText="Current password" autoComplete="current-password" required value={currentPassword} disabled={busy} onChange={(event) => setCurrentPassword(event.target.value)} />
         <PasswordInput id="account-new-password" labelText="New password" helperText="Use at least 8 characters." autoComplete="new-password" minLength={8} required value={newPassword} disabled={busy} onChange={(event) => setNewPassword(event.target.value)} />
         <PasswordInput id="account-confirm-password" labelText="Confirm new password" autoComplete="new-password" required value={confirmation} disabled={busy} onChange={(event) => setConfirmation(event.target.value)} />
-        <div className="member-form-actions"><Button kind="secondary" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Reset password"}</Button></div>
+        <div className="member-form-actions"><Button kind="secondary" disabled={busy} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Reset password"}</Button></div>
       </form>}
     </div>
   </RegistrationModal>;

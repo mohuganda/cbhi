@@ -1,5 +1,5 @@
 import { GroupMembershipFields, readGroupMembershipCounts } from "./GroupMembershipFields";
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, FormGroup, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
@@ -15,6 +15,7 @@ type Level = typeof levels[number];
 const emptyAddress = () => ({ ...Object.fromEntries(levels.map((level) => [level, ""])), country: "Uganda" }) as Record<Level, string>;
 
 export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy: string; onClose: () => void; onCreated: () => void }) {
+  const guardClose = useGuardedClose();
   const [groupTypes, setGroupTypes] = useState<GroupType[]>([]);
   const [loadingTypes, setLoadingTypes] = useState(true);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -89,7 +90,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
         </div></FormSection>
         <section className="member-form-section" id="group-location"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>Uganda</small></div></header><FormGroup className="member-section-grid" legendText="">{levels.slice(1).map((level, index) => { const options = optionsFor(level); const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); return <Select size="sm" key={level} id={`panel-${level}`} labelText={label} value={address[level]} disabled={loadingLocations || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</FormGroup></section>
       </div>
-      <FormActions id="group-review"><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingTypes || loadingLocations}>{submitting ? "Registering…" : "Save and continue"}</Button></FormActions>
+      <FormActions id="group-review"><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingTypes || loadingLocations}>{submitting ? "Registering…" : "Save and continue"}</Button></FormActions>
     </RegistrationForm>
   </div>;
 }
