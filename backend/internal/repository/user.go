@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
@@ -59,6 +61,9 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 		return nil, fmt.Errorf("begin create user transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return nil, err
+	}
 
 	var unitID int64
 	var unitName string
@@ -231,6 +236,9 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 		}
 		defer tx.Rollback(ctx)
 		db = tx
+		if err = setAuditActor(ctx, tx); err != nil {
+			return nil, err
+		}
 		var unitID int64
 		if err = tx.QueryRow(ctx, `SELECT id FROM organisation_unit_hierrachy WHERE id=$1 AND status='ACTIVE' FOR SHARE`, user.OrganisationUnitID).Scan(&unitID); errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrOrganisationUnitNotFound
@@ -374,6 +382,19 @@ func (r *UserRepository) checkDuplicateEmail(ctx context.Context, db DBTX, email
 	}
 	if duplicate {
 		return ErrDuplicateEmail
+	}
+	return nil
+}
+
+// setAuditActor names the signed-in user as the actor in this transaction's audit entries.
+func setAuditActor(ctx context.Context, tx pgx.Tx) error {
+	principal, ok := middleware.PrincipalFromContext(ctx)
+	if !ok {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('cbhi.actor_user_id', $1, true), set_config('cbhi.actor_username', $2, true)`,
+		strconv.FormatInt(principal.UserID, 10), principal.Username); err != nil {
+		return fmt.Errorf("set audit actor: %w", err)
 	}
 	return nil
 }

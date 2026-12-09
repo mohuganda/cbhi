@@ -277,3 +277,20 @@ test('a new scheme collects packages inline and sends them with the scheme', () 
  assert.match(card, /New package/);
  assert.match(card, /Add to scheme/);
 });
+
+import { changedFields } from '../src/components/admin/AuditLogs';
+
+test('the audit log shows only fields that changed', () => {
+ const changed = changedFields({id:1,occurred_at:'2026-12-07T10:00:00Z',table_name:'member',operation:'UPDATE',actor:'mutoni',before:{first_name:'Audit',last_name:'Member',updated_at:'a',updated_by:'x'},after:{first_name:'Audited',last_name:'Member',updated_at:'b',updated_by:'y'}});
+ assert.deepEqual(changed, [{key:'first_name',before:'Audit',after:'Audited'}]);
+ const added = changedFields({id:2,occurred_at:'2026-12-07T10:00:00Z',table_name:'role',operation:'INSERT',actor:'solema',after:{role_code:'FIELD_AGENT',min_level:5}});
+ assert.deepEqual(added.map((f) => [f.key, f.before, f.after]), [['role_code','—','FIELD_AGENT'],['min_level','—','5']]);
+});
+
+test('the Audit Logs section is for Scheme Administrators', () => {
+ const admin = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']},initialSection:'Audit Logs'}));
+ assert.ok(admin.includes('Who changed what and when'), 'audit page');
+ assert.ok(admin.includes('aria-label="Audit Logs"'), 'navigation entry');
+ const clerk = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:2,user_uuid:'c',username:'clerk',roles:['SCHEME_USER']},initialSection:'Dashboard'}));
+ assert.ok(!clerk.includes('aria-label="Audit Logs"'), 'menu hidden for scheme users');
+});

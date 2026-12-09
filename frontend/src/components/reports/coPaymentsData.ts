@@ -5,12 +5,12 @@ import { hierarchyMatcher } from "./dashboardData";
 import { premiumValue } from "./premiumPaymentsData";
 export const coPaymentColumns = [
   ["household_id", "Household ID"], ["member_number", "Member ID"], ["age", "Age"], ["sex", "Sex"],
-  ["co_payment", "Top-up (UGX)"],
+  ["co_payment", "Copayment (UGX)"],
   ["service_type", "Service type (IPD/OPD)"], ["scheme", "Scheme"], ["group_name", "Group"],
   ["facility_name", "Health facility"], ["facility_type", "Level of Care"],
    ["bureau", "Bureau"], ["category", "Category"],
   ["district", "District"], ["region", "Region"], ["date", "Date"],
-  ["cover_period", "Cover period"], ["payment_method", "Payment method"],
+  ["cover_period", "Cover period"], ["payment_method", "Payment method"], ["receipt_number", "Receipt number"],
 ] as const;
 export function prepareCoPaymentRows(rows: CoPaymentRow[], units: OrganisationUnit[], scope: string) {
   const match = hierarchyMatcher(units);

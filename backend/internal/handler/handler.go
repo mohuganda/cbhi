@@ -132,6 +132,7 @@ type AccountChecker interface {
 
 type Handler struct {
 	accounts             AccountChecker
+	auditLog             AuditLogReader
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -208,6 +209,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 	return &Handler{
 		accounts:             accounts,
+		auditLog:             repository.NewAuditLogRepository(db),
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),

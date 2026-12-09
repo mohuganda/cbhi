@@ -24,6 +24,7 @@ func (r *EncounterRepository) CurrentByMember(ctx context.Context, memberNumber 
 		service_encounter.encounter_type, service_encounter.encounter_date,
 		service_encounter.started_at, service_encounter.completed_at, service_encounter.status,
 		service_encounter.notes, service_encounter.created_at, service_encounter.created_by,
+		service_encounter.copayment_amount, service_encounter.copayment_method, service_encounter.copayment_receipt_number,
 		member.id, member.number, CONCAT_WS(' ', member.first_name, member.last_name),
 		policy.id, policy.policy_code, policy.name
 		FROM service_encounter
@@ -38,6 +39,7 @@ func (r *EncounterRepository) CurrentByMember(ctx context.Context, memberNumber 
 		&item.ID, &item.EncounterNumber, &item.PolicyMemberID, &item.ProviderID,
 		&item.ProviderName, &item.EncounterType, &item.EncounterDate, &item.StartedAt,
 		&item.CompletedAt, &item.Status, &item.Notes, &item.CreatedAt, &item.CreatedBy,
+		&item.CopaymentAmount, &item.CopaymentMethod, &item.CopaymentReceiptNumber,
 		&item.MemberID, &item.MemberNumber, &item.MemberName, &item.PolicyID,
 		&item.PolicyCode, &item.PolicyName)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -55,6 +57,7 @@ func (r *EncounterRepository) ListByMember(ctx context.Context, memberNumber str
 		service_encounter.encounter_type, service_encounter.encounter_date,
 		service_encounter.started_at, service_encounter.completed_at, service_encounter.status,
 		service_encounter.notes, service_encounter.created_at, service_encounter.created_by,
+		service_encounter.copayment_amount, service_encounter.copayment_method, service_encounter.copayment_receipt_number,
 		member.id, member.number, CONCAT_WS(' ', member.first_name, member.last_name),
 		policy.id, policy.policy_code, policy.name
 		FROM service_encounter
@@ -75,6 +78,7 @@ func (r *EncounterRepository) ListByMember(ctx context.Context, memberNumber str
 		if err := rows.Scan(&item.ID, &item.EncounterNumber, &item.PolicyMemberID, &item.ProviderID,
 			&item.ProviderName, &item.EncounterType, &item.EncounterDate, &item.StartedAt,
 			&item.CompletedAt, &item.Status, &item.Notes, &item.CreatedAt, &item.CreatedBy,
+			&item.CopaymentAmount, &item.CopaymentMethod, &item.CopaymentReceiptNumber,
 			&item.MemberID, &item.MemberNumber, &item.MemberName, &item.PolicyID,
 			&item.PolicyCode, &item.PolicyName); err != nil {
 			return nil, fmt.Errorf("scan member encounter: %w", err)
@@ -91,6 +95,7 @@ func (r *EncounterRepository) Invoice(ctx context.Context, encounterID int64) (*
 		service_encounter.encounter_type, service_encounter.encounter_date,
 		service_encounter.started_at, service_encounter.completed_at, service_encounter.status,
 		service_encounter.notes, service_encounter.created_at, service_encounter.created_by,
+		service_encounter.copayment_amount, service_encounter.copayment_method, service_encounter.copayment_receipt_number,
 		member.id, member.number, CONCAT_WS(' ', member.first_name, member.last_name),
 		policy.id, policy.policy_code, policy.name
 		FROM service_encounter
@@ -103,6 +108,7 @@ func (r *EncounterRepository) Invoice(ctx context.Context, encounterID int64) (*
 		&item.ID, &item.EncounterNumber, &item.PolicyMemberID, &item.ProviderID,
 		&item.ProviderName, &item.EncounterType, &item.EncounterDate, &item.StartedAt,
 		&item.CompletedAt, &item.Status, &item.Notes, &item.CreatedAt, &item.CreatedBy,
+		&item.CopaymentAmount, &item.CopaymentMethod, &item.CopaymentReceiptNumber,
 		&item.MemberID, &item.MemberNumber, &item.MemberName, &item.PolicyID,
 		&item.PolicyCode, &item.PolicyName)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -89,16 +89,17 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	item := &model.ServiceEncounter{ProviderName: providerName}
 	err = tx.QueryRow(ctx, `INSERT INTO service_encounter (
 		encounter_number, policy_member_id, provider_id, encounter_type,
-		encounter_date, status, notes, created_by)
+		encounter_date, status, notes, created_by, copayment_amount, copayment_method, copayment_receipt_number)
 	VALUES ('ENC-' || TO_CHAR(clock_timestamp(), 'YYYYMMDDHH24MISSMS') || '-' ||
 		UPPER(SUBSTRING(gen_random_uuid()::text, 1, 8)), $1, $2, $3,
-		CURRENT_DATE, 'IN_PROGRESS', $4, $5)
+		CURRENT_DATE, 'IN_PROGRESS', $4, $5, $6, $7, $8)
 	RETURNING id, encounter_number, policy_member_id, provider_id, encounter_type,
-		encounter_date, started_at, completed_at, status, notes, created_at, created_by`,
-		policyMemberID, providerID, input.EncounterType, input.Notes, input.CreatedBy).
+		encounter_date, started_at, completed_at, status, notes, created_at, created_by, copayment_amount, copayment_method, copayment_receipt_number`,
+		policyMemberID, providerID, input.EncounterType, input.Notes, input.CreatedBy, input.CopaymentAmount, input.CopaymentMethod, input.CopaymentReceiptNumber).
 		Scan(&item.ID, &item.EncounterNumber, &item.PolicyMemberID, &item.ProviderID,
 			&item.EncounterType, &item.EncounterDate, &item.StartedAt,
-			&item.CompletedAt, &item.Status, &item.Notes, &item.CreatedAt, &item.CreatedBy)
+			&item.CompletedAt, &item.Status, &item.Notes, &item.CreatedAt, &item.CreatedBy,
+			&item.CopaymentAmount, &item.CopaymentMethod, &item.CopaymentReceiptNumber)
 	if err != nil {
 		return nil, fmt.Errorf("start service encounter: %w", err)
 	}
