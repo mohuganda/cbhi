@@ -39,3 +39,6 @@ deployment-assets/
 backend/.vscode/
 backend/.pytest_cache/
 backend/db
+
+# Local development seed data (test-only; not part of the application)
+scripts/dev-seed.sql
