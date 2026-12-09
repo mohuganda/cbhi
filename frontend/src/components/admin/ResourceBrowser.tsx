@@ -3,6 +3,7 @@ import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
 import { ListPage, ListPageFooter, PageHeading, TablePagination, TableSearch, TABLE_PAGE_SIZES, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import { Add, Edit, Filter, Group, Location, Plan, Security, TrashCan, UserFollow, UserMultiple } from "@carbon/icons-react";
@@ -138,8 +139,9 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     if (openOperations) onOpenOperations();
   }
 
+  const confirm = useConfirm();
   async function deleteRows(records = selectedRows) {
-    if (deleting || !records.length || !window.confirm(`Delete ${records.length} selected ${singular}${records.length === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
+    if (deleting || !records.length || !(await confirm({ title: `Delete ${records.length} ${singular}${records.length === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
     setDeleting(true); setError(""); setNotice("");
     try {
       const result = await deleteRecords(resource.toLowerCase() as DeletableResource, records.map((row) => row.id));

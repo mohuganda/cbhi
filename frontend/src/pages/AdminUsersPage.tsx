@@ -4,7 +4,7 @@ import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator, roleLabel } from "../utils/permissions";
 import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
-import { AppLayout } from "../components/layout/AppLayout";
+import { AppLayout, useConfirm } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
@@ -193,8 +193,9 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const { pageItems: pageUsers, pager: usersPager } = usePagination(visibleUsers, `${sectionQuery}|${statusFilter}`);
   const allVisibleSelected = pageUsers.length > 0 && pageUsers.every((user) => selected.includes(user.id));
 
+  const confirm = useConfirm();
   async function deleteSelectedUsers() {
-    if (deletingUsers || !selectedUsers.length || !window.confirm(`Delete ${selectedUsers.length} selected user(s)? Records will be retained in the database.`)) return;
+    if (deletingUsers || !selectedUsers.length || !(await confirm({ title: `Delete ${selectedUsers.length} user${selectedUsers.length === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
     setDeletingUsers(true); setUsersError(""); setNotice("");
     try {
       const result = await deleteRecords("users", selectedUsers.map((user) => user.uuid));

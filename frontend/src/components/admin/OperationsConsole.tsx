@@ -1,4 +1,5 @@
 import { TableSearch } from "../layout/ListPage";
+import { useConfirm } from "../layout/AppLayout";
 import { useMemo, useState } from "react";
 import { Button, InlineNotification, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Checkmark, Code, Renew } from "@carbon/icons-react";
@@ -71,8 +72,9 @@ export function OperationsConsole({ searchQuery, onSearchChange, canAdminister =
     setError("");
   }
 
+  const confirm = useConfirm();
   async function execute() {
-    if (selected.method === "DELETE" && !window.confirm("Delete this record? It will be retained in the database.")) return;
+    if (selected.method === "DELETE" && !(await confirm({ title: "Delete this record?", body: "It will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
     setRunning(true);
     setError("");
     setResponse("");

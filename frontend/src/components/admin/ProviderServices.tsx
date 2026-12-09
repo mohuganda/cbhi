@@ -1,5 +1,6 @@
 import { RegistrationHeader } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
@@ -47,9 +48,10 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   finally { setLoading(false); }
  }, []);
  useEffect(() => { void load(); }, [load]);
+ const confirm = useConfirm();
  async function deleteSelected() {
   const count = selectedItems.length;
-  if (!count || deleting || !window.confirm(`Delete ${count} selected provider service${count === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
+  if (!count || deleting || !(await confirm({ title: `Delete ${count} provider service${count === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
   setDeleting(true); setError(""); setSuccess("");
   try {
    const result = await deleteRecords("provider-services", selectedItems.map((item) => item.id));

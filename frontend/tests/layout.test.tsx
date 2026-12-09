@@ -312,3 +312,13 @@ test('the Audit Logs section is for Scheme Administrators', () => {
  const clerk = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:2,user_uuid:'c',username:'clerk',roles:['SCHEME_USER']},initialSection:'Dashboard'}));
  assert.ok(!clerk.includes('aria-label="Audit Logs"'), 'menu hidden for scheme users');
 });
+
+import { ConfirmProvider, useConfirm } from '../src/components/layout/AppLayout';
+
+test('the shared confirmation renders nothing until asked, and confirms nothing without a provider', async () => {
+ assert.equal(renderToStaticMarkup(h(ConfirmProvider, null, h('p', null, 'page'))), '<p>page</p>');
+ let ask: ReturnType<typeof useConfirm> | undefined;
+ const Probe = () => { ask = useConfirm(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.equal(await ask!({ title: 'Delete?' }), false);
+});

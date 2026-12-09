@@ -1,9 +1,10 @@
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
+import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem } from "@carbon/react";
 import { Building, Calendar, Money, Wallet, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
 import "./AdministrativeCosts.css";
@@ -26,9 +27,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
-  const [deleting, setDeleting] = useState<AdministrativeCost[]>([]);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const confirm = useConfirm();
   const [monthFilter, setMonthFilter] = useState("all");
   const [facilityFilter, setFacilityFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -43,21 +42,22 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
     setNotice(`Costs for ${formatMonth(cost.month)} saved for ${cost.organisation_name}.`);
     setOpen(false); setEditing(null); setBusy(false); setSelected([]);
   }
-  async function remove() {
-    if (!deleting.length || deleteBusy) return;
-    setDeleteBusy(true); setDeleteError("");
+  // Asks first; the dialog shows progress and any error, and records deleted before a failure leave the list.
+  async function remove(records: AdministrativeCost[]) {
+    if (!records.length) return;
     const removed: number[] = [];
-    try {
-      for (const cost of deleting) { await deleteAdministrativeCost(cost.id); removed.push(cost.id); }
-      setNotice(deleting.length === 1 ? `Costs for ${formatMonth(deleting[0].month)} deleted.` : `${deleting.length} financial records deleted.`);
-      setDeleting([]); setSelected([]);
-    } catch (cause) { setDeleteError(cause instanceof Error ? cause.message : "Could not delete costs."); }
-    finally {
-      setCosts(current => current.filter(cost => !removed.includes(cost.id)));
-      setDeleting(current => current.filter(cost => !removed.includes(cost.id)));
-      setDeleteBusy(false);
-    }
+    const deleted = await confirm({
+      title: records.length === 1 ? "Delete financial record?" : `Delete ${records.length} financial records?`,
+      body: `${records.length === 1 ? `Delete costs for ${formatMonth(records[0].month)} at ${records[0].details?.facility_name ?? records[0].organisation_name}?` : `Delete the ${records.length} selected records?`} This removes the costs and revenue entries in ${records.length === 1 ? "this record" : "these records"}.`,
+      confirmLabel: "Delete", busyLabel: "Deleting…", danger: true,
+      action: async () => {
+        try { for (const cost of records) if (!removed.includes(cost.id)) { await deleteAdministrativeCost(cost.id); removed.push(cost.id); } }
+        finally { setCosts(current => current.filter(cost => !removed.includes(cost.id))); }
+      },
+    });
+    if (deleted) { setNotice(records.length === 1 ? `Costs for ${formatMonth(records[0].month)} deleted.` : `${records.length} financial records deleted.`); setSelected([]); }
   }
+
   const lines = costs.flatMap(ledgerLines);
   const months = [...new Set(lines.map(line => line.cost.month))].sort((a, b) => b.localeCompare(a));
   const facilities = [...new Set(lines.map(line => line.facility))].sort((a, b) => a.localeCompare(b));
@@ -85,10 +85,6 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
     {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
       <FinancialCostForm record={editing} onSaved={saved} onCancel={() => { if (!busy) setOpen(false); }} onBusyChange={setBusy} />
     </RegistrationModal>}
-    {deleting.length > 0 && <Modal open danger size="sm" modalHeading={deleting.length === 1 ? "Delete financial record?" : `Delete ${deleting.length} financial records?`} primaryButtonText={deleteBusy ? "Deleting…" : "Delete"} secondaryButtonText="Cancel" primaryButtonDisabled={deleteBusy} preventCloseOnClickOutside onRequestClose={() => { if (!deleteBusy) setDeleting([]); }} onRequestSubmit={() => void remove()}>
-      <p>{deleting.length === 1 ? `Delete costs for ${formatMonth(deleting[0].month)} at ${deleting[0].details?.facility_name ?? deleting[0].organisation_name}?` : `Delete the ${deleting.length} selected records?`} This removes the costs and revenue entries in {deleting.length === 1 ? "this record" : "these records"}.</p>
-      {deleteError && <InlineNotification kind="error" title="Could not delete record" subtitle={deleteError} hideCloseButton />}
-    </Modal>}
     <section className="financial-ledger-filters" aria-label="Filter and manage financial records">
       <div className="filter-control"><Calendar size={16} /><Select id="administrative-costs-month-filter" labelText="Month" hideLabel size="md" value={monthFilter} onChange={event => setMonthFilter(event.target.value)}><SelectItem value="all" text="All months" />{months.map(month => <SelectItem key={month} value={month} text={formatMonth(month)} />)}</Select></div>
       <div className="filter-control"><Building size={16} /><Select id="administrative-costs-facility-filter" labelText="Facility" hideLabel size="md" value={facilityFilter} onChange={event => setFacilityFilter(event.target.value)}><SelectItem value="all" text="All facilities" />{facilities.map(facility => <SelectItem key={facility} value={facility} text={facility} />)}</Select></div>
@@ -105,7 +101,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
         {selectedCosts.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => openEditor(selectedCosts[0])}>Edit</Button>}
         {/* Delete is disabled for now. */}
-        {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button> */}
+        {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => void remove(selectedCosts)}>Delete</Button> */}
         <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
 
     </div>}

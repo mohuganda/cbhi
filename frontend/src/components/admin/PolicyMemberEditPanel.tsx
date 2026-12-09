@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
 import { Close, Save, UserFollow } from "@carbon/icons-react";
 import { FormActions } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { enrollPolicyMember, listMemberPolicyEnrollments, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes, updatePolicyMember } from "../../api/resources";
 import type { MemberRecord, PolicyEnrollmentRecord, PolicyRecord, PrincipalPolicyMember, RelationshipTypeRecord } from "../../api/resources";
 
@@ -71,8 +72,9 @@ export function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }:
     finally { setSaving(false); }
   }
 
+  const confirm = useConfirm();
   async function deleteEnrollment() {
-    if (!selected || saving || !window.confirm("Delete this enrollment? Its record will be retained in the database.")) return;
+    if (!selected || saving || !(await confirm({ title: "Delete this enrollment?", body: "Its record will be retained in the database.", confirmLabel: "Delete enrollment", danger: true }))) return;
     setSaving(true); setError("");
     try { await deleteRecord("policy-members", selected.id); onUpdated(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete enrollment."); }
