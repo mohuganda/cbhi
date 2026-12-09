@@ -276,7 +276,7 @@ h1 { margin: 0; color: #153c30; font: 700 clamp(28px, 3vw, 39px) "IBM Plex Sans"
 
 .alert { position: relative; margin-bottom: 18px; padding: 14px 45px 14px 17px; border-radius: 10px; display: flex; gap: 6px; flex-direction: column; font-size: 13px; }
 .alert button { position: absolute; right: 14px; top: 10px; border: 0; background: transparent; color: inherit; font-size: 22px; }
-.error-alert { color: #7a302e; background: #fbecea; border: 1px solid #f1d1cd; }.success-alert { color: #225c43; background: #e9f7ee; border: 1px solid #cce8d6; }
+.error-alert { color: #7a302e; background: #fbecea; border: 1px solid #f1d1cd; }
 
 form { display: flex; flex-direction: column; gap: 18px; }
 .form-section { background: white; border: 1px solid #dfe7e3; border-radius: 13px; overflow: hidden; box-shadow: 0 5px 22px rgb(25 60 48 / 4%); }
@@ -392,7 +392,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .dependant-list { margin-top: 20px; }.dependant-list > div { padding: 15px 0; display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 14px; border-top: 1px solid #e0e0e0; }.dependant-list > div > span { width: 42px; height: 42px; display: grid; place-items: center; color: #a93900; background: #fff0e5; border-radius: 50%; font-weight: 600; }.dependant-list small { display: block; margin-top: 4px; color: #6f6f6f; }.dependant-list b { color: #198038; font-size: 12px; text-transform: uppercase; }
 .member-empty-copy, .member-empty-panel p { margin: 16px 0 0; color: #6f6f6f; }
 .member-portal-state { min-height: calc(100vh - 54px); display: grid; place-content: center; justify-items: center; gap: 10px; color: #525252; }.member-portal-state.error button { padding: 10px 18px; color: #fff; background: #f4510b; border: 0; }.member-portal-spinner { color: #f4510b; animation: member-spin 1s linear infinite; } @keyframes member-spin { to { transform: rotate(360deg); } }
-.member-portal-notice { margin: 12px 0 -8px; padding: 12px 16px; display: flex; justify-content: space-between; color: #8a2f00; background: #fff0e5; border-left: 3px solid #f4510b; }.member-portal-notice button { color: inherit; background: none; border: 0; font-size: 20px; }
+
 .encounter-modal-backdrop { position: fixed; z-index: 10000; inset: 0; padding: 24px; display: grid; place-items: center; background: rgb(22 22 22 / 48%); }
 .encounter-modal { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; background: #fff; box-shadow: 0 16px 48px rgb(0 0 0 / 25%); }
 .encounter-modal > header { padding: 20px 22px 16px; display: flex; justify-content: space-between; border-bottom: 1px solid #e0e0e0; }.encounter-modal > header small { color: #e65300; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }.encounter-modal > header h2 { margin-top: 5px; color: #161616; font: 600 21px "IBM Plex Sans", sans-serif; }.encounter-modal > header p { margin: 5px 0 0; color: #6f6f6f; font-size: 12px; }.encounter-modal > header button { align-self: flex-start; color: #525252; background: transparent; border: 0; font-size: 25px; cursor: pointer; }
@@ -819,3 +819,6 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 
 .audit-changes { width: 100%; border-collapse: collapse; font-size: 0.8125rem; margin-top: 0.5rem; table-layout: fixed; }
 .audit-changes th, .audit-changes td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--cds-border-subtle, #e0e0e0); overflow-wrap: anywhere; vertical-align: top; }
+/* Toasts: stacked at the top right, under the top bar and above dialogs. */
+.toast-stack { position: fixed; top: 64px; right: 16px; z-index: 9500; display: grid; gap: 8px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+.toast-stack .cds--toast-notification { width: 100%; margin: 0; pointer-events: auto; }

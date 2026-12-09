@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, InlineNotification, PasswordInput } from "@carbon/react";
 import { changePassword } from "../../api/auth";
 import { RegistrationModal, RegistrationHeader } from "../layout/Registration";
+import { useToast } from "../layout/AppLayout";
 
 export function AccountPasswordModal({ onClose }: { onClose: () => void }) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -9,19 +10,19 @@ export function AccountPasswordModal({ onClose }: { onClose: () => void }) {
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  const toast = useToast();
 
   return <RegistrationModal layout="user" open onClose={() => { if (!busy) onClose(); }} size="sm">
     <div className="group-create-panel">
       <RegistrationHeader eyebrow="Your account" title="Reset password" description="Enter your current password and choose a new password." onClose={onClose} busy={busy} />
-      {success ? <><InlineNotification kind="success" title="Password updated successfully." hideCloseButton /><Button onClick={onClose}>Done</Button></> : <form onSubmit={async (event) => {
+      <form onSubmit={async (event) => {
         event.preventDefault();
         if (busy) return;
         setError("");
         if (newPassword !== confirmation) { setError("New passwords do not match."); return; }
         if (new TextEncoder().encode(newPassword).length > 72) { setError("New password must be at most 72 bytes."); return; }
         setBusy(true);
-        try { await changePassword(currentPassword, newPassword); setCurrentPassword(""); setNewPassword(""); setConfirmation(""); setSuccess(true); }
+        try { await changePassword(currentPassword, newPassword); setCurrentPassword(""); setNewPassword(""); setConfirmation(""); toast.success("Password updated successfully."); onClose(); }
         catch (failure) { setError(failure instanceof Error ? failure.message : "Could not update password."); }
         finally { setBusy(false); }
       }}>
@@ -30,7 +31,7 @@ export function AccountPasswordModal({ onClose }: { onClose: () => void }) {
         <PasswordInput id="account-new-password" labelText="New password" helperText="Use at least 8 characters." autoComplete="new-password" minLength={8} required value={newPassword} disabled={busy} onChange={(event) => setNewPassword(event.target.value)} />
         <PasswordInput id="account-confirm-password" labelText="Confirm new password" autoComplete="new-password" required value={confirmation} disabled={busy} onChange={(event) => setConfirmation(event.target.value)} />
         <div className="member-form-actions"><Button kind="secondary" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Reset password"}</Button></div>
-      </form>}
+      </form>
     </div>
   </RegistrationModal>;
 }

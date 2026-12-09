@@ -3,6 +3,7 @@ import { formatNumber } from "../utils/numberFormat";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Renew, Search as SearchIcon } from "@carbon/icons-react";
 import { MemberActions } from "../components/admin/MemberActions";
+import { useToast } from "../components/layout/AppLayout";
 import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, listMembers, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
 const copaymentMethods = {
@@ -44,7 +45,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   const [tab, setTab] = useState<Tab>("Coverage & eligibility");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
   const [serviceQuery, setServiceQuery] = useState("");
   const [startingEncounter, setStartingEncounter] = useState(false);
   const [savingEncounter, setSavingEncounter] = useState(false);
@@ -125,7 +126,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
       });
       setStartingEncounter(false);
       setEncounterStartedToday(true);
-      setNotice(`Encounter started at ${encounter.provider_name}.`);
+      toast.success(`Encounter started at ${encounter.provider_name}.`);
       await loadEncounter(); setTab("Utilization");
     } catch (cause) {
       setEncounterError(cause instanceof Error ? cause.message : "Could not start the encounter.");
@@ -155,8 +156,8 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
 
   async function changeEncounterStatus(status: "COMPLETED" | "CANCELLED") {
     if (!encounter || !window.confirm(`${status === "COMPLETED" ? "Complete" : "Cancel"} this encounter?`)) return;
-    try { const updated = await updateEncounterStatus(encounter.id, status, createdBy); setEncounter(updated); setNotice(`Encounter ${updated.encounter_number} ${status.toLowerCase()}.`); await loadEncounter(); }
-    catch (cause) { setNotice(cause instanceof Error ? cause.message : "Could not update the encounter."); }
+    try { const updated = await updateEncounterStatus(encounter.id, status, createdBy); setEncounter(updated); toast.success(`Encounter ${updated.encounter_number} ${status.toLowerCase()}.`); await loadEncounter(); }
+    catch (cause) { toast.error("Could not update the encounter", cause instanceof Error ? cause.message : undefined); }
   }
 
   const toolbar = <div className="member-portal-toolbar"><button onClick={onBack}><ArrowLeft size={18} /> Back to members</button><span>Member dashboard</span></div>;
@@ -172,11 +173,11 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
         <div className="member-identity-actions">{SHOW_INSURANCE_CARD && policies.length > 1 && <label className="member-card-package">Card package<select aria-label="Insurance card package" value={policies.some((policy) => String(policy.id) === cardPolicyID) ? cardPolicyID : String(activePolicy?.id ?? "")} onChange={(event) => setCardPolicyID(event.target.value)}>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name}</option>)}</select></label>}{SHOW_INSURANCE_CARD && <button disabled={generatingCard || !policies.length} onClick={async () => {
           setGeneratingCard(true);
           try { await downloadInsuranceCard(member.id, member.number, policies.some((policy) => String(policy.id) === cardPolicyID) ? Number(cardPolicyID) : activePolicy?.id); }
-          catch (cause) { setNotice(cause instanceof Error ? cause.message : "Could not generate insurance card."); }
+          catch (cause) { toast.error("Could not generate the insurance card", cause instanceof Error ? cause.message : undefined); }
           finally { setGeneratingCard(false); }
         }}>{generatingCard ? "Generating card…" : "Download insurance card"}</button>}<button className="member-portal-primary" disabled={!eligibility.eligible || !policies.length || encounterStartedToday} title={eligibility.encounter_active ? "This member already has an active encounter" : encounterStartedToday ? "This member already has an encounter for today" : undefined} onClick={() => { setEncounterError(""); setStartingEncounter(true); }}>{eligibility.encounter_active ? "Encounter active" : encounterStartedToday ? "Encounter recorded" : "Start encounter"}</button></div>
       </div>
-      <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { setNotice(message); load(); }} />
+      <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { toast.success(message); load(); }} />
       <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", ...(member.is_principal ? ["Dependants"] : [])] as Tab[]).map((item) => <button key={item} className={activeTab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
       </section>
       {startingEncounter && <div className="encounter-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setStartingEncounter(false); }}><section className="encounter-modal" role="dialog" aria-modal="true" aria-labelledby="encounter-title"><header><div><small>Service delivery</small><h2 id="encounter-title">Start encounter</h2><p>Create an in-progress encounter for {name}.</p></div><button aria-label="Close encounter form" onClick={() => setStartingEncounter(false)}>×</button></header><form onSubmit={submitEncounter}>{encounterError && <div className="encounter-form-error">{encounterError}</div>}<label>Package<span className="required-mark" aria-hidden="true">*</span><select name="policy_id" defaultValue={activePolicy?.id} required>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name} · {policy.policy_code}</option>)}</select></label><label>Encounter type<span className="required-mark" aria-hidden="true">*</span><select name="encounter_type" defaultValue="OUTPATIENT" required><option value="OUTPATIENT">Outpatient</option><option value="INPATIENT">Inpatient</option><option value="EMERGENCY">Emergency</option><option value="MATERNITY">Maternity</option><option value="DIAGNOSTIC">Diagnostic</option><option value="PHARMACY">Pharmacy</option></select></label>
@@ -190,8 +191,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
         <label>Receipt number<input name="copayment_receipt_number" maxLength={64} placeholder="Required if a copayment was received" /></label>
         <label className="encounter-notes">Notes<textarea name="notes" rows={3} placeholder="Optional encounter notes" /></label><p className="encounter-provider-note">The provider is assigned automatically from the selected package&apos;s organisation.</p><footer><button type="button" onClick={() => setStartingEncounter(false)}>Cancel</button><button className="member-portal-primary" disabled={savingEncounter}>{savingEncounter ? "Starting…" : "Start encounter"}</button></footer></form></section></div>}
       {addingService && encounter && <div className="encounter-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAddingService(false); }}><section className="encounter-modal" role="dialog" aria-modal="true" aria-labelledby="service-title"><header><div><h2 id="service-title">Add service</h2><p>Record a covered service delivered to {name}.</p></div><button aria-label="Close service form" onClick={() => setAddingService(false)}>×</button></header><form onSubmit={submitUtilization}>{utilizationError && <div className="encounter-form-error">{utilizationError}</div>}<label>Eligible service<span className="required-mark" aria-hidden="true">*</span><select name="policy_service_id" required value={chosenService} disabled={priceLoading} onChange={(event) => setChosenService(event.target.value)}><option value="">{priceLoading ? "Loading service costs…" : "Select service"}</option>{pricedServices.map((service) => <option key={service.policy_service_id} value={service.policy_service_id}>{service.service_name} · {service.service_code}</option>)}</select></label><div className="utilization-form-row"><label>Quantity<span className="required-mark" aria-hidden="true">*</span><QuantityInput /></label><label>Unit amount (UGX)<input aria-label="Unit amount (UGX)" readOnly value={selectedPricedService ? selectedPricedService.unit_amount.toLocaleString("en-UG", { minimumFractionDigits: 2 }) : ""} /></label></div><label>Authorization number<input name="authorization_number" placeholder="Required only for authorized services" /></label><label>Notes<textarea name="notes" rows={2} placeholder="Optional service notes" /></label><footer><button type="button" onClick={() => setAddingService(false)}>Cancel</button><button className="member-portal-primary" disabled={savingService || priceLoading || !selectedPricedService}>{savingService ? "Recording…" : "Record service"}</button></footer></form></section></div>}
-      {notice && <div className="member-portal-notice">{notice}<button aria-label="Dismiss" onClick={() => setNotice("")}>×</button></div>}
-      {activeTab === "Utilization" && encounter?.status === "COMPLETED" && <div className="invoice-download-bar"><div><strong>Encounter completed</strong><span>The invoice is ready for download.</span></div><button className="member-portal-primary" onClick={() => downloadEncounterInvoice(encounter.id, encounter.encounter_number).catch((cause: Error) => setNotice(cause.message))}>Download invoice PDF</button></div>}
+      {activeTab === "Utilization" && encounter?.status === "COMPLETED" && <div className="invoice-download-bar"><div><strong>Encounter completed</strong><span>The invoice is ready for download.</span></div><button className="member-portal-primary" onClick={() => downloadEncounterInvoice(encounter.id, encounter.encounter_number).catch((cause: Error) => toast.error("Could not download the invoice", cause.message))}>Download invoice PDF</button></div>}
 
       {activeTab === "Coverage & eligibility" && <>
         {/*<section className="member-portal-card eligibility-card"><small>Current eligibility</small><h2>{eligibility.eligible ? "Eligible" : "Not eligible"}</h2><p>{eligibility.eligible ? <>Member has an active enrollment under the <strong>{activePolicy?.name}</strong>.</> : eligibility.reason === "MEMBER_INACTIVE" ? "This member is inactive and cannot receive covered services." : "No active policy enrollment was found for this member."}</p><div className="eligibility-rules"><div><span>Enrollment</span><strong>{eligibility.eligible ? "Active" : "Inactive"}</strong></div><div><span>Policy</span><strong>{activePolicy ? "Active" : "Not active"}</strong></div><div><span>Waiting period</span><strong>{services.length ? "Satisfied" : eligibility.eligible ? "Pending or no services" : "—"}</strong></div></div></section>*/}

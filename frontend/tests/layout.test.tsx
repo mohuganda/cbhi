@@ -294,3 +294,15 @@ test('the Audit Logs section is for Scheme Administrators', () => {
  const clerk = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:2,user_uuid:'c',username:'clerk',roles:['SCHEME_USER']},initialSection:'Dashboard'}));
  assert.ok(!clerk.includes('aria-label="Audit Logs"'), 'menu hidden for scheme users');
 });
+
+import { ToastProvider, TOAST_TIMEOUTS, useToast } from '../src/components/layout/AppLayout';
+
+test('toasts render in one live region, close on their own, and are dropped without a provider', () => {
+ const html = renderToStaticMarkup(h(ToastProvider, null, h('p', null, 'page')));
+ assert.match(html, /<p>page<\/p><div class="toast-stack" aria-live="polite"><\/div>/);
+ assert.ok(TOAST_TIMEOUTS.success > 0 && TOAST_TIMEOUTS.error > TOAST_TIMEOUTS.success, 'errors stay longer than successes');
+ let api: ReturnType<typeof useToast> | undefined;
+ const Probe = () => { api = useToast(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.doesNotThrow(() => api!.success('saved'));
+});

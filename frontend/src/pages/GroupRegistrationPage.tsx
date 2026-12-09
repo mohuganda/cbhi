@@ -4,6 +4,7 @@ import { listActiveGroupTypes, registerGroup } from "../api/groups";
 import { listLocations } from "../api/locations";
 import type { GroupMemberInput, GroupRegistrationPayload, GroupType, Location } from "../types/api";
 import { apiErrorFields } from "../api/client";
+import { useToast } from "../components/layout/AppLayout";
 import { apiFieldErrors, checkContactFields, contactBlurHandler, type FieldErrors } from "../validation";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -52,7 +53,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const clearFieldError = (name: string) => setFieldErrors((current) => ({ ...current, [name]: "" }));
-  const [success, setSuccess] = useState<{ name: string; number: string } | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     listActiveGroupTypes()
@@ -90,7 +91,6 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setSuccess(null);
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
     const data = new FormData(form);
@@ -137,7 +137,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
 
       setSubmitting(true);
       const created = await registerGroup(payload);
-      setSuccess({ name: created.group_name, number: created.facility_group_number });
+      toast.success("Group registered", `${created.group_name} (${created.facility_group_number}) was created successfully.`);
       form.reset();
       setMembershipRevision(value => value + 1);
       setMembers([]);
@@ -178,7 +178,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
           </div>
 
           {error && <div className="alert error-alert" role="alert"><strong>Registration needs attention</strong><span>{error}</span><button onClick={() => setError(null)} aria-label="Dismiss">×</button></div>}
-          {success && <div className="alert success-alert" role="status"><strong>Group registered</strong><span>{success.name} ({success.number}) was created successfully.</span><button onClick={() => setSuccess(null)} aria-label="Dismiss">×</button></div>}
+
 
           <form onSubmit={handleSubmit}>
             <FormSection number="01" title="Group details" description="Core identity and registration information.">

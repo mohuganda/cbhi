@@ -5,6 +5,7 @@ import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Mo
 import { Building, Calendar, Money, Wallet, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
+import { useToast } from "../layout/AppLayout";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
 import "./AdministrativeCosts.css";
 import { costCategories, downloadFinancialLedgerCSV, formatMonth, ledgerLines } from "./financialRecordsCSV";
@@ -24,7 +25,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   const [costs, setCosts] = useState<AdministrativeCost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
   const [selected, setSelected] = useState<number[]>([]);
   const [deleting, setDeleting] = useState<AdministrativeCost[]>([]);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -40,7 +41,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   useEffect(load, []);
   function saved(cost: AdministrativeCost) {
     setCosts(current => [...current.filter(row => row.id !== cost.id), cost].sort((a,b) => b.month.localeCompare(a.month) || a.organisation_name.localeCompare(b.organisation_name)));
-    setNotice(`Costs for ${formatMonth(cost.month)} saved for ${cost.organisation_name}.`);
+    toast.success("Financial records updated", `Costs for ${formatMonth(cost.month)} saved for ${cost.organisation_name}.`);
     setOpen(false); setEditing(null); setBusy(false); setSelected([]);
   }
   async function remove() {
@@ -49,7 +50,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
     const removed: number[] = [];
     try {
       for (const cost of deleting) { await deleteAdministrativeCost(cost.id); removed.push(cost.id); }
-      setNotice(deleting.length === 1 ? `Costs for ${formatMonth(deleting[0].month)} deleted.` : `${deleting.length} financial records deleted.`);
+      toast.success("Financial records updated", deleting.length === 1 ? `Costs for ${formatMonth(deleting[0].month)} deleted.` : `${deleting.length} financial records deleted.`);
       setDeleting([]); setSelected([]);
     } catch (cause) { setDeleteError(cause instanceof Error ? cause.message : "Could not delete costs."); }
     finally {
@@ -81,7 +82,6 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   return <ListPage className="administrative-costs-page actions-table-page">
     <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div></PageHeading>
     {error && <InlineNotification kind="error" title="Could not load financial records" subtitle={error} lowContrast onClose={() => setError("")} />}
-    {notice && <InlineNotification kind="success" title="Financial records updated" subtitle={notice} lowContrast onClose={() => setNotice("")} />}
     {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
       <FinancialCostForm record={editing} onSaved={saved} onCancel={() => { if (!busy) setOpen(false); }} onBusyChange={setBusy} />
     </RegistrationModal>}

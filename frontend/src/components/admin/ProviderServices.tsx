@@ -1,6 +1,7 @@
 import { RegistrationHeader } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
+import { useToast } from "../layout/AppLayout";
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -29,7 +30,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [loading, setLoading] = useState(true);
  const [error, setError] = useState("");
  const [formError, setFormError] = useState("");
- const [success, setSuccess] = useState("");
+ const toast = useToast();
  const [open, setOpen] = useState(false);
  const [saving, setSaving] = useState(false);
  const [deleting, setDeleting] = useState(false);
@@ -50,12 +51,12 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  async function deleteSelected() {
   const count = selectedItems.length;
   if (!count || deleting || !window.confirm(`Delete ${count} selected provider service${count === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
-  setDeleting(true); setError(""); setSuccess("");
+  setDeleting(true); setError("");
   try {
    const result = await deleteRecords("provider-services", selectedItems.map((item) => item.id));
    setSelectedIDs([]);
-   if (result.deleted) setSuccess(`${result.deleted} provider service${result.deleted === 1 ? "" : "s"} deleted.`);
-   if (result.errors.length) setError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+   if (result.deleted) toast.success(`${result.deleted} provider service${result.deleted === 1 ? "" : "s"} deleted.`);
+   if (result.errors.length) toast.error(`${result.errors.length} deletion${result.errors.length === 1 ? "" : "s"} failed`, result.errors[0]);
    await load();
   } finally { setDeleting(false); }
  }
@@ -72,7 +73,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
     provider_id: provider.id, service_cost: serviceCost, effective_from: value("effective_from"), effective_to: value("effective_to") || null, remarks: value("remarks") || null,
     ...(mode === "existing" ? { service_id: serviceID } : { service_code: value("service_code"), service_name: value("service_name"), service_type: value("service_type"), description: value("description") || null })
    }) });
-   setOpen(false); setSuccess("Service and cost saved."); await load();
+   setOpen(false); toast.success("Service and cost saved."); await load();
   } catch (cause) { setFormError(cause instanceof Error ? cause.message : "Could not save service."); }
   finally { setSaving(false); }
  }
@@ -95,10 +96,9 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
    <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
    <div className="filter-control"><Filter size={16} /><Select id="provider-services-filter" labelText="Services filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
-   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setFormError(""); setSuccess(""); setServiceID(null); setCostText(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
+   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setFormError(""); setServiceID(null); setCostText(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
   </div></PageHeading>
   {error && <><InlineNotification kind="error" title="Could not load services" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
-  {success && <InlineNotification kind="success" title={success} onClose={() => setSuccess("")} />}
   {!loading && !error && !providers.length && <p className="resource-page-note">No active provider is linked to your assigned organisation. A provider must be linked before you can add services.</p>}
   {open && <RegistrationModal layout="entity" open={open} size="md" preventCloseOnClickOutside onClose={() => { if (!saving) setOpen(false); }}>
    <div className="member-create-panel entity-registration-panel">
