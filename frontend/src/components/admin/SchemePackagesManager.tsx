@@ -5,7 +5,7 @@ import { listOrganisationServices, listPolicies, listSchemeServices, registerPol
 import { deleteRecord } from "../../api/delete";
 import { FormSection } from "../layout/Registration";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
-import { SelectedServicesList } from "./PolicyCreatePanel";
+import { SelectedServicesList, serviceOptionLabel } from "./PolicyCreatePanel";
 import { premiumSummary } from "./SchemePackagesPanel";
 import "./SchemePackagesManager.css";
 
@@ -84,7 +84,7 @@ export function PackageCard({ initial, catalog, loadingServices, servicesError, 
       <Select size="sm" id={`${prefix}-frequency`} form={CARD_FORM} labelText="Payment frequency" value={draft.payment_frequency} onChange={set("payment_frequency")} required disabled={saving}>{frequencies.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>
       <div className="scheme-package-card-wide" id={`${prefix}-services`}>
         {/* Searchable: type part of a service name or code to narrow the list. */}
-        <FilterableMultiSelect<ServiceOption> id={`${prefix}-services-menu`} titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} placeholder={loadingServices ? "Loading provider services…" : catalog.length ? "Search services by name or code" : "No services available"} items={catalog} itemToString={(item) => item ? `${item.service_name} (${item.service_code})` : ""} selectedItems={selected} onChange={({ selectedItems }) => setServices(selectedItems ?? [])} selectionFeedback="fixed" disabled={saving || loadingServices || !!servicesError || catalog.length === 0} invalid={servicesInvalid} invalidText="Select at least one service." size="sm" />
+        <FilterableMultiSelect<ServiceOption> id={`${prefix}-services-menu`} titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} placeholder={loadingServices ? "Loading provider services…" : catalog.length ? "Search services by name or code" : "No services available"} items={catalog} itemToString={(item) => item ? serviceOptionLabel(item) : ""} selectedItems={selected} onChange={({ selectedItems }) => setServices(selectedItems ?? [])} selectionFeedback="fixed" disabled={saving || loadingServices || !!servicesError || catalog.length === 0} invalid={servicesInvalid} invalidText="Select at least one service." size="sm" />
         {servicesError && <p className="scheme-package-card-note error">Could not load services: {servicesError}</p>}
         {!loadingServices && !servicesError && catalog.length === 0 && <p className="scheme-package-card-note">The facility's provider offers no current services. Add services under the provider before adding packages.</p>}
       </div>

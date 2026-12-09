@@ -43,7 +43,8 @@ type PolicyPremium struct {
 }
 
 type ServiceOption struct {
-	ID          int64  `json:"id"`
-	ServiceCode string `json:"service_code"`
-	ServiceName string `json:"service_name"`
+	ID          int64    `json:"id"`
+	ServiceCode string   `json:"service_code"`
+	ServiceName string   `json:"service_name"`
+	ServiceCost *float64 `json:"service_cost,omitempty"`
 }

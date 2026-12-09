@@ -58,7 +58,7 @@ export function listMemberPolicyEnrollments(memberID: number) { return getJSON<P
 export function updatePolicyMember(id: number, payload: Record<string, unknown>) { return getJSON<PolicyEnrollmentRecord>(`/api/v1/policy-members/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
 export function listResourceLocations(page = 1, pageSize = 25) { return listLocationPage(page, pageSize); }
 
-export type ServiceOption = { id: number; service_code: string; service_name: string };
+export type ServiceOption = { id: number; service_code: string; service_name: string; service_cost?: number | null };
 export function listServices() { return getJSON<ServiceOption[]>("/api/v1/services"); }
 
 export function listSchemeServices(schemeID: number) { return getJSON<ServiceOption[]>(`/api/v1/schemes/${schemeID}/services`); }

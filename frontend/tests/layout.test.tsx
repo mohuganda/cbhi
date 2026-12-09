@@ -241,7 +241,7 @@ test('package details list every service in a scrollable list', () => {
 
 import { SelectedServicesList } from '../src/components/admin/PolicyCreatePanel';
 test('package form lists the selected services with a way to remove each', () => {
- const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC' }];
+ const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR', service_cost: 1500 }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC', service_cost: 2000.5 }];
  const html = renderToStaticMarkup(h(SelectedServicesList, { services, onRemove: () => {}, onClear: () => {} }));
  assert.match(html, /Selected services <span>2<\/span>/);
  assert.ok(html.indexOf('Antenatal care') < html.indexOf('X-ray'), 'sorted by name');
@@ -250,6 +250,21 @@ test('package form lists the selected services with a way to remove each', () =>
  const empty = renderToStaticMarkup(h(SelectedServicesList, { services: [], onRemove: () => {}, onClear: () => {} }));
  assert.match(empty, /No services selected yet/);
  assert.ok(!empty.includes('Clear all'));
+});
+
+test('package form shows each selected service cost and their total', () => {
+ const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR', service_cost: 1500 }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC', service_cost: 2000.5 }];
+ const html = renderToStaticMarkup(h(SelectedServicesList, { services, onRemove: () => {}, onClear: () => {} }));
+ assert.match(html, /UGX 1,500\.00/);
+ assert.match(html, /UGX 2,000\.50/);
+ assert.match(html, /Total services cost/);
+ assert.match(html, /<strong>UGX 3,500\.50<\/strong>/);
+ assert.doesNotMatch(html, /without a set cost/);
+
+ const unpriced = renderToStaticMarkup(h(SelectedServicesList, { services: [{ id: 3, service_name: 'Lab', service_code: 'LAB' }], onRemove: () => {}, onClear: () => {} }));
+ assert.match(unpriced, /Cost not set/);
+ assert.match(unpriced, /excludes 1 without a set cost/);
+ assert.match(unpriced, /<strong>UGX 0\.00<\/strong>/);
 });
 
 import { mergeServiceCatalog } from '../src/components/admin/PolicyCreatePanel';
