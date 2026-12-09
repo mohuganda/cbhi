@@ -12,6 +12,8 @@ export type AdministrativeCost = {
   organisation_name: string;
   month: string;
   amount: number;
+  /** Missing only from responses of older servers. */
+  created_at?: string;
   updated_at: string;
 };
 export function listAdministrativeCosts() {

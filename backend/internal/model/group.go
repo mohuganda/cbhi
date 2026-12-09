@@ -32,6 +32,18 @@ type Group struct {
 	UpdatedAt           time.Time   `json:"updated_at"`
 	UpdatedBy           *string     `json:"updated_by,omitempty"`
 	IsCurrent           bool        `json:"is_current"`
+	// Address is the group's primary location, used to pre-fill a new member's location.
+	Address *GroupLocation `json:"address,omitempty"`
+}
+
+type GroupLocation struct {
+	Country   *string `json:"country,omitempty"`
+	SubRegion *string `json:"sub_region,omitempty"`
+	District  *string `json:"district,omitempty"`
+	County    *string `json:"county,omitempty"`
+	SubCounty *string `json:"subcounty,omitempty"`
+	Parish    *string `json:"parish,omitempty"`
+	Village   *string `json:"village,omitempty"`
 }
 
 type GroupAddress struct {

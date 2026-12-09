@@ -7,7 +7,7 @@ export type GroupRecord = {
   total_members?: number | null;
   male_members?: number | null;
   female_members?: number | null;
- id: number; group_number: string; facility_group_number: string; group_name: string; organisation_unit_id?: number; facility_name?: string; group_type_id: number; registration_date?: string; registration_number?: string; phone_number?: string; email?: string; status: string; is_current: boolean };
+ id: number; group_number: string; facility_group_number: string; group_name: string; organisation_unit_id?: number; facility_name?: string; group_type_id: number; registration_date?: string; registration_number?: string; phone_number?: string; email?: string; status: string; is_current: boolean; address?: { country?: string; sub_region?: string; district?: string; county?: string; subcounty?: string; parish?: string; village?: string } };
 export type OrganisationRecord = { id: number; code: string; name: string; type_id: number; type_name: string; parent?: number; location?: number; registration_number?: string; tax_identification_number?: string; phone_number?: string; email?: string; registration_date?: string; created_by?: string; created_at?: string };
 export type OrganisationType = { id: number; code: string; name: string };
 export type SchemeRecord = { id: number; scheme_code: string; name: string; scheme_type: string; description?: string; registration_number?: string; start_date?: string; end_date?: string; status: string; is_active: boolean; organisation_id: number; organisation_name: string };
