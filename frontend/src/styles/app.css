@@ -1,6 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap');
 /* Right-hand detail and form panels take a quarter of the screen width. */
-:root { --side-panel-width: 25vw; --breadcrumb-height: 32px; }
+:root { --side-panel-width: 25vw; --breadcrumb-height: 40px; }
 
 :root { font-family: "IBM Plex Sans", sans-serif; color: #18352c; background: #f4f7f5; font-synthesis: none; }
 * { box-sizing: border-box; }
@@ -821,19 +821,18 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 .encounter-dialog-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 /* Wraps a modal form to notice edits without changing its layout. */
 .registration-modal-content { display: contents; }
-/* Breadcrumb above each page: same background as the page, links in the app's orange. */
-.admin-breadcrumb { box-sizing: border-box; height: var(--breadcrumb-height); margin: 0; padding: 16px 24px 0; background: transparent; }
-/* An open side panel runs from the top bar, beside the breadcrumb rather than under it. */
+/* Breadcrumb above each page, with links in the app's orange. */
+.admin-breadcrumb { box-sizing: border-box; height: var(--breadcrumb-height); margin: 0; padding: 0 24px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; background: #fff; border-bottom: 1px solid #e2dcd6; transition: margin-right .28s ease; }
+/* The breadcrumb is a bar of its own. An open side panel runs from the top bar beside it, and pushes it aside like the page. */
 .admin-breadcrumb + .resource-browser .resource-context { top: calc(-1 * var(--breadcrumb-height)); }
-.admin-breadcrumb:has(+ .resource-browser .resource-context.open) { padding-right: calc(var(--side-panel-width) + 24px); }
-.admin-breadcrumb:has(+ .resource-browser) { background: #faf9f7; }
+.admin-breadcrumb:has(+ .resource-browser .resource-context.open), .admin-breadcrumb:has(+ .admin-content > .context-panel.open) { margin-right: var(--side-panel-width); }
+.admin-breadcrumb + .admin-content > .context-panel { margin-top: calc(-1 * var(--breadcrumb-height)); }
 .admin-breadcrumb .cds--breadcrumb { display: flex; flex-wrap: wrap; align-items: center; }
 .admin-breadcrumb .cds--breadcrumb-item { display: inline-flex; align-items: center; }
 .admin-breadcrumb .cds--breadcrumb-item, .admin-breadcrumb .cds--breadcrumb-item a { font-size: 12px; }
 .admin-breadcrumb .cds--breadcrumb-item a { color: #e65300; text-decoration: none; }
 .admin-breadcrumb .cds--breadcrumb-item a:hover, .admin-breadcrumb .cds--breadcrumb-item a:focus { color: #b84300; text-decoration: underline; }
 .admin-breadcrumb .cds--breadcrumb-item--current { color: #525252; }
-.admin-breadcrumb + .resource-browser { padding-top: 12px; }
 /* Page headings: the title keeps room to read, and the search and filters wrap below it when space runs out. */
 .users-heading { flex-wrap: wrap; }
 .users-heading > div:first-child { flex: 1 1 260px; min-width: 240px; }
