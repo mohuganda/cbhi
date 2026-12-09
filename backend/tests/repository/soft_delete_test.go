@@ -57,6 +57,10 @@ func TestSoftDeletePostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE group_address(id bigint, group_id bigint, country text, sub_region text, district text, county text, subcounty text, parish text, village text, is_primary boolean, effective_start_date timestamp)`)
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
  INSERT INTO user_organization VALUES(7,1,'ACTIVE',CURRENT_DATE,NULL),(1,1,'ACTIVE',CURRENT_DATE,NULL),(2,2,'ACTIVE',CURRENT_DATE,NULL)`)
 	if err != nil {

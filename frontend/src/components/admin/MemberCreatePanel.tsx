@@ -32,6 +32,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [affiliation, setAffiliation] = useState(dependentOf ? "household" : "group");
+  const [groupNumber, setGroupNumber] = useState("");
   const [selectedPackage, setSelectedPackage] = useState("");
   const [principal, setPrincipal] = useState(!dependentOf);
   const [selectedPrincipal, setSelectedPrincipal] = useState("");
@@ -66,8 +67,11 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     let cancelled = false;
     setAddress(emptyAddress());
     setAddressType("RESIDENTIAL");
-    getMemberRegistrationDetails(principalID).then(({ address: residence }) => {
-      if (cancelled || !residence) return;
+    getMemberRegistrationDetails(principalID).then(({ address: residence, group_assignment: principalGroup }) => {
+      if (cancelled) return;
+      // A dependant joins the principal member's group.
+      if (principalGroup?.group_number) { setAffiliation("group"); setGroupNumber(principalGroup.group_number); }
+      if (!residence) return;
       setAddress({
         country: residence.country || "Uganda",
         sub_region: residence.sub_region ?? "",
@@ -100,6 +104,12 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       }
     }
     return [...options].sort();
+  }
+  // A member who joins a group takes the group's address as their location.
+  function selectGroup(value: string) {
+    setGroupNumber(value);
+    const location = groups.find((group) => group.group_number === value)?.address;
+    if (location) setAddress({ ...emptyAddress(), ...Object.fromEntries(levels.map((level) => [level, location[level] ?? ""])), country: location.country || "Uganda" } as Record<Level, string>);
   }
   function updateAddress(level: Level, value: string) { const position = levels.indexOf(level); setAddress((current) => ({ ...current, ...Object.fromEntries(levels.slice(position + 1).map((child) => [child, ""])), [level]: value })); }
   function choosePackage(id: string) {
@@ -146,7 +156,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       <RadioButton id={`${controlPrefix}-affiliation-group`} labelText="Group" value="group" />
       <RadioButton id={`${controlPrefix}-affiliation-household`} labelText="Individual" value="household" />
     </RadioButtonGroup>
-    {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" disabled={loadingGroups} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`} />)}</Select>}
+    {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" value={groupNumber} onChange={(event) => selectGroup(event.target.value)} disabled={loadingGroups || loadingResidence} required><SelectItem value="" text={loadingResidence ? "Loading principal member's group…" : loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groupNumber && !loadingGroups && !groups.some((group) => group.group_number === groupNumber) && <SelectItem value={groupNumber} text={groupNumber} />}{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`} />)}</Select>}
     <NationalitySelect id="member-nationality" value={nationality} onChange={(next) => { setNationality(next); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} />
     <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="member-first-name" name="first_name" labelText="First name" required />

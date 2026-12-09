@@ -16,7 +16,11 @@ var ErrGroupFacilityRequired = errors.New("an active facility assignment is requ
 const groupColumns = `id, uuid, group_number, group_name, group_type_id,
 	registration_date, registration_number, phone_number, email, status,
 	created_at, created_by, updated_at, updated_by, is_current, total_members, male_members, female_members,
-	organisation_unit_id, (SELECT unit.org_unit_name FROM organisation_unit_hierrachy unit WHERE unit.id = "group".organisation_unit_id), facility_group_sequence`
+	organisation_unit_id, (SELECT unit.org_unit_name FROM organisation_unit_hierrachy unit WHERE unit.id = "group".organisation_unit_id), facility_group_sequence,
+	(SELECT json_build_object('country', address.country, 'sub_region', address.sub_region, 'district', address.district,
+		'county', address.county, 'subcounty', address.subcounty, 'parish', address.parish, 'village', address.village)
+		FROM group_address address WHERE address.group_id = "group".id
+		ORDER BY address.is_primary DESC, address.effective_start_date DESC, address.id DESC LIMIT 1)`
 
 type GroupRepository struct {
 	db DBTX
@@ -176,7 +180,7 @@ func scanGroup(row rowScanner) (*model.Group, error) {
 		&group.GroupTypeID, &group.RegistrationDate, &group.RegistrationNumber,
 		&group.PhoneNumber, &group.Email, &group.Status, &group.CreatedAt,
 		&group.CreatedBy, &group.UpdatedAt, &group.UpdatedBy, &group.IsCurrent, &group.TotalMembers, &group.MaleMembers, &group.FemaleMembers,
-		&group.OrganisationUnitID, &group.FacilityName, &sequence,
+		&group.OrganisationUnitID, &group.FacilityName, &sequence, &group.Address,
 	); err != nil {
 		return nil, err
 	}

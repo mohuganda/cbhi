@@ -5,6 +5,8 @@ import "./OrganisationHierarchyPicker.css";
 
 type Props = {
   label?: string;
+  /** Shows the required mark; every current use needs a selection. */
+  required?: boolean;
   helpText?: string;
   selectedName?: string;
   emptyText?: string;
@@ -16,7 +18,7 @@ type Props = {
   onRetry: () => void;
 };
 
-export function OrganisationHierarchyPicker({ label = "Facility", helpText = "Select a facility.", selectedName, emptyText = "No active organisations are available in your scope.", units, selectedID, onSelect, loading, error, onRetry }: Props) {
+export function OrganisationHierarchyPicker({ label = "Facility", required = true, helpText = "Select a facility.", selectedName, emptyText = "No active organisations are available in your scope.", units, selectedID, onSelect, loading, error, onRetry }: Props) {
   const panelID = useId();
   const pickerRef = useRef<HTMLFieldSetElement>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -105,7 +107,9 @@ export function OrganisationHierarchyPicker({ label = "Facility", helpText = "Se
   }
 
   return <fieldset ref={pickerRef} className="organisation-hierarchy-picker" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
-    <legend>{label}</legend>
+    <legend>{label}{required && <span className="required-mark" aria-hidden="true">*</span>}</legend>
+    {/* The panel floats over the fields below instead of pushing them down. */}
+    <div className="organisation-hierarchy-anchor">
     <button type="button" className="organisation-hierarchy-heading" aria-expanded={open} aria-controls={panelID} onClick={togglePicker}>
       <span>{selected?.org_unit_name ?? selectedName ?? "Select organisation"}</span><span aria-hidden="true">{open ? "▴" : "▾"}</span>
     </button>
@@ -119,6 +123,7 @@ export function OrganisationHierarchyPicker({ label = "Facility", helpText = "Se
           : <ul className="organisation-hierarchy-tree">{roots.map((unit) => branch(unit, new Set()))}</ul>}
       </div>
     </div>}
+    </div>
     <p className="organisation-hierarchy-help">{helpText}</p>
   </fieldset>;
 }

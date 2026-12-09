@@ -98,23 +98,24 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <div className="financial-ledger-actions users-heading-actions">
         <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
         <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visibleLines.length} onClick={() => downloadFinancialLedgerCSV(visibleLines)}>Export CSV</Button>
-        <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Add costs</Button>
+        <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Generate Report</Button>
       </div>
     </section>
     {selected.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
       <strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
         {selectedCosts.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => openEditor(selectedCosts[0])}>Edit</Button>}
-        <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button>
+        {/* Delete is disabled for now. */}
+        {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button> */}
         <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
 
     </div>}
     <section className="resource-table-wrap administrative-cost-table" aria-label="Financial ledger" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Month</th><th>Facility</th><th>Scheme</th><th>Health facility</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
+      <table className="resource-table"><thead><tr><th>{/* Select all is hidden: no action follows it. */}{/* <Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /> */}</th><th>Month</th><th>Created at</th><th>Facility</th><th>Scheme</th><th>Health facility</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
         <tbody>{!loading && pageItems.map(line => {
           const isSelected = selected.includes(line.cost.id);
           return <tr key={line.key} className={`financial-ledger-row${isSelected ? " selected" : ""}`} onClick={() => toggle(line.cost.id, !isSelected)}>
             <td onClick={event => event.stopPropagation()}><Checkbox id={`administrative-cost-line-${line.key}`} labelText={`Select costs for ${formatMonth(line.cost.month)} at ${line.facility}`} hideLabel checked={isSelected} onChange={(_, data) => toggle(line.cost.id, data.checked)} /></td>
-            <td>{line.month}</td><td>{line.facility}</td><td>{line.scheme}</td><td>{line.cost.organisation_name}</td>
+            <td>{line.month}</td><td>{line.createdAt}</td><td>{line.facility}</td><td>{line.scheme}</td><td>{line.cost.organisation_name}</td>
             <td><span className={`financial-entry-tag ${line.costCategory === "Revenue" ? "revenue" : "cost"}`}>{line.costCategory}</span></td>
             <td>{line.type}</td><td>{line.revenueCategory}</td><td>{line.revenueSource}</td><td>{REPORT_CATEGORY}</td>
             <td className="financial-amount">{currency(line.amount)}</td>
@@ -122,7 +123,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
         })}</tbody>
       </table>
       {loading && <div className="resource-empty" role="status"><Wallet size={28} /><p>Loading administrative costs…</p></div>}
-      {!loading && !visibleLines.length && <div className="resource-empty"><Wallet size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
+      {!loading && !visibleLines.length && <div className="resource-empty"><Wallet size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Generate Report to create a record."}</p></div>}
       {!loading && error && <Button size="sm" kind="ghost" onClick={load}>Reload records</Button>}
     </section>
     <ListPageFooter>{pager}</ListPageFooter>
@@ -206,7 +207,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
         <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || revenueKeys.length>=100} onClick={()=>{setRevenueKeys(keys=>[...keys,nextRevenueKey]);setNextRevenueKey(key=>key+1);}}>Add revenue entry</Button>
       </FormSection>
       </div>
-      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save financial details"}</Button></FormActions>
+      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save report"}</Button></FormActions>
     </RegistrationForm>
   </div>;
 }

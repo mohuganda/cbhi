@@ -21,7 +21,7 @@ func NewAdministrativeCostRepository(db DBTX) *AdministrativeCostRepository {
 
 func (r *AdministrativeCostRepository) List(ctx context.Context, userID int64) ([]model.AdministrativeCost, error) {
 	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`
- SELECT cost.id, cost.organisation_unit_id, unit.org_unit_name, to_char(cost.month,'YYYY-MM'), cost.amount, CASE WHEN cost.details IS NULL THEN NULL ELSE cost.details || jsonb_build_object('scheme_id',COALESCE(s.id::text,cost.scheme_key),'scheme_name',s.name,'facility_name',unit.org_unit_name) END, cost.updated_at
+ SELECT cost.id, cost.organisation_unit_id, unit.org_unit_name, to_char(cost.month,'YYYY-MM'), cost.amount, CASE WHEN cost.details IS NULL THEN NULL ELSE cost.details || jsonb_build_object('scheme_id',COALESCE(s.id::text,cost.scheme_key),'scheme_name',s.name,'facility_name',unit.org_unit_name) END, cost.created_at, cost.updated_at
  FROM administrative_cost cost JOIN accessible scope ON scope.id=cost.organisation_unit_id
  JOIN organisation_unit_hierrachy unit ON unit.id=cost.organisation_unit_id
  LEFT JOIN scheme s ON s.id::text=cost.scheme_key
@@ -33,7 +33,7 @@ func (r *AdministrativeCostRepository) List(ctx context.Context, userID int64) (
 	costs := make([]model.AdministrativeCost, 0)
 	for rows.Next() {
 		var cost model.AdministrativeCost
-		if err := rows.Scan(&cost.ID, &cost.OrganisationUnitID, &cost.OrganisationName, &cost.Month, &cost.Amount, &cost.Details, &cost.UpdatedAt); err != nil {
+		if err := rows.Scan(&cost.ID, &cost.OrganisationUnitID, &cost.OrganisationName, &cost.Month, &cost.Amount, &cost.Details, &cost.CreatedAt, &cost.UpdatedAt); err != nil {
 			return nil, err
 		}
 		costs = append(costs, cost)
@@ -76,16 +76,16 @@ func (r *AdministrativeCostRepository) SaveDetails(ctx context.Context, userID i
  ), updated AS (
  UPDATE administrative_cost cost SET amount=$3,details=CASE WHEN $4::jsonb IS NULL THEN NULL ELSE $4::jsonb || jsonb_build_object('period_date',COALESCE(cost.details->>'period_date',to_char(cost.created_at,'YYYY-MM-DD'))) END,updated_by=$1,updated_at=CURRENT_TIMESTAMP
  FROM organisation WHERE cost.id=$7 AND cost.organisation_unit_id=organisation.id
- RETURNING cost.id,cost.organisation_unit_id,cost.month,cost.amount,cost.details,cost.updated_at
+ RETURNING cost.id,cost.organisation_unit_id,cost.month,cost.amount,cost.details,cost.created_at,cost.updated_at
  ), inserted AS (
  INSERT INTO administrative_cost(organisation_unit_id,month,amount,created_by,updated_by,details,scheme_key,facility_key)
  SELECT id,$2::date,$3,$1,$1,CASE WHEN $4::jsonb IS NULL THEN NULL ELSE $4::jsonb || jsonb_build_object('period_date',to_char(CURRENT_DATE,'YYYY-MM-DD')) END,$5,$6 FROM organisation WHERE $7::bigint=0
- RETURNING id,organisation_unit_id,month,amount,details,updated_at
+ RETURNING id,organisation_unit_id,month,amount,details,created_at,updated_at
  ), saved AS (
  SELECT * FROM updated UNION ALL SELECT * FROM inserted
- ) SELECT saved.id,saved.organisation_unit_id,organisation.org_unit_name,to_char(saved.month,'YYYY-MM'),saved.amount,CASE WHEN saved.details IS NULL THEN NULL ELSE saved.details || jsonb_build_object('scheme_name',s.name,'facility_name',organisation.org_unit_name) END,saved.updated_at
+ ) SELECT saved.id,saved.organisation_unit_id,organisation.org_unit_name,to_char(saved.month,'YYYY-MM'),saved.amount,CASE WHEN saved.details IS NULL THEN NULL ELSE saved.details || jsonb_build_object('scheme_name',s.name,'facility_name',organisation.org_unit_name) END,saved.created_at,saved.updated_at
  FROM saved JOIN organisation ON organisation.id=saved.organisation_unit_id
- LEFT JOIN scheme s ON s.id::text=COALESCE(saved.details->>'scheme_id','')`, userID, month+"-01", amount, payload, scheme, facility, recordID).Scan(&cost.ID, &cost.OrganisationUnitID, &cost.OrganisationName, &cost.Month, &cost.Amount, &cost.Details, &cost.UpdatedAt)
+ LEFT JOIN scheme s ON s.id::text=COALESCE(saved.details->>'scheme_id','')`, userID, month+"-01", amount, payload, scheme, facility, recordID).Scan(&cost.ID, &cost.OrganisationUnitID, &cost.OrganisationName, &cost.Month, &cost.Amount, &cost.Details, &cost.CreatedAt, &cost.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrAdministrativeCostOrganisation
 	}

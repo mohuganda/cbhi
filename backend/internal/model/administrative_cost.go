@@ -9,6 +9,7 @@ type AdministrativeCost struct {
 	Month              string            `json:"month"`
 	Amount             float64           `json:"amount"`
 	Details            *FinancialDetails `json:"details,omitempty"`
+	CreatedAt          time.Time         `json:"created_at"`
 	UpdatedAt          time.Time         `json:"updated_at"`
 }
 

@@ -128,10 +128,11 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   </RegistrationModal>}
   {selectedItems.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
    <strong>{selectedItems.length} service{selectedItems.length > 1 ? "s" : ""} selected</strong>
-   <Button kind="danger--ghost" size="sm" disabled={deleting} onClick={() => void deleteSelected()}>{deleting ? "Deleting…" : "Delete"}</Button>
+   {/* Delete is disabled for now. */}
+   {/* <Button kind="danger--ghost" size="sm" disabled={deleting} onClick={() => void deleteSelected()}>{deleting ? "Deleting…" : "Delete"}</Button> */}
    <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelectedIDs([])}>×</button>
   </div>}
-  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th><Checkbox id="provider-services-select-all" labelText={allPageSelected ? "Unselect all" : "Select all"} hideLabel checked={allPageSelected} disabled={!pageItems.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedIDs.includes(item.id) ? "selected" : ""} onClick={() => toggle(item.id, !selectedIDs.includes(item.id))}>
+  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>{/* Select all is hidden: no action follows it. */}{/* <Checkbox id="provider-services-select-all" labelText={allPageSelected ? "Unselect all" : "Select all"} hideLabel checked={allPageSelected} disabled={!pageItems.length} onChange={(_, data) => toggleAll(data.checked)} /> */}</th><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedIDs.includes(item.id) ? "selected" : ""} onClick={() => toggle(item.id, !selectedIDs.includes(item.id))}>
    <td onClick={(event) => event.stopPropagation()}><Checkbox id={`provider-service-${item.id}`} labelText={`Select ${item.service_name}`} hideLabel checked={selectedIDs.includes(item.id)} onChange={(_, { checked }) => toggle(item.id, checked)} /></td>
    <td>{item.service_code}</td><td>{item.service_name}</td><td>{item.provider_name}</td><td>{cost(item.service_cost)}</td><td>{item.effective_from}</td><td>{item.status}</td>
   </tr>)}</tbody></table>

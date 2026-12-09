@@ -69,7 +69,7 @@
 
 /* List view matches the other tables: selection toolbar, row selection and a shared table style. */
 .administrative-costs-page .administrative-cost-table { overflow-x: auto; background: #fff; border: 1px solid #e2dcd6; }
-.resource-browser.administrative-costs-page .administrative-cost-table .resource-table:has(th:nth-child(10)) { min-width: 1500px; }
+.resource-browser.administrative-costs-page .administrative-cost-table .resource-table:has(th:nth-child(10)) { min-width: 1620px; }
 .administrative-cost-table .resource-table td { vertical-align: middle; }
 .administrative-cost-table .resource-table tbody tr { cursor: pointer; }
 .administrative-cost-table .resource-table tbody tr:nth-child(even) td { background: #fff; }
@@ -96,7 +96,7 @@
 .administrative-cost-form .financial-entry-add.cds--btn .cds--btn__icon { position: static; order: -1; margin: 0; width: 14px; height: 14px; fill: currentColor; }
 .administrative-cost-form .member-form-section { display: flex; flex-direction: column; }
 .administrative-cost-form .administrative-cost-form-note { margin: 0 10px 10px; padding: 0; color: #6f6963; font-size: 10px; line-height: 1.5; }
-/* Filters, search, Export CSV and Add costs share one row on laptop and desktop screens. Each filter keeps a
+/* Filters, search, Export CSV and Generate Report share one row on laptop and desktop screens. Each filter keeps a
    readable width and the search box gives way first; long facility names are shortened with "…". */
 .financial-ledger-filters { margin-bottom: 12px; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .financial-ledger-filters > .filter-control { flex: 0 0 140px; }
