@@ -6,21 +6,37 @@ import { Button, MultiSelect, InlineNotification, Select, SelectItem, TextArea, 
 import { ArrowRight, Close, Gift, Information, Plan as Security } from "@carbon/icons-react";
 import "./PolicyCreatePanel.css";
 import { listSchemes, listSchemeServices, registerPolicy, updatePackage, type PackageDetails, type ServiceOption, type SchemeRecord } from "../../api/resources";
+import { formatAmount } from "../../utils/numberFormat";
+
+/** A service's name, code and current cost, as shown in the service pickers. */
+export function serviceOptionLabel(service: ServiceOption) {
+  return `${service.service_name} (${service.service_code}) · ${service.service_cost == null ? "cost not set" : `UGX ${formatAmount(service.service_cost)}`}`;
+}
 
 /** The services picked for the package, each with a button to take it out again. */
 export function SelectedServicesList({ services, onRemove, onClear, disabled = false }: { services: ServiceOption[]; onRemove: (id: number) => void; onClear: () => void; disabled?: boolean }) {
   const sorted = [...services].sort((a, b) => a.service_name.localeCompare(b.service_name));
+  const priced = services.filter((service): service is ServiceOption & { service_cost: number } => typeof service.service_cost === "number" && Number.isFinite(service.service_cost));
+  const total = priced.reduce((sum, service) => sum + service.service_cost, 0);
+  const unpriced = services.length - priced.length;
   return <section className="selected-services" aria-labelledby="selected-services-heading">
     <header>
       <h4 id="selected-services-heading">Selected services <span>{services.length}</span></h4>
       {services.length > 0 && <Button kind="ghost" size="sm" type="button" disabled={disabled} onClick={onClear}>Clear all</Button>}
     </header>
-    {sorted.length ? <ul tabIndex={0} aria-label="Selected services">
-      {sorted.map((service) => <li key={service.id}>
-        <div><strong>{service.service_name}</strong><small>{service.service_code}</small></div>
-        <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={Close} iconDescription={`Remove ${service.service_name}`} tooltipPosition="left" disabled={disabled} onClick={() => onRemove(service.id)} />
-      </li>)}
-    </ul> : <p>No services selected yet. Choose services from the list above.</p>}
+    {sorted.length ? <>
+      <ul tabIndex={0} aria-label="Selected services">
+        {sorted.map((service) => <li key={service.id}>
+          <div><strong>{service.service_name}</strong><small>{service.service_code}</small></div>
+          <span className="service-cost">{service.service_cost == null ? "Cost not set" : `UGX ${formatAmount(service.service_cost)}`}</span>
+          <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={Close} iconDescription={`Remove ${service.service_name}`} tooltipPosition="left" disabled={disabled} onClick={() => onRemove(service.id)} />
+        </li>)}
+      </ul>
+      <footer className="selected-services-total">
+        <span>Total services cost{unpriced > 0 ? ` (excludes ${unpriced} without a set cost)` : ""}</span>
+        <strong>UGX {formatAmount(total)}</strong>
+      </footer>
+    </> : <p>No services selected yet. Choose services from the list above.</p>}
   </section>;
 }
 
@@ -80,7 +96,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
           <Select size="sm" id="policy-scheme" name="scheme_id" labelText="Scheme" value={schemeID} onChange={(event) => { setSchemeID(event.target.value); setCatalog([]); setSelectedServices([]); }} disabled={!!scheme || loading || saving} required><SelectItem value="" text={loading ? "Loading schemes…" : "Select scheme"} />{schemes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={item.name} />)}</Select>
           <TextInput size="sm" id="policy-name" name="name" labelText="Package name" defaultValue={initial?.name} required />
           <TextInput size="sm" id="policy-code" name="policy_code" labelText="Package code" defaultValue={initial?.policy_code} required />
-          <MultiSelect<ServiceOption> id="package-included-services" titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item ? `${item.service_name} (${item.service_code})` : ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
+          <MultiSelect<ServiceOption> id="package-included-services" titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item ? serviceOptionLabel(item) : ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
           <TextInput size="sm" id="policy-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={initial?.effective_date?.slice(0,10) ?? currentLocalDate()} required />
           <TextInput size="sm" id="policy-expiry-date" name="expiry_date" type="date" labelText="Expiry date" defaultValue={initial?.expiry_date?.slice(0,10)} />
           <TextArea id="policy-description" name="description" labelText="Description" defaultValue={initial?.description ?? ""} rows={3} />

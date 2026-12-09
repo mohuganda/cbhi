@@ -245,9 +245,11 @@ var ErrPackageServiceUnavailable = errors.New("selected service is not currently
 func (r *PolicyRepository) ListSchemeServices(ctx context.Context, userID, schemeID int64) ([]model.ServiceOption, error) {
 	// The user sees the services of a scheme in any organisation unit they are
 	// assigned to or that sits below one of their units, as elsewhere in the app.
-	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT DISTINCT s.id,s.service_code,s.service_name`+offeredServicesFor("$2")+`
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT id,service_code,service_name,service_cost FROM (
+ SELECT DISTINCT ON (s.id) s.id,s.service_code,s.service_name,ps.service_cost`+offeredServicesFor("$2")+`
  AND sc.organisation_unit_id IN (SELECT id FROM accessible)
- ORDER BY s.service_name,s.id`, userID, schemeID)
+ ORDER BY s.id,ps.effective_from DESC,ps.id DESC
+) offered ORDER BY service_name,id`, userID, schemeID)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +257,7 @@ func (r *PolicyRepository) ListSchemeServices(ctx context.Context, userID, schem
 	items := []model.ServiceOption{}
 	for rows.Next() {
 		var item model.ServiceOption
-		if err := rows.Scan(&item.ID, &item.ServiceCode, &item.ServiceName); err != nil {
+		if err := rows.Scan(&item.ID, &item.ServiceCode, &item.ServiceName, &item.ServiceCost); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -266,11 +268,13 @@ func (r *PolicyRepository) ListSchemeServices(ctx context.Context, userID, schem
 // ListOrganisationServices lists the services the provider of an organisation
 // unit currently offers: what a package of a scheme registered there may include.
 func (r *PolicyRepository) ListOrganisationServices(ctx context.Context, unitID int64) ([]model.ServiceOption, error) {
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT s.id,s.service_code,s.service_name FROM provider_service ps
+	rows, err := r.db.Query(ctx, `SELECT id,service_code,service_name,service_cost FROM (
+ SELECT DISTINCT ON (s.id) s.id,s.service_code,s.service_name,ps.service_cost FROM provider_service ps
  JOIN provider p ON p.id = ps.provider_id
  JOIN service s ON s.id = ps.service_id
  WHERE p.organisation_unit_id = $1 AND`+offeredProviderServices+`
- ORDER BY s.service_name,s.id`, unitID)
+ ORDER BY s.id,ps.effective_from DESC,ps.id DESC
+) offered ORDER BY service_name,id`, unitID)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +282,7 @@ func (r *PolicyRepository) ListOrganisationServices(ctx context.Context, unitID 
 	items := []model.ServiceOption{}
 	for rows.Next() {
 		var item model.ServiceOption
-		if err := rows.Scan(&item.ID, &item.ServiceCode, &item.ServiceName); err != nil {
+		if err := rows.Scan(&item.ID, &item.ServiceCode, &item.ServiceName, &item.ServiceCost); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
