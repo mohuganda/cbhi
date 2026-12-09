@@ -29,6 +29,15 @@ func (r *AuthRepository) IsActiveAccount(ctx context.Context, userID int64) (boo
 	return active, nil
 }
 
+// RecordLogin keeps the user's last sign-in for access reviews and dormant account checks.
+func (r *AuthRepository) RecordLogin(ctx context.Context, userID int64) error {
+	if _, err := r.db.Exec(ctx, `INSERT INTO user_login_activity (user_id, last_login_at) VALUES ($1, CURRENT_TIMESTAMP)
+		ON CONFLICT (user_id) DO UPDATE SET last_login_at = EXCLUDED.last_login_at`, userID); err != nil {
+		return fmt.Errorf("record sign-in: %w", err)
+	}
+	return nil
+}
+
 func (r *AuthRepository) FindUserByIdentifier(ctx context.Context, identifier string) (*model.User, error) {
 	query := `SELECT ` + userColumns + `
 		FROM "user"

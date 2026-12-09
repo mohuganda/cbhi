@@ -15,7 +15,8 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
-func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string, limits config.RateLimits) *http.Server {
+// dormantDays is when the access review flags an idle account (0: never).
+func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string, limits config.RateLimits, dormantDays int) *http.Server {
 	h := handler.New(db, tokens)
 	reports := reportHandler.New(db)
 	mux := http.NewServeMux()
@@ -68,6 +69,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("GET /api/v1/nationalities", handler.Nationalities(nationalities))
 	handleSchemeAdmin("POST /api/v1/users", h.CreateUser)
 	handleSchemeAdmin("GET /api/v1/users", h.ListUsers)
+	handleSchemeAdmin("GET /api/v1/access-review", h.AccessReview(dormantDays))
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}", h.UpdateUser)
 	handleSchemeAdmin("GET /api/v1/roles", h.ListRoles)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}/role", h.AssignUserRole)

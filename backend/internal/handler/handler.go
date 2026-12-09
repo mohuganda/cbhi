@@ -130,8 +130,14 @@ type AccountChecker interface {
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
 }
 
+// AccessReviewer lists users in scope with their roles and last sign-in.
+type AccessReviewer interface {
+	AccessReview(ctx context.Context, adminID int64, dormantDays int) ([]model.AccessReviewEntry, error)
+}
+
 type Handler struct {
 	accounts             AccountChecker
+	accessReview         AccessReviewer
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -208,6 +214,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 	return &Handler{
 		accounts:             accounts,
+		accessReview:         repository.NewUserRepository(db),
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),
@@ -245,6 +252,10 @@ type OrganisationAccess interface {
 
 func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access OrganisationAccess) *Handler {
 	return &Handler{users: users, organisationAccess: access}
+}
+
+func NewWithAccessReviewer(reviewer AccessReviewer) *Handler {
+	return &Handler{accessReview: reviewer}
 }
 
 func NewWithAccountChecker(accounts AccountChecker) *Handler {

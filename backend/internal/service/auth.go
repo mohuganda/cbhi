@@ -56,6 +56,13 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 	if err != nil {
 		return nil, err
 	}
+	if recorder, ok := s.users.(interface {
+		RecordLogin(context.Context, int64) error
+	}); ok {
+		if err := recorder.RecordLogin(ctx, user.ID); err != nil {
+			return nil, err
+		}
+	}
 	return &model.LoginResult{
 		AccessToken: token, TokenType: "Bearer",
 		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: principal,

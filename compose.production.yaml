@@ -39,6 +39,7 @@ services:
       DATABASE_URL: postgres://cbhi:${CBHI_DATABASE_PASSWORD:?Set the application database password}@database:5432/${POSTGRES_DB:-cbhi}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET of at least 32 characters}
       ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
+      DORMANT_ACCOUNT_DAYS: ${DORMANT_ACCOUNT_DAYS:-90}
       NATIONALITIES: ${NATIONALITIES:-}
       # Browsers reach the API through the frontend nginx on the Compose network,
       # which sets X-Real-IP. Trust Docker's private ranges so each browser gets

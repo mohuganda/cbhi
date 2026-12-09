@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
@@ -322,4 +323,36 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// AccessReview lists who holds which role, with last sign-in and flags.
+// dormant_days overrides the configured threshold for this report.
+func (h *Handler) AccessReview(dormantDays int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		principal, ok := middleware.PrincipalFromContext(r.Context())
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+			return
+		}
+		days := dormantDays
+		if value := r.URL.Query().Get("dormant_days"); value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 1 || parsed > 3650 {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dormant_days must be a whole number from 1 to 3650"})
+				return
+			}
+			days = parsed
+		}
+		if h.accessReview == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "access review is unavailable"})
+			return
+		}
+		entries, err := h.accessReview.AccessReview(r.Context(), principal.UserID, days)
+		if err != nil {
+			slog.Error("access review", "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to build access review"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"dormant_days": days, "users": entries})
+	}
 }

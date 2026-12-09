@@ -2,8 +2,11 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -178,7 +181,8 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*
 
 func (r *UserRepository) List(ctx context.Context, userID int64) ([]model.User, error) {
 	query := AssignedOrganisationHierarchy + `
- SELECT ` + userAccountColumns + `, scoped.organisation_unit_id, scoped.org_unit_name
+ SELECT ` + userAccountColumns + `, scoped.organisation_unit_id, scoped.org_unit_name,
+  (SELECT last_login_at FROM user_login_activity WHERE user_id = "user".id)
  FROM "user"
  JOIN LATERAL (
   SELECT membership.organisation_unit_id, unit.org_unit_name
@@ -202,10 +206,12 @@ func (r *UserRepository) List(ctx context.Context, userID int64) ([]model.User, 
 
 	users := make([]model.User, 0)
 	for rows.Next() {
-		user, err := scanUser(rows)
+		var lastLogin *time.Time
+		user, err := scanUser(rows, &lastLogin)
 		if err != nil {
 			return nil, fmt.Errorf("scan user: %w", err)
 		}
+		user.LastLoginAt = lastLogin
 		users = append(users, *user)
 	}
 	if err := rows.Err(); err != nil {
@@ -318,9 +324,10 @@ func (r *UserRepository) Delete(ctx context.Context, uuid pgtype.UUID) error {
 	return nil
 }
 
-func scanUser(row rowScanner) (*model.User, error) {
+// scanUser reads userColumns, then any extra columns into extra.
+func scanUser(row rowScanner, extra ...any) (*model.User, error) {
 	var user model.User
-	if err := row.Scan(
+	if err := row.Scan(append([]any{
 		&user.ID,
 		&user.UUID,
 		&user.Username,
@@ -341,7 +348,7 @@ func scanUser(row rowScanner) (*model.User, error) {
 		&user.UpdatedAt,
 		&user.OrganisationUnitID,
 		&user.OrganisationUnitName,
-	); err != nil {
+	}, extra...)...); err != nil {
 		return nil, err
 	}
 	return &user, nil
@@ -376,4 +383,149 @@ func (r *UserRepository) checkDuplicateEmail(ctx context.Context, db DBTX, email
 		return ErrDuplicateEmail
 	}
 	return nil
+}
+
+// usersInScope matches users with a current membership inside the units admin $1 can access, as List does.
+const usersInScope = AssignedOrganisationHierarchy + `, scoped AS (
+ SELECT DISTINCT ON (membership.user_id) membership.user_id, unit.org_unit_name
+ FROM user_organization membership
+ JOIN accessible ON accessible.id = membership.organisation_unit_id
+ JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
+ WHERE membership.status = 'ACTIVE' AND membership.effective_from <= CURRENT_DATE
+  AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+ ORDER BY membership.user_id, membership.is_primary DESC, membership.effective_from DESC, membership.id DESC
+) `
+
+// AccessReview lists the users admin $1 can see with their current roles and last sign-in.
+// Accounts idle for dormantDays or more are flagged dormant.
+func (r *UserRepository) AccessReview(ctx context.Context, adminID int64, dormantDays int) ([]model.AccessReviewEntry, error) {
+	rows, err := r.db.Query(ctx, usersInScope+`SELECT target.uuid::text, target.username,
+  concat_ws(' ', NULLIF(trim(target.first_name), ''), NULLIF(trim(target.last_name), '')), COALESCE(target.email, ''),
+  COALESCE(target.status, ''), target.is_active, scoped.org_unit_name, target.created_at::timestamptz, activity.last_login_at,
+  GREATEST(0, floor(EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - COALESCE(activity.last_login_at, activity.tracked_since, target.created_at::timestamptz)) / 86400))::int,
+  COALESCE((SELECT json_agg(json_build_object('role_code', role.role_code, 'role_name', role.role_name,
+      'assigned_at', assignment.assigned_at::timestamptz, 'assigned_by', assignment.assigned_by,
+      'ends_at', assignment.effective_end_date::timestamptz) ORDER BY role.role_name)
+    FROM user_role assignment JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE
+    WHERE assignment.user_id = target.id AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+      AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)), '[]')
+ FROM "user" target JOIN scoped ON scoped.user_id = target.id
+ LEFT JOIN user_login_activity activity ON activity.user_id = target.id
+ WHERE target.is_current = TRUE
+ ORDER BY 10 DESC, target.username`, adminID)
+	if err != nil {
+		return nil, fmt.Errorf("access review: %w", err)
+	}
+	defer rows.Close()
+	entries := []model.AccessReviewEntry{}
+	for rows.Next() {
+		var entry model.AccessReviewEntry
+		var assignments []byte
+		if err := rows.Scan(&entry.UserUUID, &entry.Username, &entry.FullName, &entry.Email, &entry.Status, &entry.IsActive,
+			&entry.OrganisationUnitName, &entry.CreatedAt, &entry.LastLoginAt, &entry.InactiveDays, &assignments); err != nil {
+			return nil, fmt.Errorf("scan access review: %w", err)
+		}
+		if err := json.Unmarshal(assignments, &entry.Assignments); err != nil {
+			return nil, fmt.Errorf("decode role assignments: %w", err)
+		}
+		entry.Flags = accessReviewFlags(entry, dormantDays)
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}
+
+func accessReviewFlags(entry model.AccessReviewEntry, dormantDays int) []string {
+	flags := []string{}
+	active := entry.IsActive && strings.EqualFold(entry.Status, "active")
+	if active && dormantDays > 0 && entry.InactiveDays >= dormantDays {
+		flags = append(flags, model.FlagDormant)
+	}
+	if entry.LastLoginAt == nil {
+		flags = append(flags, model.FlagNeverSignedIn)
+	}
+	if !active && len(entry.Assignments) > 0 {
+		flags = append(flags, model.FlagInactiveWithRoles)
+	}
+	if active && len(entry.Assignments) == 0 {
+		flags = append(flags, model.FlagNoRoles)
+	}
+	return flags
+}
+
+// DormantResult lists the usernames a dormant account run deactivated, and those
+// it kept because they are the last active Scheme Administrator.
+type DormantResult struct {
+	Deactivated []string
+	Kept        []string
+}
+
+const dormantActor = "system:dormant-accounts"
+
+// activeAdministrator matches active users holding a current Scheme Administrator role.
+const activeAdministrator = `SELECT 1 FROM "user" holder
+ JOIN user_role assignment ON assignment.user_id = holder.id
+ JOIN role ON role.id = assignment.role_id AND role.is_current = TRUE AND role.role_code = '` + model.RoleSchemeAdministrator + `'
+ WHERE holder.is_current = TRUE AND holder.is_active = TRUE AND LOWER(holder.status) = 'active'
+ AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+ AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)`
+
+// DeactivateDormant deactivates active accounts with no sign-in for at least days
+// (counted from creation, or from when sign-ins began to be recorded).
+func (r *UserRepository) DeactivateDormant(ctx context.Context, days int) (DormantResult, error) {
+	var result DormantResult
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return result, errors.New("deactivate dormant accounts: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return result, fmt.Errorf("begin dormant deactivation: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, `SELECT target.id, target.username FROM "user" target
+		LEFT JOIN user_login_activity activity ON activity.user_id = target.id
+		WHERE target.is_current = TRUE AND target.is_active = TRUE AND LOWER(target.status) = 'active'
+		AND COALESCE(activity.last_login_at, activity.tracked_since, target.created_at::timestamptz) < CURRENT_TIMESTAMP - make_interval(days => $1)
+		ORDER BY target.id FOR UPDATE OF target`, days)
+	if err != nil {
+		return result, fmt.Errorf("find dormant accounts: %w", err)
+	}
+	type candidate struct {
+		id       int64
+		username string
+	}
+	var candidates []candidate
+	for rows.Next() {
+		var c candidate
+		if err := rows.Scan(&c.id, &c.username); err != nil {
+			rows.Close()
+			return result, fmt.Errorf("scan dormant account: %w", err)
+		}
+		candidates = append(candidates, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return result, fmt.Errorf("find dormant accounts: %w", err)
+	}
+	for _, c := range candidates {
+		// The last active administrator is kept so someone can still sign in and manage users.
+		var last bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (`+activeAdministrator+` AND holder.id = $1)
+			AND NOT EXISTS (`+activeAdministrator+` AND holder.id <> $1)`, c.id).Scan(&last); err != nil {
+			return result, fmt.Errorf("check administrators: %w", err)
+		}
+		if last {
+			result.Kept = append(result.Kept, c.username)
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE "user" SET is_active = FALSE, status = 'inactive', updated_by = $2,
+			updated_at = CURRENT_TIMESTAMP WHERE id = $1`, c.id, dormantActor); err != nil {
+			return result, fmt.Errorf("deactivate %s: %w", c.username, err)
+		}
+		result.Deactivated = append(result.Deactivated, c.username)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return result, fmt.Errorf("commit dormant deactivation: %w", err)
+	}
+	return result, nil
 }

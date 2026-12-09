@@ -276,3 +276,27 @@ test('a new scheme collects packages inline and sends them with the scheme', () 
  assert.match(card, /New package/);
  assert.match(card, /Add to scheme/);
 });
+
+import { accessReviewCSV } from '../src/components/admin/AccessReview';
+
+test('the access review CSV has one row per role', () => {
+ const user = {user_uuid:'u',username:'lira, officer',full_name:'Lira Officer',email:'l@x.ug',status:'active',is_active:true,organisation_unit_name:'Lira',created_at:'2026-01-01T00:00:00Z',last_login_at:null,inactive_days:120};
+ const csv = accessReviewCSV([
+  {...user, flags:['dormant','never_signed_in'], assignments:[{role_code:'SCHEME_USER',role_name:'Scheme User',assigned_at:'2026-01-02T00:00:00Z',assigned_by:'solema',ends_at:null},{role_code:'SCHEME_ADMINISTRATOR',role_name:'Scheme Administrator',assigned_at:'2026-01-02T00:00:00Z',assigned_by:'solema',ends_at:null}]},
+  {...user, username:'none', flags:['no_roles'], assignments:[]},
+ ]).replace('﻿','').split('\r\n');
+ assert.equal(csv.length, 4);
+ assert.equal(csv[0], 'Username,Full name,Email,Organisation unit,Status,Last sign-in,Idle days,Role,Assigned,Assigned by,Ends,Flags');
+ assert.ok(csv[1].startsWith('"lira, officer",Lira Officer,l@x.ug,Lira,active,,120,Scheme User,'), csv[1]);
+ assert.ok(csv[1].endsWith(',solema,,Dormant; No sign-in recorded'), csv[1]);
+ assert.ok(csv[2].includes(',Scheme Administrator,'), csv[2]);
+ assert.ok(csv[3].startsWith('none,') && csv[3].endsWith(',,,,,No roles'), csv[3]);
+});
+
+test('the Access Review section is for Scheme Administrators', () => {
+ const admin = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']},initialSection:'Access Review'}));
+ assert.ok(admin.includes('Download it to recertify access'), 'access review page');
+ assert.ok(admin.includes('aria-label="Access Review"'), 'navigation entry');
+ const clerk = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:2,user_uuid:'c',username:'clerk',roles:['SCHEME_USER']},initialSection:'Access Review'}));
+ assert.ok(!clerk.includes('aria-label="Access Review"'), 'no navigation entry for scheme users');
+});

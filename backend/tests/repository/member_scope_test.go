@@ -105,3 +105,65 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 		t.Fatalf("search must not escape region: %v", err)
 	}
 }
+
+// Access review scope and flags, and the dormant account job, on temporary tables.
+func TestAccessReviewAndDormantAccounts(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE user_organization(id bigserial,user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date,is_primary boolean DEFAULT TRUE);
+ CREATE TEMP TABLE "user"(id bigint,uuid uuid DEFAULT gen_random_uuid(),username text,first_name text,last_name text,email text,status text DEFAULT 'active',
+  is_active boolean DEFAULT TRUE,is_current boolean DEFAULT TRUE,created_at timestamp DEFAULT CURRENT_TIMESTAMP - interval '200 days',updated_by text,updated_at timestamp);
+ CREATE TEMP TABLE role(id bigint,role_code text,role_name text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE user_role(user_id bigint,role_id bigint,effective_start_date timestamp DEFAULT CURRENT_TIMESTAMP - interval '1 day',effective_end_date timestamp,
+  assigned_at timestamp DEFAULT CURRENT_TIMESTAMP,assigned_by text DEFAULT 'test');
+ CREATE TEMP TABLE user_login_activity(user_id bigint PRIMARY KEY,last_login_at timestamptz,tracked_since timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP - interval '200 days');
+ INSERT INTO organisation_unit_hierrachy(id,parent_id,status,org_unit_name) VALUES(1,NULL,'ACTIVE','Country'),(2,1,'ACTIVE','Lira'),(3,1,'ACTIVE','Gulu');
+ INSERT INTO role VALUES(1,'SCHEME_ADMINISTRATOR','Scheme Administrator'),(2,'SCHEME_USER','Scheme User');
+ INSERT INTO "user"(id,username,status,is_active) VALUES(1,'admin','active',TRUE),(2,'idle','active',TRUE),(3,'recent','active',TRUE),(4,'gone','inactive',FALSE),(5,'elsewhere','active',TRUE),(6,'bare','active',TRUE);
+ INSERT INTO user_organization(user_id,organisation_unit_id,status,effective_from) VALUES(1,2,'ACTIVE',CURRENT_DATE),(2,2,'ACTIVE',CURRENT_DATE),(3,2,'ACTIVE',CURRENT_DATE),(4,2,'ACTIVE',CURRENT_DATE),(5,3,'ACTIVE',CURRENT_DATE),(6,2,'ACTIVE',CURRENT_DATE);
+ INSERT INTO user_role(user_id,role_id) VALUES(1,1),(2,2),(3,2),(4,2),(5,2);
+ INSERT INTO user_login_activity(user_id,last_login_at) VALUES(2,CURRENT_TIMESTAMP - interval '120 days'),(3,CURRENT_TIMESTAMP - interval '2 days');`); err != nil {
+		t.Fatal(err)
+	}
+	users := repository.NewUserRepository(tx)
+	entries, err := users.AccessReview(ctx, 1, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := map[string]string{}
+	for _, entry := range entries {
+		flags[entry.Username] = fmt.Sprint(entry.Flags)
+		if entry.OrganisationUnitName != "Lira" {
+			t.Errorf("%s unit = %q", entry.Username, entry.OrganisationUnitName)
+		}
+	}
+	want := map[string]string{"admin": "[dormant never_signed_in]", "idle": "[dormant]", "recent": "[]", "gone": "[never_signed_in inactive_with_roles]", "bare": "[dormant never_signed_in no_roles]"}
+	if !reflect.DeepEqual(flags, want) {
+		t.Fatalf("flags = %v\nwant    %v", flags, want)
+	}
+
+	result, err := users.DeactivateDormant(ctx, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(result.Deactivated) != "[idle elsewhere bare]" || fmt.Sprint(result.Kept) != "[admin]" {
+		t.Fatalf("deactivated %v, kept %v", result.Deactivated, result.Kept)
+	}
+	var active int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM "user" WHERE is_active`).Scan(&active); err != nil || active != 2 {
+		t.Fatalf("active users = %d (%v), want admin and recent", active, err)
+	}
+}
