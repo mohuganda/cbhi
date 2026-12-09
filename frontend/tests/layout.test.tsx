@@ -332,3 +332,15 @@ test('the shared confirmation renders nothing until asked, and confirms nothing 
  renderToStaticMarkup(h(Probe));
  assert.equal(await ask!({ title: 'Delete?' }), false);
 });
+
+test('a breadcrumb leads back from each page, using the menu name for the section', () => {
+ const admin = {user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']};
+ const packages = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Policies'}));
+ assert.match(packages, /class="[^"]*admin-breadcrumb/);
+ assert.match(packages, /<a href="#"[^>]*>Dashboard<\/a>/);
+ assert.match(packages, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>Packages</);
+ const member = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Members',initialMemberNumber:'KISE-000023-A'}));
+ assert.match(member, /<a href="#"[^>]*>Members<\/a>/);
+ assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
+ assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
+});

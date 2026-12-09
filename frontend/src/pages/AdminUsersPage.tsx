@@ -8,7 +8,7 @@ import { AppLayout, useConfirm, useToast } from "../components/layout/AppLayout"
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
+import { Breadcrumb, BreadcrumbItem, Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
   Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
   Locked, Logout, Menu, Password, Security,
@@ -255,6 +255,16 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
     if (window.location.pathname.startsWith("/members/")) window.history.pushState({}, "", "/dashboard");
   }
 
+  // Where you are: Dashboard › section › member. Earlier steps are links back; the dashboard itself shows none.
+  const sectionLabel = [...membershipNavigation, ...administrationNavigation].find((item) => (item.section ?? item.label) === activeSection)?.label ?? activeSection;
+  const crumbs: { label: string; open?: () => void }[] = [{ label: "Dashboard", open: () => openSection("Dashboard") }];
+  if (activeSection !== "Dashboard") crumbs.push({ label: sectionLabel, open: () => openSection(activeSection) });
+  if (memberNumber) crumbs.push({ label: memberNumber });
+  const breadcrumb = <Breadcrumb noTrailingSlash className="admin-breadcrumb" aria-label="Breadcrumb">{crumbs.map((crumb, index) => {
+    const current = index === crumbs.length - 1;
+    return <BreadcrumbItem key={crumb.label} isCurrentPage={current}>{current || !crumb.open ? crumb.label : <a href="#" onClick={(event) => { event.preventDefault(); crumb.open?.(); }}>{crumb.label}</a>}</BreadcrumbItem>;
+  })}</Breadcrumb>;
+
   return (
     <AppLayout
       modals={<>
@@ -289,6 +299,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
         </header>}
     >
 
+        {crumbs.length > 1 && breadcrumb}
         {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Audit Logs" ? <AuditLogs searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : <div className="admin-content">
           <section className="users-pane">
             {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHF administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
