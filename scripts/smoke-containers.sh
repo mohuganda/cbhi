@@ -36,6 +36,8 @@ done
 curl -fsS "http://$port/healthz"
 curl -fsS "http://$port/" | grep -q '<div id="root">'
 curl -fsS "http://$port/members" | grep -q '<div id="root">'
+curl -fsSI "http://$port/" | grep -qi "^content-security-policy: default-src 'self'; script-src 'self';"
+curl -fsSI "http://$port/members" | grep -qi "^content-security-policy: .*frame-ancestors 'none'"
 # An authenticated endpoint must be routed to Go and return 401, not SPA HTML.
 test "$(curl -s -o /dev/null -w '%{http_code}' "http://$port/api/v1/auth/me")" = 401
 test "$(docker inspect -f '{{.Config.User}}' "$run_id-backend")" = app

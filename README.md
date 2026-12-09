@@ -168,6 +168,13 @@ PostgreSQL is published on all IPv4 interfaces at port 5432 by default
 (`POSTGRES_PORT`). Connect clients to the server using the configured database
 credentials and restrict this port to trusted client addresses in the host firewall.
 
+Nginx sends a Content-Security-Policy that only runs the site's own scripts, so an
+injected script cannot run and read the access token from browser storage. It allows
+fonts from Google Fonts and Carbon's CDN (`1.www.s81c.com`). If you add a script,
+stylesheet, font, image or API host from another origin, add it to the policy in
+`frontend/nginx.conf` or the browser will block it. The Vite development server does
+not send the policy.
+
 Before a release, back up the database and verify a restore. To roll back application
 images, set `IMAGE_TAG` to a previously published SHA or release tag and repeat pull
 and up. Database changes need a separate compatibility and rollback plan.
