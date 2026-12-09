@@ -14,6 +14,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/config"
 	"github.com/moh-uganda/cbhi/backend/internal/database"
 	"github.com/moh-uganda/cbhi/backend/internal/migration"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/server"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 	"github.com/moh-uganda/cbhi/backend/migrations"
@@ -41,7 +42,10 @@ func main() {
 	defer db.Close()
 
 	tokens := service.NewTokenManager(cfg.JWTSecret, cfg.AccessTokenTTL)
-	api := server.New(cfg.HTTPAddr, db, tokens, cfg.Nationalities, cfg.RateLimits)
+	if cfg.DormantAccountDays > 0 {
+		go deactivateDormantAccounts(ctx, repository.NewUserRepository(db), cfg.DormantAccountDays)
+	}
+	api := server.New(cfg.HTTPAddr, db, tokens, cfg.Nationalities, cfg.RateLimits, cfg.DormantAccountDays)
 	go func() {
 		slog.Info("API listening", "address", api.Addr)
 		if err := api.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -71,4 +75,25 @@ func runMigrate(ctx context.Context, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// deactivateDormantAccounts runs daily; the last active administrator is always kept.
+func deactivateDormantAccounts(ctx context.Context, users *repository.UserRepository, days int) {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		result, err := users.DeactivateDormant(ctx, days)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Error("deactivate dormant accounts", "error", err)
+			}
+		} else if len(result.Deactivated) > 0 || len(result.Kept) > 0 {
+			slog.Info("deactivated dormant accounts", "days", days, "deactivated", result.Deactivated, "kept_last_administrator", result.Kept)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

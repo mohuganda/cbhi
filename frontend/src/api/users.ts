@@ -19,6 +19,7 @@ export type APIUser = {
   created_at: string;
   updated_at: string;
   roles: string[];
+  last_login_at?: string | null;
 };
 
 export function listUsers() {
@@ -56,3 +57,10 @@ export type OrganisationUnit = { id: number; org_unit_name: string; hierarchy_le
 export function listAccessibleOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/organisation-units"); }
 
 export function listSchemeOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/schemes/organisation-units"); }
+
+export type AccessReviewAssignment = { role_code: string; role_name: string; assigned_at: string; assigned_by: string; ends_at: string | null };
+export type AccessReviewFlag = "dormant" | "never_signed_in" | "inactive_with_roles" | "no_roles";
+export type AccessReviewEntry = { user_uuid: string; username: string; full_name: string; email: string; status: string; is_active: boolean; organisation_unit_name: string; created_at: string; last_login_at: string | null; inactive_days: number; assignments: AccessReviewAssignment[]; flags: AccessReviewFlag[] };
+export function getAccessReview(dormantDays?: number) {
+  return getJSON<{ dormant_days: number; users: AccessReviewEntry[] }>(`/api/v1/access-review${dormantDays ? `?dormant_days=${dormantDays}` : ""}`);
+}

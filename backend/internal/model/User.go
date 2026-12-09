@@ -10,6 +10,7 @@ import (
 type User struct {
 	OrganisationUnitName string      `json:"organisation_unit_name,omitempty"`
 	OrganisationUnitID   int64       `json:"organisation_unit_id,omitempty"`
+	LastLoginAt          *time.Time  `json:"last_login_at"`
 	ID                   int64       `json:"id"`
 	UUID                 pgtype.UUID `json:"uuid"`
 	Username             string      `json:"username"`

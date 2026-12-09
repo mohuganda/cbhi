@@ -17,7 +17,7 @@ import (
 
 func limitedServer(limits config.RateLimits) (http.Handler, *service.TokenManager) {
 	tokens := service.NewTokenManager("01234567890123456789012345678901", time.Minute)
-	return server.New(":0", nil, tokens, []string{"UGANDA"}, limits).Handler, tokens
+	return server.New(":0", nil, tokens, []string{"UGANDA"}, limits, 0).Handler, tokens
 }
 
 func send(h http.Handler, method, path, remote string, configure func(*http.Request)) *httptest.ResponseRecorder {

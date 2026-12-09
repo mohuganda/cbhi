@@ -146,3 +146,26 @@ func TestCreateUserRejectsOrganisationOutsideScope(t *testing.T) {
 		t.Fatalf("expected forbidden without creating user, got %d", response.Code)
 	}
 }
+
+type accessReviewerStub struct{ days int }
+
+func (s *accessReviewerStub) AccessReview(_ context.Context, _ int64, days int) ([]model.AccessReviewEntry, error) {
+	s.days = days
+	return []model.AccessReviewEntry{}, nil
+}
+
+func TestAccessReviewDormantDays(t *testing.T) {
+	for _, tc := range []struct {
+		query    string
+		want     int
+		wantDays int
+	}{{"", http.StatusOK, 90}, {"?dormant_days=30", http.StatusOK, 30}, {"?dormant_days=0", http.StatusBadRequest, 0}, {"?dormant_days=x", http.StatusBadRequest, 0}} {
+		reviewer := &accessReviewerStub{}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/access-review"+tc.query, nil)
+		res := httptest.NewRecorder()
+		serveAs("admin", handler.NewWithAccessReviewer(reviewer).AccessReview(90), res, req)
+		if res.Code != tc.want || reviewer.days != tc.wantDays {
+			t.Fatalf("%q: status %d, days %d: %s", tc.query, res.Code, reviewer.days, res.Body.String())
+		}
+	}
+}

@@ -13,6 +13,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@host.docker.internal:5433/${POSTGRES_DB}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:-development-only-change-this-secret}
       ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
+      DORMANT_ACCOUNT_DAYS: ${DORMANT_ACCOUNT_DAYS:-90}
       NATIONALITIES: ${NATIONALITIES:-}
       # Empty values fall back to the API defaults; see docs/OPERATIONS.md.
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-}

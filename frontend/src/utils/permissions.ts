@@ -1,4 +1,4 @@
-const restrictedSections = new Set(["Schemes", "Policies", "Services", "Users", "Roles & Privileges"]);
+const restrictedSections = new Set(["Schemes", "Policies", "Services", "Users", "Roles & Privileges", "Access Review"]);
 
 /** Stable role codes carried in the access token. Display names are not used for authorization. */
 export const ROLE_SCHEME_ADMINISTRATOR = "SCHEME_ADMINISTRATOR";

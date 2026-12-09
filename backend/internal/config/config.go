@@ -28,8 +28,10 @@ type Config struct {
 	DatabaseURL    string
 	JWTSecret      string
 	AccessTokenTTL time.Duration
-	Nationalities  []string
-	RateLimits     RateLimits
+	// DormantAccountDays deactivates accounts with no sign-in for this many days; 0 turns it off.
+	DormantAccountDays int
+	Nationalities      []string
+	RateLimits         RateLimits
 }
 
 // RateLimits configures the API's token bucket limiters. A zero value
@@ -75,6 +77,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.RateLimits = limits
+	dormant, err := strconv.Atoi(envOrDefault("DORMANT_ACCOUNT_DAYS", "90"))
+	if err != nil || dormant < 0 || dormant > 3650 {
+		return Config{}, errors.New("DORMANT_ACCOUNT_DAYS must be a whole number from 0 (off) to 3650")
+	}
+	cfg.DormantAccountDays = dormant
 	return cfg, nil
 }
 
