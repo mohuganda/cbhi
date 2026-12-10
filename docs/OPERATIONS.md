@@ -77,6 +77,34 @@ retry instructions. These targets use the development Compose project and do
 not use `.env.production`. Do not load production patient or member data into an
 unapproved development environment.
 
+### Simulated activity
+
+For demos and testing reports, `make db-simulate` fills the optional
+development database with four years of made-up activity (from the first of the
+month four years ago until today), after the schema, reference data and
+migrations are in place:
+
+- 12 active facility schemes across regions (KISE, KIBU, JINJ, BETH, AGON,
+  NEWL, AMUC, KAKO, KIBI, BUSA, BUKE, ELIZ; missing ones are skipped), each with
+  a basic and a comprehensive package, a yearly premium rising about 8% a year,
+  and facility tariffs for services that have none.
+- 3,000 households (about 11,400 people) joining at a growing rate, about 82%
+  renewing each year. Each enrolment has an invoice paid in full or in part at
+  enrolment, as the app records them.
+- About 22,000 visits at the scheme's facility and about 58,000 services used,
+  priced at the facility tariff, with members paying the share their package
+  does not cover. About 30% of visits also carry a flat desk co-payment.
+- Three to five community groups per facility, and monthly administrative costs.
+
+The script runs in one transaction and always produces the same data. Running
+it again replaces the earlier simulation; `make db-simulate-remove` removes it.
+Generated rows have `created_by = 'simulator'` (administrative costs:
+`facility_key = 'simulator'`), real records are never changed, and the household
+and group counters are moved past the simulated numbers so new registrations
+continue from there. Audit triggers are switched off for the simulated rows, so
+they do not appear in Audit Logs. It needs the development superuser, which the
+targets use. **Never run `scripts/simulate.sql` against production.**
+
 ## 3. Run and change the application
 
 With an existing database:

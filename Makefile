@@ -32,7 +32,7 @@ PROD_COMPOSE = $(DOCKER) compose --env-file "$(PROD_ENV)" -f compose.production.
 MIGRATE_DEV = $(DEV_COMPOSE) run --rm --no-TTY backend go run ./cmd/api migrate
 MIGRATE_PROD = $(PROD_COMPOSE) run --rm --no-TTY backend api migrate
 
-.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import migrate-create migrate-up migrate-down migrate-goto migrate-version migrate-force prod-migrate prod-migrate-version test backend-test frontend-test release-test deploy-test deploy-smoke vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download deploy deploy-status deploy-watch
+.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import db-simulate db-simulate-remove migrate-create migrate-up migrate-down migrate-goto migrate-version migrate-force prod-migrate prod-migrate-version test backend-test frontend-test release-test deploy-test deploy-smoke vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download deploy deploy-status deploy-watch
 
 help: ## Show available commands and configurable variables
 	@awk 'BEGIN {FS = ":.*## "; print "CBHF commands:"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -93,6 +93,12 @@ db-backup: ## Back up the optional development database (never overwrite a file)
 db-import: ## Apply a maintainer-supplied SQL file to the optional DEVELOPMENT database
 	@test -n "$(SQL_FILE)" && test -f "$(SQL_FILE)" || { echo 'Set SQL_FILE to a reviewed schema or migration SQL file.'; exit 1; }
 	$(DB_COMPOSE) exec -T database sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$(SQL_FILE)"
+
+db-simulate: ## Load four years of simulated activity into the optional DEVELOPMENT database (replaces any earlier simulation)
+	$(DB_COMPOSE) exec -T database sh -c 'exec psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < scripts/simulate.sql
+
+db-simulate-remove: ## Remove the simulated activity from the optional DEVELOPMENT database
+	$(DB_COMPOSE) exec -T database sh -c 'exec psql -q -v ON_ERROR_STOP=1 -v remove_only=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < scripts/simulate.sql
 
 migrate-create: ## Create an empty up/down migration pair: NAME=lower_snake_case_description
 	@[[ "$(NAME)" =~ ^[a-z0-9_]+$$ ]] || { echo 'Set NAME to a lower_snake_case description, e.g. NAME=add_member_email'; exit 1; }
