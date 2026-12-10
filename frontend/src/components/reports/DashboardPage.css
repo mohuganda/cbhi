@@ -114,6 +114,14 @@
 
 .premium-report-controls { display: grid; grid-template-columns: minmax(180px, 280px) minmax(220px, 1fr); gap: 16px; margin-bottom: 12px; }
 .premium-report-summary { margin: 12px 0; font-size: 12px; color: #415a7c; }
+/* Colour-coded payment status pills in the premium payments report. */
+.payment-status { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border: 1px solid transparent; border-radius: 10px; font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.payment-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.payment-status--paid { color: #1e7d34; background: #e6f4ea; border-color: #b7e0c0; }
+.payment-status--partial { color: #9a5b00; background: #fff4e0; border-color: #f3d39b; }
+.payment-status--unpaid { color: #4a5560; background: #eef1f4; border-color: #d3dae0; }
+.payment-status--overdue { color: #b3261e; background: #fdecea; border-color: #f3b8b3; }
+.payment-status--waived { color: #1d5fa8; background: #e8f1fb; border-color: #b9d3ee; }
 .dashboard-header-navigation .dashboard-report-tabs { overflow-x: auto; }
 .dashboard-header-navigation .dashboard-report-tabs button { white-space: nowrap; }
 @media (max-width: 600px) { .premium-report-controls { grid-template-columns: 1fr; } }
