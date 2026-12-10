@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, FilterableMultiSelect, InlineLoading, InlineNotification, Select, SelectItem, Tag, TextArea, TextInput } from "@carbon/react";
+import { Button, FilterableMultiSelect, InlineLoading, InlineNotification, Tag, TextArea, TextInput } from "@carbon/react";
 import { Add, Edit, Gift, TrashCan } from "@carbon/icons-react";
 import { listOrganisationServices, listPolicies, listSchemeServices, registerPolicy, type PolicyRecord, type ServiceOption } from "../../api/resources";
 import { deleteRecord } from "../../api/delete";
@@ -15,10 +15,8 @@ type PackageRow = Pick<PolicyRecord, "id" | "name" | "policy_code" | "premiums">
 export type PackageDraft = {
   key: number; name: string; policy_code: string; description: string;
   effective_date: string; expiry_date: string; services: ServiceOption[];
-  premium_amount: string; payment_frequency: string;
+  premium_amount: string;
 };
-
-export const frequencies = [["MONTHLY", "Monthly"], ["QUARTERLY", "Quarterly"], ["SEMI_ANNUALLY", "Semi-annually"], ["ANNUALLY", "Annually"]] as const;
 
 function today() {
   const now = new Date();
@@ -26,7 +24,7 @@ function today() {
 }
 
 export function emptyDraft(key: number): PackageDraft {
-  return { key, name: "", policy_code: "", description: "", effective_date: today(), expiry_date: "", services: [], premium_amount: "", payment_frequency: "ANNUALLY" };
+  return { key, name: "", policy_code: "", description: "", effective_date: today(), expiry_date: "", services: [], premium_amount: "" };
 }
 
 /** The package as the API takes it, without scheme_id (the scheme adds it). */
@@ -35,13 +33,13 @@ export function draftToPackagePayload(draft: PackageDraft) {
     policy_code: draft.policy_code.trim(), name: draft.name.trim(), description: draft.description.trim() || null,
     effective_date: draft.effective_date, expiry_date: draft.expiry_date || null, status: "ACTIVE",
     services: draft.services.map((service) => ({ service_id: service.id })),
-    premiums: [{ premium_amount: Number(draft.premium_amount), payment_frequency: draft.payment_frequency, status: "ACTIVE" }],
+    premiums: [{ premium_amount: Number(draft.premium_amount), payment_frequency: "ANNUALLY", status: "ACTIVE" }],
   };
 }
 
 /** A draft's premium written like a saved package's, e.g. "50,000.00 / annually". */
 function draftPremium(draft: PackageDraft) {
-  return premiumSummary({ premiums: [{ premium_amount: Number(draft.premium_amount), payment_frequency: draft.payment_frequency }] });
+  return premiumSummary({ premiums: [{ premium_amount: Number(draft.premium_amount), payment_frequency: "ANNUALLY" }] });
 }
 
 // The card's fields name a form that does not exist, so they have no form owner:
@@ -81,7 +79,6 @@ export function PackageCard({ initial, catalog, loadingServices, servicesError, 
       <TextInput size="sm" id={`${prefix}-start`} form={CARD_FORM} type="date" labelText="Start date" value={draft.effective_date} onChange={set("effective_date")} required disabled={saving} />
       <TextInput size="sm" id={`${prefix}-expiry`} form={CARD_FORM} type="date" labelText="Expiry date" value={draft.expiry_date} min={draft.effective_date || undefined} onChange={set("expiry_date")} disabled={saving} />
       <FormattedNumberInput size="sm" id={`${prefix}-premium`} form={CARD_FORM} labelText="Premium amount" value={draft.premium_amount} onValueChange={(premium_amount) => setDraft((current) => ({ ...current, premium_amount }))} required disabled={saving} />
-      <Select size="sm" id={`${prefix}-frequency`} form={CARD_FORM} labelText="Payment frequency" value={draft.payment_frequency} onChange={set("payment_frequency")} required disabled={saving}>{frequencies.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>
       <div className="scheme-package-card-wide" id={`${prefix}-services`}>
         {/* Searchable: type part of a service name or code to narrow the list. */}
         <FilterableMultiSelect<ServiceOption> id={`${prefix}-services-menu`} titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} placeholder={loadingServices ? "Loading provider services…" : catalog.length ? "Search services by name or code" : "No services available"} items={catalog} itemToString={(item) => item ? `${item.service_name} (${item.service_code})` : ""} selectedItems={selected} onChange={({ selectedItems }) => setServices(selectedItems ?? [])} selectionFeedback="fixed" disabled={saving || loadingServices || !!servicesError || catalog.length === 0} invalid={servicesInvalid} invalidText="Select at least one service." size="sm" />

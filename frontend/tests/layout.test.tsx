@@ -290,7 +290,7 @@ test('a new scheme collects packages inline and sends them with the scheme', () 
  assert.match(list, /Not offered at the selected facility: X-ray/);
  const card = renderToStaticMarkup(h(PackageCard, { initial: emptyDraft(2), catalog: [], loadingServices: false, servicesError: '', saveLabel: 'Add to scheme', onSave: noop, onCancel: noop }));
  for (const id of ['name', 'code', 'start', 'premium']) assert.match(card, new RegExp(`id="package-card-2-${id}"[^>]*required|required[^>]*id="package-card-2-${id}"`), id);
- assert.equal((card.match(/form="scheme-package-card"/g) ?? []).length, 7, 'card fields stay out of the scheme form');
+ assert.equal((card.match(/form="scheme-package-card"/g) ?? []).length, 6, 'card fields stay out of the scheme form');
  assert.doesNotMatch(card, /Number of dependants/);
  assert.match(card, /New package/);
  assert.match(card, /Add to scheme/);
