@@ -13,6 +13,22 @@
 \set ON_ERROR_STOP on
 BEGIN;
 
+-- The script writes columns and tables from recent migrations; stop early with a clear message otherwise.
+DO $$
+DECLARE applied bigint; dirty boolean;
+BEGIN
+    IF to_regclass('public.schema_migrations') IS NULL THEN
+        RAISE EXCEPTION 'This database has no schema_migrations table. Load the schema, then run make migrate-up.';
+    END IF;
+    SELECT version, schema_migrations.dirty INTO applied, dirty FROM schema_migrations LIMIT 1;
+    IF dirty THEN
+        RAISE EXCEPTION 'Migration % is marked dirty. Fix it (see docs/OPERATIONS.md) before simulating.', applied;
+    END IF;
+    IF applied IS NULL OR applied < 20261209100002 THEN
+        RAISE EXCEPTION 'The database is at migration %, but the simulation needs 20261209100002 or later. Run make migrate-up first.', COALESCE(applied::text, 'none');
+    END IF;
+END $$;
+
 -- Audit entries for generated rows would all be dated today; skip them.
 DO $$
 DECLARE t text;

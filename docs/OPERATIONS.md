@@ -81,8 +81,9 @@ unapproved development environment.
 
 For demos and testing reports, `make db-simulate` fills the optional
 development database with four years of made-up activity (from the first of the
-month four years ago until today), after the schema, reference data and
-migrations are in place:
+month four years ago until today). Load the schema and reference data and run
+`make migrate-up` first; the script stops with a message if the database is not
+fully migrated.
 
 - 12 active facility schemes across regions (KISE, KIBU, JINJ, BETH, AGON,
   NEWL, AMUC, KAKO, KIBI, BUSA, BUKE, ELIZ; missing ones are skipped), each with
