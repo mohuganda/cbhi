@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -20,6 +21,7 @@ type UserRepository interface {
 	List(context.Context, int64, model.ListQuery) ([]model.User, int64, error)
 	Update(context.Context, *model.User) (*model.User, error)
 	Delete(context.Context, pgtype.UUID) error
+	ResetPassword(context.Context, int64, pgtype.UUID, string, string) (int64, error)
 }
 
 type UserService struct {
@@ -58,6 +60,7 @@ func (s *UserService) Create(ctx context.Context, user *model.User, password str
 		return nil, fmt.Errorf("hash user password: %w", err)
 	}
 	user.PasswordHash = string(passwordHash)
+	user.MustChangePassword = true
 
 	role.AssignedBy = user.CreatedBy
 	created, err := s.users.CreateWithRole(ctx, user, role)
@@ -135,4 +138,43 @@ func validateUser(user *model.User) error {
 
 func invalidUser(message string) error {
 	return fmt.Errorf("%w: %s", ErrInvalidUser, message)
+}
+
+// Temporary passwords leave out characters that are easy to misread: 0/O, 1/l/I.
+const temporaryPasswordAlphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+// temporaryPassword returns three groups of four characters, such as "k7Qm-xR4p-9tWz" (about 70 bits),
+// grouped so it is easy to read out.
+func temporaryPassword() (string, error) {
+	random := make([]byte, 12)
+	if _, err := rand.Read(random); err != nil {
+		return "", fmt.Errorf("generate temporary password: %w", err)
+	}
+	var password strings.Builder
+	for i, b := range random {
+		if i > 0 && i%4 == 0 {
+			password.WriteByte('-')
+		}
+		// 256 % 56 skews a few characters slightly; at this length that does not matter.
+		password.WriteByte(temporaryPasswordAlphabet[int(b)%len(temporaryPasswordAlphabet)])
+	}
+	return password.String(), nil
+}
+
+// ResetPassword gives a user a generated temporary password they must change at their next sign-in,
+// and ends their sessions. The password is returned once and only its hash is stored.
+func (s *UserService) ResetPassword(ctx context.Context, adminID int64, target pgtype.UUID, actor string) (string, int64, error) {
+	password, err := temporaryPassword()
+	if err != nil {
+		return "", 0, err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", 0, fmt.Errorf("hash temporary password: %w", err)
+	}
+	ended, err := s.users.ResetPassword(ctx, adminID, target, string(hash), actor)
+	if err != nil {
+		return "", 0, err
+	}
+	return password, ended, nil
 }

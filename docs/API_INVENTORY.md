@@ -114,6 +114,7 @@ Source [Go router](../backend/internal/server/server.go). The group premium acti
 | GET | `/api/v1/users` |
 | PUT | `/api/v1/users/{uuid}` |
 | DELETE | `/api/v1/users/{uuid}` |
+| POST | `/api/v1/users/{uuid}/password-reset` |
 | PUT | `/api/v1/users/{uuid}/role` |
 | PUT | `/api/v1/users/{uuid}/roles` |
 

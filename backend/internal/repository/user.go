@@ -17,11 +17,13 @@ var (
 	ErrUserNotFound             = errors.New("user not found")
 	ErrRoleNotFound             = errors.New("role not found")
 	ErrDuplicateEmail           = errors.New("a user with this email already exists")
+	ErrUserInactive             = errors.New("the account is not active; activate it before resetting its password")
+	ErrOwnPassword              = errors.New("change your own password from your account menu instead")
 )
 
 const userAccountColumns = `
 	id, uuid, username, password_hash, first_name, middle_name, last_name,
-	email, phone_number, status, is_active, member_id, location, gender,
+	email, phone_number, status, is_active, must_change_password, member_id, location, gender,
 	created_by, created_at, updated_by, updated_at`
 
 const userColumns = userAccountColumns + `,
@@ -124,9 +126,9 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) (*model.U
 		INSERT INTO "user" (
 			username, password_hash, first_name, middle_name, last_name,
 			email, phone_number, status, is_active, member_id, location,
-			gender, created_by, updated_by
+			gender, created_by, updated_by, must_change_password
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 		)
 		RETURNING ` + userColumns
 
@@ -145,6 +147,7 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) (*model.U
 		user.Gender,
 		user.CreatedBy,
 		user.UpdatedBy,
+		user.MustChangePassword,
 	))
 	if isUniqueViolation(err, "email") {
 		return nil, ErrDuplicateEmail
@@ -346,6 +349,7 @@ func scanUser(row rowScanner) (*model.User, error) {
 		&user.PhoneNumber,
 		&user.Status,
 		&user.IsActive,
+		&user.MustChangePassword,
 		&user.MemberID,
 		&user.LocationID,
 		&user.Gender,
@@ -359,18 +363,6 @@ func scanUser(row rowScanner) (*model.User, error) {
 		return nil, err
 	}
 	return &user, nil
-}
-
-// ChangePassword uses the previous hash to reject concurrent password changes.
-func (r *UserRepository) ChangePassword(ctx context.Context, userID int64, previousHash, nextHash, username string) error {
-	result, err := r.db.Exec(ctx, `UPDATE "user" SET password_hash = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND password_hash = $4 AND is_active = TRUE AND LOWER(status) = 'active'`, nextHash, username, userID, previousHash)
-	if err != nil {
-		return fmt.Errorf("change password: %w", err)
-	}
-	if result.RowsAffected() != 1 {
-		return ErrInvalidCredentials
-	}
-	return nil
 }
 
 // checkDuplicateEmail rejects an email already used by another user, ignoring
@@ -393,6 +385,56 @@ func (r *UserRepository) checkDuplicateEmail(ctx context.Context, db DBTX, email
 }
 
 // setAuditActor names the signed-in user as the actor in this transaction's audit entries.
+// ResetPassword gives a user in the admin's units a new password hash, makes them replace it at their next
+// sign-in and ends their sessions. It returns how many sessions ended.
+func (r *UserRepository) ResetPassword(ctx context.Context, adminID int64, target pgtype.UUID, hash, actor string) (int64, error) {
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return 0, errors.New("reset password: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin password reset: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setAuditActor(ctx, tx); err != nil {
+		return 0, err
+	}
+	var userID int64
+	var active bool
+	err = tx.QueryRow(ctx, AssignedOrganisationHierarchy+`SELECT target.id, target.is_active AND LOWER(target.status) = 'active'
+ FROM "user" target WHERE target.uuid = $2 AND target.is_current = TRUE
+ AND EXISTS (SELECT 1 FROM user_organization membership WHERE membership.user_id = target.id AND membership.status = 'ACTIVE'
+  AND membership.effective_from <= CURRENT_DATE AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+  AND membership.organisation_unit_id IN (SELECT id FROM accessible))
+ FOR UPDATE OF target`, adminID, target).Scan(&userID, &active)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrUserNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("find user for password reset: %w", err)
+	}
+	if userID == adminID {
+		return 0, ErrOwnPassword
+	}
+	if !active {
+		return 0, ErrUserInactive
+	}
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET password_hash = $2, must_change_password = TRUE, updated_by = $3, updated_at = CURRENT_TIMESTAMP
+ WHERE id = $1`, userID, hash, actor); err != nil {
+		return 0, fmt.Errorf("reset password: %w", err)
+	}
+	ended, err := tx.Exec(ctx, `UPDATE user_session SET revoked_at = CURRENT_TIMESTAMP, revoked_by = $2, revoke_reason = 'password_reset'
+ WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`, userID, adminID)
+	if err != nil {
+		return 0, fmt.Errorf("end sessions after password reset: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit password reset: %w", err)
+	}
+	return ended.RowsAffected(), nil
+}
+
 func setAuditActor(ctx context.Context, tx pgx.Tx) error {
 	principal, ok := middleware.PrincipalFromContext(ctx)
 	if !ok {

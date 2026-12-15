@@ -424,3 +424,21 @@ test("group assignment keeps the selected group and offers member search", () =>
  assert.match(html, /id="assignment-member"/);
  assert.doesNotMatch(html, /id="assignment-group"/);
 });
+
+import { UserEditPanel } from "../src/components/admin/UserEditPanel";
+import { resetUserPassword } from "../src/api/users";
+test("admins can reset another user's password, and the API call returns it once", async () => {
+ const user = { uuid: "u-9", username: "clerk", firstName: "", middleName: "", lastName: "", email: "clerk@example.com", phoneNumber: "", gender: "", rawStatus: "ACTIVE", isActive: true, roles: ["Scheme User"] };
+ const other = renderToStaticMarkup(<UserEditPanel user={user} updatedBy="admin" canEndSessions onClose={() => {}} onUpdated={() => {}} />);
+ assert.match(other, />Reset password</);
+ assert.match(other, /must change when they next sign in/);
+ const own = renderToStaticMarkup(<UserEditPanel user={user} updatedBy="admin" onClose={() => {}} onUpdated={() => {}} />);
+ assert.doesNotMatch(own, /Reset password/, "not offered on your own account");
+ const realFetch = globalThis.fetch;
+ const calls: [string, string | undefined][] = [];
+ globalThis.fetch = (async (path: string, init?: RequestInit) => { calls.push([path, init?.method]); return new Response(JSON.stringify({ temporary_password: "k7Qm-xR4p-9tWz", sessions_ended: 1 }), { status: 200 }); }) as typeof fetch;
+ try {
+  assert.equal((await resetUserPassword("u-9")).temporary_password, "k7Qm-xR4p-9tWz");
+  assert.deepEqual(calls, [["/api/v1/users/u-9/password-reset", "POST"]]);
+ } finally { globalThis.fetch = realFetch; }
+});

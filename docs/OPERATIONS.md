@@ -436,6 +436,76 @@ preserving its persistent volume. The development, optional database, and produc
 commands use separate Compose file selections and env files; check them before
 running operational commands on a host with several environments.
 
+## Passwords
+
+Users sign in with a username or email and a password. Only bcrypt hashes are
+stored, and the audit log strips them.
+
+### New users
+
+An administrator sets a temporary password when creating a user. The account is
+created with `must_change_password` set, so at the first sign-in the user sees only
+a "Change your password" screen:
+
+- every API route except `GET /auth/me`, `POST /auth/refresh`, `POST /auth/password`
+  and `POST /auth/logout` answers `403 {"code":"password_change_required"}`;
+- choosing their own password clears the flag and opens the app with the same
+  session; "Log out" ends the session instead.
+
+### Changing your own password
+
+Signed-in users change their password from the account menu (`POST /auth/password`
+with the current and new password). Their other sessions end.
+
+### Resetting a user's password (administrators)
+
+There is no emailed reset link yet. A Scheme Administrator resets the password and
+gives the user a temporary one in person or by phone:
+
+1. **Users** → select the user → **Edit user** → **Reset password**, then confirm.
+2. The form shows a generated temporary password once, such as `k7Qm-xR4p-9tWz`,
+   with a copy button. It is not stored anywhere in readable form and cannot be
+   shown again; if it is lost, reset again.
+3. Give it to the user. When they sign in with it they must choose their own
+   password before they can do anything else, as for a new user.
+
+The reset also:
+
+- ends the user's sessions on every device. Those devices return to sign-in with
+  "An administrator reset your password. Sign in with the temporary password they
+  gave you.";
+- stops the old password working at once;
+- is recorded in the audit log as an update of the user by the administrator, with
+  `must_change_password` set to true. The password is not logged.
+
+Rules:
+
+| Case | Result |
+|---|---|
+| User is in one of the administrator's units (or below) | Reset |
+| User is outside the administrator's units, or does not exist | `404 user not found` |
+| The administrator's own account | `400`: use the account menu instead |
+| Inactive or deactivated account | `400`: activate it first, so a reset can't quietly reopen it |
+| Caller is not a Scheme Administrator | `403` |
+
+Temporary passwords are 12 random characters in three groups of four from an
+alphabet without look-alikes (no `0/O`, `1/l/I`), about 70 bits. They meet the
+8-character minimum for passwords but are meant for one sign-in only.
+
+API: `POST /api/v1/users/{uuid}/password-reset`, no body. It returns
+`200 {"temporary_password": "...", "sessions_ended": 1}` with
+`Cache-Control: no-store`.
+
+If no administrator can sign in, reset one in SQL and have them change it at
+sign-in. Generate the hash with bcrypt (cost 10 or more) outside the database:
+
+```sql
+UPDATE "user" SET password_hash = '<bcrypt hash>', must_change_password = TRUE
+WHERE username = 'someone';
+UPDATE user_session SET revoked_at = CURRENT_TIMESTAMP, revoke_reason = 'password_reset'
+WHERE user_id = (SELECT id FROM "user" WHERE username = 'someone') AND revoked_at IS NULL;
+```
+
 ## Audit log
 
 Database triggers record every change in the append-only `access_audit_log`,

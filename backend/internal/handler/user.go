@@ -324,3 +324,36 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
+
+// ResetUserPassword gives a user in the admin's units a temporary password, shown once in the response.
+// The user must replace it at their next sign-in, and their sessions end.
+func (h *Handler) ResetUserPassword(w http.ResponseWriter, r *http.Request) {
+	var target pgtype.UUID
+	if err := target.Scan(r.PathValue("uuid")); err != nil || !target.Valid {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid user UUID"})
+		return
+	}
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok || principal.UserID <= 0 {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	if h.passwordResetter == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "password resets are unavailable"})
+		return
+	}
+	password, ended, err := h.passwordResetter.ResetPassword(r.Context(), principal.UserID, target, principal.Username)
+	switch {
+	case errors.Is(err, repository.ErrUserNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+	case errors.Is(err, repository.ErrOwnPassword), errors.Is(err, repository.ErrUserInactive):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case err != nil:
+		slog.Error("reset password", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to reset password"})
+	default:
+		// The password is only ever in this response; keep it out of caches.
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, map[string]any{"temporary_password": password, "sessions_ended": ended})
+	}
+}

@@ -70,6 +70,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleSchemeAdmin("GET /api/v1/users", h.ListUsers)
 	handleSchemeAdmin("GET /api/v1/audit-logs", h.ListAuditLogs)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}", h.UpdateUser)
+	handleSchemeAdmin("POST /api/v1/users/{uuid}/password-reset", h.ResetUserPassword)
 	handleSchemeAdmin("GET /api/v1/roles", h.ListRoles)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}/role", h.AssignUserRole)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}/roles", h.ReplaceUserRoles)

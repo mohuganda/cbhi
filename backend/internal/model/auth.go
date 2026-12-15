@@ -13,6 +13,8 @@ type Principal struct {
 	// SessionID ties every token to a sign-in so it can be revoked; SessionExpiresAt caps token expiry.
 	SessionID        string    `json:"-"`
 	SessionExpiresAt time.Time `json:"-"`
+	// Set from the database, never from the token.
+	MustChangePassword bool `json:"must_change_password,omitempty"`
 }
 
 type LoginRequest struct {

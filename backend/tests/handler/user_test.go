@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/handler"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -144,5 +145,52 @@ func TestCreateUserRejectsOrganisationOutsideScope(t *testing.T) {
 	middleware.Authenticate(userTokenStub{})(http.HandlerFunc(h.CreateUser)).ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden || creator.user != nil {
 		t.Fatalf("expected forbidden without creating user, got %d", response.Code)
+	}
+}
+
+type passwordResetterStub struct {
+	err   error
+	admin int64
+}
+
+func (s *passwordResetterStub) ResetPassword(_ context.Context, adminID int64, _ pgtype.UUID, _ string) (string, int64, error) {
+	s.admin = adminID
+	return "k7Qm-xR4p-9tWz", 1, s.err
+}
+
+func TestResetUserPassword(t *testing.T) {
+	const target = "00000000-0000-0000-0000-000000000009"
+	for _, tc := range []struct {
+		name, uuid string
+		err        error
+		want       int
+		contains   string
+	}{
+		{"returns the temporary password once", target, nil, http.StatusOK, `"temporary_password":"k7Qm-xR4p-9tWz"`},
+		{"invalid uuid", "x", nil, http.StatusBadRequest, "invalid user UUID"},
+		{"outside your units or missing", target, repository.ErrUserNotFound, http.StatusNotFound, "user not found"},
+		{"your own account", target, repository.ErrOwnPassword, http.StatusBadRequest, "your own password"},
+		{"inactive account", target, repository.ErrUserInactive, http.StatusBadRequest, "not active"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &passwordResetterStub{err: tc.err}
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/users/"+tc.uuid+"/password-reset", nil)
+			req.SetPathValue("uuid", tc.uuid)
+			res := httptest.NewRecorder()
+			serveAs("admin", handler.NewWithPasswordResetter(stub).ResetUserPassword, res, req)
+			if res.Code != tc.want || !strings.Contains(res.Body.String(), tc.contains) {
+				t.Fatalf("got %d %s, want %d containing %q", res.Code, res.Body.String(), tc.want, tc.contains)
+			}
+			if tc.want == http.StatusOK && (stub.admin != 7 || res.Header().Get("Cache-Control") != "no-store" || !strings.Contains(res.Body.String(), `"sessions_ended":1`)) {
+				t.Fatalf("admin %d, cache %q, body %s", stub.admin, res.Header().Get("Cache-Control"), res.Body.String())
+			}
+		})
+	}
+	res := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/users/"+target+"/password-reset", nil)
+	req.SetPathValue("uuid", target)
+	handler.NewWithPasswordResetter(&passwordResetterStub{}).ResetUserPassword(res, req)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous: got %d", res.Code)
 	}
 }

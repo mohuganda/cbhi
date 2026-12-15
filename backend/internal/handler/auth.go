@@ -25,6 +25,7 @@ type loginRequest struct {
 var sessionEndedMessages = map[string]string{
 	"signed_in_elsewhere": "You were signed out because your account was used to sign in on another device.",
 	"password_changed":    "You were signed out because your password was changed.",
+	"password_reset":      "An administrator reset your password. Sign in with the temporary password they gave you.",
 	"revoked_by_admin":    "An administrator signed you out.",
 	"account_deactivated": "Your account is no longer active.",
 	"account_inactive":    "Your account is no longer active.",

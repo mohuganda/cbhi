@@ -27,6 +27,11 @@ type UserUpdater interface {
 	Update(context.Context, *model.User) (*model.User, error)
 }
 
+// PasswordResetter gives a user a temporary password and returns it with the number of sessions ended.
+type PasswordResetter interface {
+	ResetPassword(ctx context.Context, adminID int64, target pgtype.UUID, actor string) (password string, sessionsEnded int64, err error)
+}
+
 type RoleLister interface {
 	List(context.Context) ([]model.Role, error)
 	ListActiveByUser(context.Context) (map[int64][]string, error)
@@ -126,7 +131,7 @@ type Authenticator interface {
 
 // AccountChecker re-validates an authenticated user on every request.
 type AccountChecker interface {
-	SessionStatus(ctx context.Context, userID int64, sessionID string) (string, error)
+	SessionStatus(ctx context.Context, userID int64, sessionID string) (status string, mustChangePassword bool, err error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
 }
 
@@ -148,6 +153,7 @@ type Handler struct {
 	users                UserCreator
 	userLister           UserLister
 	userUpdater          UserUpdater
+	passwordResetter     PasswordResetter
 	roles                RoleLister
 	members              MemberRegistrar
 	memberUpdater        MemberUpdater
@@ -173,6 +179,10 @@ type Handler struct {
 // repository, including isolated HTTP tests.
 func NewWithLocationLister(locations LocationLister) *Handler {
 	return &Handler{locations: locations}
+}
+
+func NewWithPasswordResetter(users PasswordResetter) *Handler {
+	return &Handler{passwordResetter: users}
 }
 
 func NewWithUserCreator(users UserCreator) *Handler {
@@ -226,6 +236,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		users:                userService,
 		userLister:           userService,
 		userUpdater:          userService,
+		passwordResetter:     userService,
 		roles:                repository.NewRoleRepository(db),
 		members:              memberService,
 		memberUpdater:        memberService,

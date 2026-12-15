@@ -2,12 +2,12 @@ import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { useConfirm } from "../layout/AppLayout";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
-import { Button, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
-import { ArrowRight, Email, Identification, Logout, Security, User } from "@carbon/icons-react";
+import { Button, CodeSnippet, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
+import { ArrowRight, Email, Identification, Logout, Password, Security, User } from "@carbon/icons-react";
 import { OrganisationHierarchyPicker } from "./OrganisationHierarchyPicker";
 import { apiErrorFields } from "../../api/client";
 import { apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, type FieldErrors } from "../../validation";
-import { listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, assignUserRole, updateUser, endUserSessions, type APIRole } from "../../api/users";
+import { listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, assignUserRole, updateUser, endUserSessions, resetUserPassword, type APIRole } from "../../api/users";
 
 export type EditableUser = { organisationUnitID?: number; organisation?: string; uuid: string; username: string; firstName: string; middleName: string; lastName: string; email: string; phoneNumber: string; gender: string; rawStatus: string; isActive: boolean; roles: string[] };
 
@@ -24,6 +24,15 @@ export function UserEditPanel({ user, updatedBy, onClose, onUpdated, canEndSessi
     setEndingSessions(true); setSessionsNotice(""); setError("");
     endUserSessions(user.uuid).then(({ sessions_ended }) => setSessionsNotice(sessions_ended ? `Ended ${sessions_ended} session${sessions_ended === 1 ? "" : "s"}.` : "This user had no active sessions."))
       .catch((cause: Error) => setError(cause.message)).finally(() => setEndingSessions(false));
+  }
+  // Shown once; it is never stored in the browser and is gone when the panel closes.
+  const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
+  async function resetPassword() {
+    if (!(await confirm({ title: `Reset ${user.username}'s password?`, body: "A temporary password will be shown once for you to give them. They must replace it when they next sign in, and they are signed out on every device.", confirmLabel: "Reset password", danger: true }))) return;
+    setResetting(true); setTemporaryPassword(""); setSessionsNotice(""); setError("");
+    resetUserPassword(user.uuid).then(({ temporary_password }) => setTemporaryPassword(temporary_password))
+      .catch((cause: Error) => setError(cause.message)).finally(() => setResetting(false));
   }
   const [roles, setRoles] = useState<APIRole[]>([]);
   const [loadingRoles, setLoadingRoles] = useState(true);
@@ -73,7 +82,11 @@ export function UserEditPanel({ user, updatedBy, onClose, onUpdated, canEndSessi
         <FormSection id="edit-user-personal" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-first-name" name="first_name" labelText="First name" defaultValue={user.firstName} /><TextInput size="sm" id="edit-user-middle-name" name="middle_name" labelText="Middle name" defaultValue={user.middleName} /><TextInput size="sm" id="edit-user-last-name" name="last_name" labelText="Last name" defaultValue={user.lastName} /><RadioButtonGroup className="member-gender-options" legendText="Sex" name="gender" orientation="horizontal" defaultSelected={user.gender.toLowerCase() || undefined}><RadioButton id="edit-user-gender-female" labelText="Female" value="female" /><RadioButton id="edit-user-gender-male" labelText="Male" value="male" /></RadioButtonGroup></div></FormSection>
         <FormSection id="edit-user-contact" title={<> Contact information </>} icon={<Email size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-email" name="email" type="email" labelText="Email address" maxLength={254} defaultValue={user.email} required {...fieldProps("email", "email", user.email ?? "")} warn={!fieldErrors.email && Boolean(legacyFormatWarning("email", user.email))} warnText={legacyFormatWarning("email", user.email)} /><TextInput size="sm" id="edit-user-phone" name="phone_number" type="tel" labelText="Phone number" defaultValue={user.phoneNumber} {...fieldProps("phone_number", "phone", user.phoneNumber ?? "")} warn={!fieldErrors.phone_number && Boolean(legacyFormatWarning("phone", user.phoneNumber))} warnText={legacyFormatWarning("phone", user.phoneNumber)} /></div></FormSection>
         <FormSection id="edit-user-status" title={<> Account status </>} icon={<Identification size={19} />}><div className="member-section-grid"><Select size="sm" id="edit-user-status-value" name="status" labelText="Status" defaultValue={user.rawStatus || (user.isActive ? "active" : "inactive")}><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
-          {canEndSessions && <div className="user-sessions"><Button type="button" kind="tertiary" size="sm" renderIcon={Logout} disabled={endingSessions} onClick={signOutEverywhere}>{endingSessions ? "Signing out…" : "Sign out everywhere"}</Button><p className="cds--form__helper-text">Ends this user's sessions on every device. They can sign in again unless the account is inactive.</p>{sessionsNotice && <InlineNotification kind="success" lowContrast hideCloseButton title={sessionsNotice} />}</div>}</FormSection>
+          {canEndSessions && <div className="user-sessions"><Button type="button" kind="tertiary" size="sm" renderIcon={Logout} disabled={endingSessions} onClick={signOutEverywhere}>{endingSessions ? "Signing out…" : "Sign out everywhere"}</Button><p className="cds--form__helper-text">Ends this user's sessions on every device. They can sign in again unless the account is inactive.</p>{sessionsNotice && <InlineNotification kind="success" lowContrast hideCloseButton title={sessionsNotice} />}
+            <Button type="button" kind="tertiary" size="sm" renderIcon={Password} disabled={resetting} onClick={resetPassword}>{resetting ? "Resetting…" : "Reset password"}</Button><p className="cds--form__helper-text">Gives {user.username} a temporary password that they must change when they next sign in.</p>
+            {temporaryPassword && <div className="temporary-password" role="status"><strong>Temporary password for {user.username}</strong>
+              <CodeSnippet type="single" feedback="Copied" aria-label="Temporary password">{temporaryPassword}</CodeSnippet>
+              <p className="cds--form__helper-text">Give it to {user.username} in person or by phone. It will not be shown again; reset again if it is lost.</p></div>}</div>}</FormSection>
       </div>
       <FormActions><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingRoles || loadingUnits || !!unitsError || !selectedUnit || !selectedRole}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
     </RegistrationForm>

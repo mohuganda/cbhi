@@ -802,6 +802,7 @@ input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], 
 }
 
 .user-sessions { display: grid; gap: 0.5rem; justify-items: start; margin-top: 1rem; }
+.temporary-password { display: grid; gap: 0.5rem; width: 100%; max-width: 360px; padding: 0.75rem; border-left: 3px solid #f1c21b; background: #fcf4d6; }
 /* Required fields: a red star after the label. Carbon fields get it from their
    native required attribute; custom controls render a .required-mark. */
 .required-mark { margin-left: 3px; color: #da1e28; font-weight: 600; }

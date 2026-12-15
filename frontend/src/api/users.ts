@@ -45,6 +45,11 @@ export function updateUser(uuid: string, payload: UpdateUserPayload) {
   return getJSON<APIUser>(`/api/v1/users/${uuid}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 }
 
+/** Gives the user a temporary password, returned only in this response. They must change it at their next sign-in. */
+export function resetUserPassword(uuid: string) {
+  return getJSON<{ temporary_password: string; sessions_ended: number }>(`/api/v1/users/${uuid}/password-reset`, { method: "POST" });
+}
+
 export function endUserSessions(uuid: string) {
   return getJSON<{ sessions_ended: number }>(`/api/v1/users/${uuid}/sessions`, { method: "DELETE" });
 }

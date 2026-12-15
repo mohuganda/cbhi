@@ -55,6 +55,11 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 	}
 }
 
+// passwordChangeRoutes stay open to users who must replace their initial password.
+var passwordChangeRoutes = map[string]bool{
+	"GET /api/v1/auth/me": true, "POST /api/v1/auth/password": true, "POST /api/v1/auth/refresh": true, "POST /api/v1/auth/logout": true,
+}
+
 // RequireCurrentUser rejects deleted or inactive accounts and ended sessions, and
 // replaces the token's roles with the current ones, so role checks after it honour revocation.
 func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
@@ -68,7 +73,7 @@ func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 			writeJSON(w, 503, map[string]string{"error": "account store is unavailable"})
 			return
 		}
-		ended, err := h.accounts.SessionStatus(r.Context(), principal.UserID, principal.SessionID)
+		ended, mustChange, err := h.accounts.SessionStatus(r.Context(), principal.UserID, principal.SessionID)
 		if err != nil {
 			slog.Error("check current user", "error", err)
 			writeJSON(w, 500, map[string]string{"error": "could not verify account"})
@@ -78,6 +83,11 @@ func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 			writeSessionEnded(w, ended)
 			return
 		}
+		if mustChange && !passwordChangeRoutes[r.Pattern] {
+			writeJSON(w, 403, map[string]string{"error": "you must change your password before continuing", "code": "password_change_required"})
+			return
+		}
+		principal.MustChangePassword = mustChange
 		roles, err := h.accounts.ListActiveRoleCodes(r.Context(), principal.UserID)
 		if err != nil {
 			slog.Error("load current user roles", "error", err)
