@@ -853,3 +853,11 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 /* The workspace shares the pages' off-white, so the breadcrumb sits on the same colour as the page below. */
 .admin-workspace { background: #faf9f7; }
 .member-portal-page.embedded { background: transparent; }
+
+/* Roles & Privileges */
+.role-privilege-list { margin: 0.75rem 0 1rem; padding-left: 1.1rem; display: grid; gap: 0.25rem; font-size: 0.875rem; }
+.role-privilege-filter { margin-bottom: 0.75rem; max-width: 320px; }
+.role-privilege-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem 1.5rem; align-items: start; }
+.role-privilege-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.role-privilege-group legend { margin-bottom: 0.35rem; font-weight: 600; }
+.role-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

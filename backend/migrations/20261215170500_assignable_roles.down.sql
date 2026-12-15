@@ -1,0 +1,1 @@
+ALTER TABLE role DROP COLUMN IF EXISTS is_assignable;

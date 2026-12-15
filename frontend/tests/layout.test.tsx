@@ -376,6 +376,24 @@ test('a breadcrumb leads back from each page, using the menu name for the sectio
  assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
  assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
 });
+
+import { heldPrivileges, privilegeGroup } from '../src/components/admin/RolesPrivileges';
+
+test('Roles & Privileges opens its own page, and only privileges your roles grant can be added', () => {
+ const admin = {user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']};
+ const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Roles & Privileges'}));
+ assert.match(html, /<h1>Roles &amp; Privileges<\/h1>/);
+ assert.match(html, /Loading roles/);
+ assert.ok(!html.includes('<h1>Users</h1>'), 'no longer falls through to the Users page');
+ const roles = [{id:6,role_name:'Scheme Administrator',role_code:'SCHEME_ADMINISTRATOR'},{id:14,role_name:'Scheme User',role_code:'SCHEME_USER'}];
+ const grants = {6:['MEMBER_VIEW','POLICY_VIEW'],14:['CLAIM_VIEW']};
+ assert.deepEqual([...heldPrivileges(roles, grants, [' scheme_administrator '])].sort(), ['MEMBER_VIEW','POLICY_VIEW']);
+ assert.deepEqual([...heldPrivileges(roles, grants, [])], []);
+ assert.equal(privilegeGroup('MEMBER_SEARCH'), 'Member');
+ assert.match(html, />New role</);
+ assert.match(html, /Privileges are not enforced yet/);
+});
+
 import { login } from '../src/api/auth';
 import { ApiError, SIGNED_OUT_REASON } from '../src/api/client';
 import { LoginPage } from '../src/pages/LoginPage';

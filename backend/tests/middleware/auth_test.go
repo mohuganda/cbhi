@@ -77,3 +77,28 @@ func TestSchemeAdministratorRoleMatching(t *testing.T) {
 		}
 	}
 }
+
+// Scheme pages accept any role the app assigns, including roles created in Roles & Privileges.
+func TestRequireAnyRole(t *testing.T) {
+	tokens := service.NewTokenManager("01234567890123456789012345678901", time.Minute)
+	for _, tc := range []struct {
+		roles []string
+		want  int
+	}{
+		{[]string{"DATA_CLERK"}, http.StatusNoContent},
+		{[]string{model.RoleSchemeUser}, http.StatusNoContent},
+		{nil, http.StatusForbidden},
+	} {
+		token, _ := tokens.Issue(model.Principal{UserID: 1, UserUUID: "uuid", Username: "user", Roles: tc.roles})
+		handler := middleware.Authenticate(tokens)(middleware.RequireAnyRole(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})))
+		request := httptest.NewRequest(http.MethodGet, "/protected", nil)
+		request.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != tc.want {
+			t.Fatalf("roles %v: got %d, want %d", tc.roles, response.Code, tc.want)
+		}
+	}
+}

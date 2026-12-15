@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isSchemeAdministrator, canAccessSection } from '../src/utils/permissions';
+import { isSchemeAdministrator, canAccessSection, roleLabel } from '../src/utils/permissions';
 import { AdminUsersPage } from '../src/pages/AdminUsersPage';
 import { DashboardPage } from '../src/components/reports/DashboardPage';
 import { OperationsConsole } from '../src/components/admin/OperationsConsole';
@@ -12,8 +12,12 @@ test('only the scheme administrator role grants restricted resource access', () 
   for (const roles of [[], ['Member'], ['Administrator'], ['SCHEME_ADMINISTRATOR_ASSISTANT'], ['Scheme Administrator']]) {
     assert.equal(isSchemeAdministrator(roles), false);
     for (const section of ['Schemes', 'Policies', 'Services', 'Users', 'Roles & Privileges']) assert.equal(canAccessSection(section, roles), false);
-    assert.equal(canAccessSection('Members', roles), false);
+    // Any role the API sends works like Scheme User; the API only sends roles it assigns.
+    assert.equal(canAccessSection('Members', roles), roles.length > 0);
   }
+  assert.equal(canAccessSection('Members', ['DATA_CLERK']), true);
+  assert.equal(canAccessSection('Users', ['DATA_CLERK']), false);
+  assert.equal(roleLabel('DATA_CLERK'), 'Data Clerk');
   assert.equal(isSchemeAdministrator(['SCHEME_USER']), false);
   assert.equal(canAccessSection('Members', ['SCHEME_USER']), true);
   assert.equal(canAccessSection('Users', ['SCHEME_USER']), false);

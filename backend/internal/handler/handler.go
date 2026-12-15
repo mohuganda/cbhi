@@ -33,6 +33,16 @@ type RoleLister interface {
 	AssignPrimary(context.Context, pgtype.UUID, string, string) error
 }
 
+// RoleManager edits roles and the privileges they grant.
+type RoleManager interface {
+	ListPrivileges(context.Context) ([]model.Privilege, error)
+	RolePrivileges(context.Context, int64) ([]string, error)
+	CreateRole(context.Context, model.Role, []string, int64, string) (*model.Role, error)
+	UpdateRole(context.Context, model.Role, string) (*model.Role, error)
+	DeleteRole(context.Context, int64, string) error
+	ReplaceRolePrivileges(context.Context, int64, []string, int64, string) error
+}
+
 type MemberRegistrar interface {
 	Register(context.Context, *model.MemberRegistration) (*model.Member, error)
 	List(context.Context) ([]model.Member, error)
@@ -149,6 +159,7 @@ type Handler struct {
 	userLister           UserLister
 	userUpdater          UserUpdater
 	roles                RoleLister
+	roleManager          RoleManager
 	members              MemberRegistrar
 	memberUpdater        MemberUpdater
 	dependants           MemberDependantLister
@@ -174,6 +185,8 @@ type Handler struct {
 func NewWithLocationLister(locations LocationLister) *Handler {
 	return &Handler{locations: locations}
 }
+
+func NewWithRoleManager(roles RoleManager) *Handler { return &Handler{roleManager: roles} }
 
 func NewWithUserCreator(users UserCreator) *Handler {
 	return &Handler{users: users}
@@ -227,6 +240,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 		userLister:           userService,
 		userUpdater:          userService,
 		roles:                repository.NewRoleRepository(db),
+		roleManager:          repository.NewRoleRepository(db),
 		members:              memberService,
 		memberUpdater:        memberService,
 		dependants:           memberRepository,

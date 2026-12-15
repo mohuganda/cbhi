@@ -30,7 +30,8 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	verify := middleware.Authenticate(tokens)
 	authenticate := func(next http.Handler) http.Handler { return verify(limitUser(next)) }
-	requireSchemeAccess := middleware.RequireRoles(model.RoleSchemeAdministrator, model.RoleSchemeUser)
+	// Any role the app assigns opens the scheme pages; RequireCurrentUser loads only those roles.
+	requireSchemeAccess := middleware.RequireAnyRole
 	protected := func(next http.Handler) http.Handler {
 		return authenticate(h.RequireCurrentUser(requireSchemeAccess(next)))
 	}
@@ -71,6 +72,12 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleSchemeAdmin("GET /api/v1/audit-logs", h.ListAuditLogs)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}", h.UpdateUser)
 	handleSchemeAdmin("GET /api/v1/roles", h.ListRoles)
+	handleSchemeAdmin("POST /api/v1/roles", h.CreateRole)
+	handleSchemeAdmin("PUT /api/v1/roles/{id}", h.UpdateRole)
+	handleSchemeAdmin("DELETE /api/v1/roles/{id}", h.DeleteRole)
+	handleSchemeAdmin("GET /api/v1/roles/{id}/privileges", h.GetRolePrivileges)
+	handleSchemeAdmin("PUT /api/v1/roles/{id}/privileges", h.ReplaceRolePrivileges)
+	handleSchemeAdmin("GET /api/v1/privileges", h.ListPrivileges)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}/role", h.AssignUserRole)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}/roles", h.ReplaceUserRoles)
 	handleProtected("POST /api/v1/members", h.RegisterMember)

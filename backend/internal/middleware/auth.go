@@ -57,6 +57,22 @@ func RequireRoles(roles ...string) func(http.Handler) http.Handler {
 	}
 }
 
+// RequireAnyRole allows a principal with at least one role.
+func RequireAnyRole(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal, ok := PrincipalFromContext(r.Context())
+		if !ok {
+			writeAuthError(w, http.StatusUnauthorized, "authentication is required")
+			return
+		}
+		if len(principal.Roles) == 0 {
+			writeAuthError(w, http.StatusForbidden, "you do not have permission to access this resource")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // WithPrincipal returns a context carrying principal.
 func WithPrincipal(ctx context.Context, principal model.Principal) context.Context {
 	return context.WithValue(ctx, principalContextKey{}, principal)

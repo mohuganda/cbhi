@@ -6,6 +6,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
@@ -323,4 +326,186 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *Handler) ListPrivileges(w http.ResponseWriter, r *http.Request) {
+	if !h.roleManagerReady(w) {
+		return
+	}
+	items, err := h.roleManager.ListPrivileges(r.Context())
+	if err != nil {
+		slog.Error("list privileges", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list privileges"})
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *Handler) GetRolePrivileges(w http.ResponseWriter, r *http.Request) {
+	id, ok := roleID(w, r)
+	if !ok || !h.roleManagerReady(w) {
+		return
+	}
+	codes, err := h.roleManager.RolePrivileges(r.Context(), id)
+	if writeRoleError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"role_id": id, "privilege_codes": codes})
+}
+
+// CreateRole adds a role with the privileges it grants; you can only grant privileges your roles grant.
+func (h *Handler) CreateRole(w http.ResponseWriter, r *http.Request) {
+	if !h.roleManagerReady(w) {
+		return
+	}
+	var request struct {
+		RoleName       string   `json:"role_name"`
+		Description    *string  `json:"description"`
+		PrivilegeCodes []string `json:"privilege_codes"`
+	}
+	if !decodeOne(w, r, &request) {
+		return
+	}
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok || principal.UserID <= 0 {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	created, err := h.roleManager.CreateRole(r.Context(), model.Role{RoleName: request.RoleName, Description: request.Description}, privilegeCodes(request.PrivilegeCodes), principal.UserID, principal.Username)
+	if writeRoleError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+// DeleteRole removes a role nobody holds.
+func (h *Handler) DeleteRole(w http.ResponseWriter, r *http.Request) {
+	id, ok := roleID(w, r)
+	if !ok || !h.roleManagerReady(w) {
+		return
+	}
+	username, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	if writeRoleError(w, h.roleManager.DeleteRole(r.Context(), id, username)) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"is_current": false})
+}
+
+// UpdateRole changes a role's name and description.
+func (h *Handler) UpdateRole(w http.ResponseWriter, r *http.Request) {
+	id, ok := roleID(w, r)
+	if !ok || !h.roleManagerReady(w) {
+		return
+	}
+	var request struct {
+		RoleName    string  `json:"role_name"`
+		Description *string `json:"description"`
+	}
+	if !decodeOne(w, r, &request) {
+		return
+	}
+	username, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	updated, err := h.roleManager.UpdateRole(r.Context(), model.Role{ID: id, RoleName: request.RoleName, Description: request.Description}, username)
+	if writeRoleError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+// ReplaceRolePrivileges sets every privilege a role grants; you can only add privileges your roles grant.
+func (h *Handler) ReplaceRolePrivileges(w http.ResponseWriter, r *http.Request) {
+	id, ok := roleID(w, r)
+	if !ok || !h.roleManagerReady(w) {
+		return
+	}
+	var request struct {
+		PrivilegeCodes []string `json:"privilege_codes"`
+	}
+	if !decodeOne(w, r, &request) {
+		return
+	}
+	if request.PrivilegeCodes == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "privilege_codes is required"})
+		return
+	}
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok || principal.UserID <= 0 {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	codes := privilegeCodes(request.PrivilegeCodes)
+	if writeRoleError(w, h.roleManager.ReplaceRolePrivileges(r.Context(), id, codes, principal.UserID, principal.Username)) {
+		return
+	}
+	sorted := slices.Clone(codes)
+	slices.Sort(sorted)
+	writeJSON(w, http.StatusOK, map[string]any{"role_id": id, "privilege_codes": sorted})
+}
+
+// privilegeCodes upper-cases the codes and drops blanks and repeats.
+func privilegeCodes(requested []string) []string {
+	codes := make([]string, 0, len(requested))
+	for _, code := range requested {
+		if code = strings.ToUpper(strings.TrimSpace(code)); code != "" && !slices.Contains(codes, code) {
+			codes = append(codes, code)
+		}
+	}
+	return codes
+}
+
+func roleID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role id must be a positive integer"})
+		return 0, false
+	}
+	return id, true
+}
+
+func (h *Handler) roleManagerReady(w http.ResponseWriter) bool {
+	if h.roleManager == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "role management is unavailable"})
+		return false
+	}
+	return true
+}
+
+// decodeOne reads exactly one JSON object with no unknown fields.
+func decodeOne(w http.ResponseWriter, r *http.Request, target any) bool {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
+		return false
+	}
+	return true
+}
+
+func writeRoleError(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, repository.ErrRoleNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "role not found"})
+	case errors.Is(err, repository.ErrDuplicateRole), errors.Is(err, repository.ErrSystemRole), errors.As(err, new(repository.RoleInUseError)):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrPrivilegeNotHeld):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrPrivilegeNotFound), errors.Is(err, repository.ErrInvalidRoleName):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	default:
+		slog.Error("manage role", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save role"})
+	}
+	return true
 }
