@@ -21,7 +21,7 @@ var (
 
 const userAccountColumns = `
 	id, uuid, username, password_hash, first_name, middle_name, last_name,
-	email, phone_number, status, is_active, member_id, location, gender,
+	email, phone_number, status, is_active, must_change_password, member_id, location, gender,
 	created_by, created_at, updated_by, updated_at`
 
 const userColumns = userAccountColumns + `,
@@ -124,9 +124,9 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) (*model.U
 		INSERT INTO "user" (
 			username, password_hash, first_name, middle_name, last_name,
 			email, phone_number, status, is_active, member_id, location,
-			gender, created_by, updated_by
+			gender, created_by, updated_by, must_change_password
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 		)
 		RETURNING ` + userColumns
 
@@ -145,6 +145,7 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) (*model.U
 		user.Gender,
 		user.CreatedBy,
 		user.UpdatedBy,
+		user.MustChangePassword,
 	))
 	if isUniqueViolation(err, "email") {
 		return nil, ErrDuplicateEmail
@@ -346,6 +347,7 @@ func scanUser(row rowScanner) (*model.User, error) {
 		&user.PhoneNumber,
 		&user.Status,
 		&user.IsActive,
+		&user.MustChangePassword,
 		&user.MemberID,
 		&user.LocationID,
 		&user.Gender,
@@ -359,18 +361,6 @@ func scanUser(row rowScanner) (*model.User, error) {
 		return nil, err
 	}
 	return &user, nil
-}
-
-// ChangePassword uses the previous hash to reject concurrent password changes.
-func (r *UserRepository) ChangePassword(ctx context.Context, userID int64, previousHash, nextHash, username string) error {
-	result, err := r.db.Exec(ctx, `UPDATE "user" SET password_hash = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND password_hash = $4 AND is_active = TRUE AND LOWER(status) = 'active'`, nextHash, username, userID, previousHash)
-	if err != nil {
-		return fmt.Errorf("change password: %w", err)
-	}
-	if result.RowsAffected() != 1 {
-		return ErrInvalidCredentials
-	}
-	return nil
 }
 
 // checkDuplicateEmail rejects an email already used by another user, ignoring

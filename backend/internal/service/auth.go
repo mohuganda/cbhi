@@ -64,7 +64,8 @@ func (s *AuthService) Login(ctx context.Context, request model.LoginRequest) (*m
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
-		SessionExpiresAt: s.tokens.now().Add(s.tokens.sessionMaxAge),
+		MustChangePassword: user.MustChangePassword,
+		SessionExpiresAt:   s.tokens.now().Add(s.tokens.sessionMaxAge),
 	}
 	// A session whose token lapsed without renewal is idle and does not block.
 	sessionID, active, err := s.users.CreateSession(ctx, user.ID, principal.SessionExpiresAt, request.UserAgent, s.tokens.TTL(), request.ReplaceSession)
@@ -116,7 +117,8 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
-		SessionID: principal.SessionID, SessionExpiresAt: sessionExpiresAt,
+		MustChangePassword: user.MustChangePassword,
+		SessionID:          principal.SessionID, SessionExpiresAt: sessionExpiresAt,
 	}
 	token, err := s.tokens.Issue(refreshed)
 	if err != nil {

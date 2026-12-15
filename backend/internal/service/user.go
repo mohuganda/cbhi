@@ -58,6 +58,7 @@ func (s *UserService) Create(ctx context.Context, user *model.User, password str
 		return nil, fmt.Errorf("hash user password: %w", err)
 	}
 	user.PasswordHash = string(passwordHash)
+	user.MustChangePassword = true
 
 	role.AssignedBy = user.CreatedBy
 	created, err := s.users.CreateWithRole(ctx, user, role)

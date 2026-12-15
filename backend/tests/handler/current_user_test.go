@@ -17,24 +17,25 @@ import (
 )
 
 type accountCheckerStub struct {
-	active    bool
-	activeErr error
-	roles     []string
-	rolesErr  error
-	ended     string
+	active     bool
+	activeErr  error
+	roles      []string
+	rolesErr   error
+	ended      string
+	mustChange bool
 }
 
-func (s accountCheckerStub) SessionStatus(_ context.Context, _ int64, session string) (string, error) {
+func (s accountCheckerStub) SessionStatus(_ context.Context, _ int64, session string) (string, bool, error) {
 	if session != "sid" {
-		return "", errors.New("session id not passed")
+		return "", false, errors.New("session id not passed")
 	}
 	if s.active || s.activeErr != nil {
-		return "", s.activeErr
+		return "", s.mustChange, s.activeErr
 	}
 	if s.ended == "" {
-		return "account_inactive", nil
+		return "account_inactive", false, nil
 	}
-	return s.ended, nil
+	return s.ended, false, nil
 }
 
 func (s accountCheckerStub) ListActiveRoleCodes(context.Context, int64) ([]string, error) {
@@ -110,6 +111,50 @@ func TestRevokedAdminRoleIsRejectedBeforeTokenExpires(t *testing.T) {
 			route.ServeHTTP(response, request)
 			if response.Code != tc.want {
 				t.Fatalf("status = %d, want %d", response.Code, tc.want)
+			}
+		})
+	}
+}
+
+func TestPasswordChangeRequiredLimitsRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		mustChange bool
+		method     string
+		path       string
+		want       int
+	}{
+		{"other routes are blocked", true, http.MethodGet, "/api/v1/members", http.StatusForbidden},
+		{"password change is allowed", true, http.MethodPost, "/api/v1/auth/password", http.StatusNoContent},
+		{"current user is allowed", true, http.MethodGet, "/api/v1/auth/me", http.StatusNoContent},
+		{"session renewal is allowed", true, http.MethodPost, "/api/v1/auth/refresh", http.StatusNoContent},
+		{"logout is allowed", true, http.MethodPost, "/api/v1/auth/logout", http.StatusNoContent},
+		{"changed password opens every route", false, http.MethodGet, "/api/v1/members", http.StatusNoContent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := handler.NewWithAccountChecker(accountCheckerStub{active: true, mustChange: tc.mustChange})
+			var flagged bool
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				principal, _ := middleware.PrincipalFromContext(r.Context())
+				flagged = principal.MustChangePassword
+				w.WriteHeader(http.StatusNoContent)
+			})
+			mux := http.NewServeMux()
+			for _, pattern := range []string{"GET /api/v1/members", "POST /api/v1/auth/password", "GET /api/v1/auth/me", "POST /api/v1/auth/refresh", "POST /api/v1/auth/logout"} {
+				mux.Handle(pattern, middleware.Authenticate(rolesTokenStub{})(h.RequireCurrentUser(next)))
+			}
+			request := httptest.NewRequest(tc.method, tc.path, nil)
+			request.Header.Set("Authorization", "Bearer test")
+			response := httptest.NewRecorder()
+			mux.ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.want, response.Body.String())
+			}
+			if tc.want == http.StatusForbidden && !strings.Contains(response.Body.String(), "password_change_required") {
+				t.Fatalf("missing error code: %s", response.Body.String())
+			}
+			if tc.want == http.StatusNoContent && flagged != tc.mustChange {
+				t.Fatalf("principal flag = %v, want %v", flagged, tc.mustChange)
 			}
 		})
 	}

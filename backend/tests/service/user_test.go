@@ -58,6 +58,9 @@ func TestUserServiceCreateHashesPasswordAndNormalizesUser(t *testing.T) {
 	if created.Username != "solema" || created.Email != "solema@example.com" {
 		t.Fatalf("user was not normalized: %#v", created)
 	}
+	if !created.MustChangePassword {
+		t.Fatal("new users must change their initial password")
+	}
 	if created.PasswordHash == "secret-password" || created.PasswordHash == "" {
 		t.Fatal("password was not hashed")
 	}

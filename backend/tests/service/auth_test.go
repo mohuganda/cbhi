@@ -85,6 +85,13 @@ func TestAuthServiceLogin(t *testing.T) {
 	if result.User.FirstName != "Isaac" || result.User.LastName != "Akileng" {
 		t.Fatalf("expected display names in login result, got %q %q", result.User.FirstName, result.User.LastName)
 	}
+	if result.User.MustChangePassword {
+		t.Fatal("unexpected password change requirement")
+	}
+	repository.user.MustChangePassword = true
+	if result, err = auth.Login(context.Background(), model.LoginRequest{Identifier: "admin", Password: "correct-password"}); err != nil || !result.User.MustChangePassword {
+		t.Fatalf("login must report the password change requirement: %#v, %v", result, err)
+	}
 }
 
 func TestAuthServiceRejectsWrongPassword(t *testing.T) {

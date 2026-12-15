@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { LoginPage } from "./pages/LoginPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import type { AuthUser } from "./api/auth";
-import { getCurrentUser } from "./api/auth";
+import { getCurrentUser, logout as endSession } from "./api/auth";
+import { AccountPasswordModal } from "./components/admin/AccountPasswordModal";
 import { clearAuthSession, pendingSessionRenewal, renewSessionOnActivity, tokenExpiresAt } from "./api/client";
 
 function storedUser(): AuthUser | null {
@@ -67,6 +68,16 @@ export function App() {
     setPath("/dashboard");
   }
 
+  if (currentUser?.must_change_password) {
+    const logout = () => { void endSession().finally(() => { setCurrentUser(null); window.history.replaceState({}, "", "/"); setPath("/"); }); };
+    const changed = () => {
+      const user = { ...currentUser, must_change_password: false };
+      const storage = localStorage.getItem("cbhi_access_token") ? localStorage : sessionStorage;
+      storage.setItem("cbhi_user", JSON.stringify(user));
+      setCurrentUser(user);
+    };
+    return <AccountPasswordModal required onClose={logout} onChanged={changed} />;
+  }
   if (path === "/dashboard" && currentUser) return <AdminUsersPage currentUser={currentUser} />;
   if (path === "/administrative-costs" && currentUser) return <AdminUsersPage currentUser={currentUser} initialSection="Administrative costs" />;
   const memberMatch = path.match(/^\/members\/([^/]+)$/);

@@ -23,22 +23,22 @@ func NewAuthRepository(db DBTX) *AuthRepository { return &AuthRepository{db: db}
 
 // SessionStatus applies the login rule (current, enabled, status active) and checks the
 // session. It returns "" for a live session, otherwise why it ended: the revoke reason,
-// "expired" or "account_inactive".
-func (r *AuthRepository) SessionStatus(ctx context.Context, userID int64, sessionID string) (string, error) {
-	var status string
-	err := r.db.QueryRow(ctx, `SELECT CASE
+// "expired" or "account_inactive". It also reports whether the user must still replace
+// their initial password.
+func (r *AuthRepository) SessionStatus(ctx context.Context, userID int64, sessionID string) (status string, mustChangePassword bool, err error) {
+	err = r.db.QueryRow(ctx, `SELECT CASE
 		WHEN NOT (u.is_current AND u.is_active AND LOWER(u.status) = 'active') THEN 'account_inactive'
 		WHEN s.id IS NULL OR s.expires_at <= CURRENT_TIMESTAMP THEN COALESCE(s.revoke_reason, 'expired')
-		ELSE COALESCE(s.revoke_reason, '') END
+		ELSE COALESCE(s.revoke_reason, '') END, u.must_change_password
 		FROM "user" u LEFT JOIN user_session s ON s.user_id = u.id AND s.id::text = $2
-		WHERE u.id = $1`, userID, sessionID).Scan(&status)
+		WHERE u.id = $1`, userID, sessionID).Scan(&status, &mustChangePassword)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "account_inactive", nil
+		return "account_inactive", false, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("check active session: %w", err)
+		return "", false, fmt.Errorf("check active session: %w", err)
 	}
-	return status, nil
+	return status, mustChangePassword, nil
 }
 
 // CreateSession starts a session and removes the user's sessions that ended over 30 days ago.
@@ -176,4 +176,17 @@ func (r *AuthRepository) ListActiveRoleCodes(ctx context.Context, userID int64) 
 		return nil, fmt.Errorf("iterate active user roles: %w", err)
 	}
 	return roles, nil
+}
+
+// ChangePassword uses the previous hash to reject concurrent password changes
+// and clears the initial password requirement.
+func (r *AuthRepository) ChangePassword(ctx context.Context, userID int64, previousHash, nextHash, username string) error {
+	result, err := r.db.Exec(ctx, `UPDATE "user" SET password_hash = $1, must_change_password = FALSE, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND password_hash = $4 AND is_active = TRUE AND LOWER(status) = 'active'`, nextHash, username, userID, previousHash)
+	if err != nil {
+		return fmt.Errorf("change password: %w", err)
+	}
+	if result.RowsAffected() != 1 {
+		return ErrInvalidCredentials
+	}
+	return nil
 }

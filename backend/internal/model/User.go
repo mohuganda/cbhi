@@ -21,6 +21,7 @@ type User struct {
 	PhoneNumber          *string     `json:"phone_number,omitempty"`
 	Status               string      `json:"status"`
 	IsActive             bool        `json:"is_active"`
+	MustChangePassword   bool        `json:"-"`
 	MemberID             *int64      `json:"member_id,omitempty"`
 	LocationID           *int64      `json:"location_id,omitempty"`
 	Gender               *string     `json:"gender,omitempty"`

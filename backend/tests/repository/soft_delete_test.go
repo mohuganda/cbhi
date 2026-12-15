@@ -180,7 +180,7 @@ func TestSessionsCanBeRevoked(t *testing.T) {
 	repo := repository.NewAuthRepository(tx)
 	status := func(session string) string {
 		t.Helper()
-		ended, err := repo.SessionStatus(ctx, userID, session)
+		ended, _, err := repo.SessionStatus(ctx, userID, session)
 		if err != nil {
 			t.Fatal(err)
 		}
