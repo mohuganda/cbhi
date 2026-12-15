@@ -2,7 +2,7 @@ import { AccountPasswordModal } from "../components/admin/AccountPasswordModal";
 import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
-import { canAccessSection, isSchemeAdministrator, roleLabel } from "../utils/permissions";
+import { canAccessSection, hasPrivilege, isSchemeAdministrator, roleLabel } from "../utils/permissions";
 import { DEFAULT_TABLE_PAGE_SIZE, PageHeading, TablePagination, TableSearch, useDebouncedValue } from "../components/layout/ListPage";
 import { AppLayout, useConfirm, useToast } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
@@ -137,12 +137,16 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const selectedSystem = systems[0];
   const sidebarToggle = <button type="button" className="admin-sidebar-toggle" aria-label={compact ? (drawerOpen ? "Close navigation" : "Open navigation") : sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} title={compact ? (drawerOpen ? "Close navigation" : "Open navigation") : sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} aria-expanded={navigationShown} onClick={toggleSidebar}><Menu size={20} /></button>;
   const roles = currentUser?.roles?.length ? currentUser.roles : [];
+  const privileges = currentUser?.privileges;
   const canAdminister = isSchemeAdministrator(roles);
-  const activeSection = canAccessSection(requestedSection, roles) ? requestedSection : "Dashboard";
-  const canViewUsers = canAdminister;
-  const canCreateUsers = canAdminister;
-  const canUpdateUsers = canAdminister;
-  const canDisableUsers = canAdminister;
+  // Each action needs its privilege; a session saved without privileges falls back to the role.
+  const can = (code: string) => privileges ? hasPrivilege(privileges, code) : canAdminister;
+  const canAccess = (section: string) => canAccessSection(section, roles, privileges);
+  const activeSection = canAccess(requestedSection) ? requestedSection : "Dashboard";
+  const canViewUsers = can("USER_VIEW");
+  const canCreateUsers = can("USER_CREATE");
+  const canUpdateUsers = can("USER_UPDATE");
+  const canDisableUsers = can("USER_DEACTIVATE");
   const canManageRoles = canAdminister;
   const accountName = currentUser?.username ?? "Authenticated user";
   const accountFullName = [currentUser?.first_name, currentUser?.last_name].filter((part) => part?.trim()).join(" ") || accountName;
@@ -253,7 +257,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   }
 
   function openSection(section: string) {
-    if (!canAccessSection(section, roles)) return;
+    if (!canAccess(section)) return;
     setMemberNumber("");
     setActiveSection(section);
     setSectionQuery("");
@@ -281,10 +285,10 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 </> : null}</>}
       sidebar={<>{compact && drawerOpen && <div className="admin-nav-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}      <aside className={compact ? `admin-sidebar admin-nav-drawer${drawerOpen ? " open" : ""}` : `admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
-          {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
+          {selectedSystem.navigation.filter((item) => canAccess(item.section ?? item.label)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>
-        {administrationNavigation.slice(0, 3).some(({ label }) => canAccessSection(label, roles)) && <nav className="admin-nav admin-nav-administration" aria-label="Administration"><small className="rail-heading">Administration</small>
-          {administrationNavigation.slice(0, 3).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users" || targetSection === "Audit Logs") openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
+        {administrationNavigation.slice(0, 3).some(({ label }) => canAccess(label)) && <nav className="admin-nav admin-nav-administration" aria-label="Administration"><small className="rail-heading">Administration</small>
+          {administrationNavigation.slice(0, 3).filter(({ label }) => canAccess(label)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users" || targetSection === "Audit Logs") openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>}
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
       </aside></>}

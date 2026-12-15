@@ -5,6 +5,8 @@ export type AuthUser = {
   user_uuid: string;
   username: string;
   roles: string[];
+  /** What the user may do, from their roles; the API checks the same privileges on every request. */
+  privileges?: string[];
   first_name?: string;
   last_name?: string;
 };

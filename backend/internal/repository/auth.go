@@ -147,6 +147,34 @@ func (r *AuthRepository) FindUserByIdentifier(ctx context.Context, identifier st
 	return user, nil
 }
 
+// ListActivePrivilegeCodes returns the privileges the user's current roles grant now.
+// Only roles the app assigns count, as for ListActiveRoleCodes.
+func (r *AuthRepository) ListActivePrivilegeCodes(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT privilege.privilege_code FROM user_role
+		JOIN role ON role.id = user_role.role_id AND role.is_current = TRUE AND `+selectableRoleCodes+`
+		JOIN role_privilege grant_row ON grant_row.role_id = role.id
+		JOIN privilege ON privilege.id = grant_row.privilege_id AND UPPER(privilege.status) = 'ACTIVE'
+		WHERE user_role.user_id = $1
+		AND user_role.effective_start_date <= CURRENT_TIMESTAMP
+		AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP)
+		AND grant_row.effective_start_date <= CURRENT_TIMESTAMP
+		AND (grant_row.effective_end_date IS NULL OR grant_row.effective_end_date > CURRENT_TIMESTAMP)
+		ORDER BY privilege.privilege_code`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list user privileges: %w", err)
+	}
+	defer rows.Close()
+	codes := make([]string, 0)
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, fmt.Errorf("scan user privilege: %w", err)
+		}
+		codes = append(codes, code)
+	}
+	return codes, rows.Err()
+}
+
 // ListActiveRoleCodes returns the stable codes of the user's current roles.
 // These are carried in access tokens and used for authorization checks.
 func (r *AuthRepository) ListActiveRoleCodes(ctx context.Context, userID int64) ([]string, error) {

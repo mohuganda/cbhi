@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 type authRepositoryStub struct {
 	user          *model.User
 	roles         []string
+	privileges    []string
 	sessionEnded  bool
 	sessionExpiry time.Time
 	created       time.Time
@@ -29,6 +31,10 @@ type revokeCall struct {
 	session    string
 	except     bool
 	reason     string
+}
+
+func (s *authRepositoryStub) ListActivePrivilegeCodes(context.Context, int64) ([]string, error) {
+	return s.privileges, nil
 }
 
 func (s *authRepositoryStub) CreateSession(_ context.Context, _ int64, expiresAt time.Time, userAgent string, _ time.Duration, replace bool) (string, *model.ActiveSession, error) {
@@ -71,13 +77,20 @@ func TestAuthServiceLogin(t *testing.T) {
 	firstName, lastName := "Isaac", "Akileng"
 	repository := &authRepositoryStub{
 		user:  &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}, Username: "admin", FirstName: &firstName, LastName: &lastName, PasswordHash: string(hash), Status: "active", IsActive: true},
-		roles: []string{"Administrator"},
+		roles: []string{"Administrator"}, privileges: []string{"MEMBER_VIEW", "USER_VIEW"},
 	}
 	auth := service.NewAuthService(repository, service.NewTokenManager("01234567890123456789012345678901", 15*time.Minute))
 
 	result, err := auth.Login(context.Background(), model.LoginRequest{Identifier: "admin", Password: "correct-password"})
 	if err != nil {
 		t.Fatalf("login: %v", err)
+	}
+	if !reflect.DeepEqual(result.User.Privileges, []string{"MEMBER_VIEW", "USER_VIEW"}) {
+		t.Fatalf("login should return the privileges: %v", result.User.Privileges)
+	}
+	// They are for the app only; access is checked against the database on every request.
+	if verified, err := service.NewTokenManager("01234567890123456789012345678901", 15*time.Minute).Verify(result.AccessToken); err != nil || verified.Privileges != nil {
+		t.Fatalf("the token must not carry privileges: %v %v", verified.Privileges, err)
 	}
 	if result.AccessToken == "" || result.User.UserID != 7 || len(result.User.Roles) != 1 {
 		t.Fatalf("unexpected login result: %#v", result)

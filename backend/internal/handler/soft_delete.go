@@ -55,8 +55,9 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 	}
 }
 
-// RequireCurrentUser rejects deleted or inactive accounts and ended sessions, and
-// replaces the token's roles with the current ones, so role checks after it honour revocation.
+// RequireCurrentUser rejects deleted or inactive accounts and ended sessions, and replaces the
+// token's roles with the current ones and loads the current privileges, so checks after it honour
+// revocation at once.
 func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := middleware.PrincipalFromContext(r.Context())
@@ -85,6 +86,11 @@ func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 			return
 		}
 		principal.Roles = roles
+		if principal.Privileges, err = h.accounts.ListActivePrivilegeCodes(r.Context(), principal.UserID); err != nil {
+			slog.Error("load current user privileges", "error", err)
+			writeJSON(w, 500, map[string]string{"error": "could not verify account"})
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(middleware.WithPrincipal(r.Context(), principal)))
 	})
 }

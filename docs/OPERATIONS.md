@@ -436,6 +436,40 @@ preserving its persistent volume. The development, optional database, and produc
 commands use separate Compose file selections and env files; check them before
 running operational commands on a host with several environments.
 
+## Access control
+
+Every API route except sign-in and `/health` needs a current account with a role. Most
+routes also need a **privilege**, such as `MEMBER_CREATE` or `USER_VIEW`; the full list is
+in [API_INVENTORY.md](API_INVENTORY.md) and in `routeAccess` in
+`backend/internal/server/server.go`.
+
+- Users hold privileges through their roles (`user_role` → `role_privilege` → `privilege`).
+  Only the roles the app assigns count, and only grants in effect now.
+- Privileges are reloaded from the database on every request, so removing one from a role
+  takes effect on the next request, without waiting for tokens to expire. They are never
+  put in the token.
+- Login, refresh and `GET /auth/me` return the user's privileges, and the sidebar shows only
+  the sections they allow. It uses the privileges from the last sign-in or token renewal
+  (about once a minute while the user is active), so after a change it catches up the next
+  time the page loads. The API applies the change at once either way.
+- Organisation scope is separate: privileges decide what a user may do, and their units
+  decide which records.
+
+Migration `20261215180000_enforce_privileges` keeps the access each role had before:
+
+- **Scheme User** gets the privileges of every route it could use (members, groups,
+  enrolment, encounters, dashboard and reports): 35 privileges.
+- **Scheme Administrator** gets the privileges of every route.
+- It adds `ADMIN_COST_MANAGE`, `CLAIM_DELETE`, `GROUP_DELETE` and `GROUP_TYPE_MANAGE`.
+
+To change what a role can do, change its privileges (the Roles & Privileges page, or
+`role_privilege` in SQL with an end date rather than a delete). To give one person more
+access, give them another role.
+
+When adding a route, add it to `routeAccess`; the server refuses to start otherwise. Reuse a
+privilege that means the same thing, or add one in a migration and grant it to the roles
+that should have it.
+
 ## Audit log
 
 Database triggers record every change in the append-only `access_audit_log`,

@@ -77,3 +77,39 @@ func TestSchemeAdministratorRoleMatching(t *testing.T) {
 		}
 	}
 }
+
+func TestRequirePrivilege(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		held []string
+		want int
+	}{
+		{"holds the privilege", []string{"MEMBER_VIEW"}, http.StatusNoContent},
+		{"holds one of several", []string{"POLICY_VIEW"}, http.StatusNoContent},
+		{"case and spaces do not matter", []string{" member_view "}, http.StatusNoContent},
+		{"holds others only", []string{"MEMBER_SEARCH"}, http.StatusForbidden},
+		{"holds none", nil, http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+			request := httptest.NewRequest(http.MethodGet, "/", nil)
+			request = request.WithContext(middleware.WithPrincipal(request.Context(), model.Principal{UserID: 1, Privileges: tc.held}))
+			response := httptest.NewRecorder()
+			middleware.RequirePrivilege("MEMBER_VIEW", "POLICY_VIEW")(next).ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("got %d, want %d", response.Code, tc.want)
+			}
+		})
+	}
+	response := httptest.NewRecorder()
+	middleware.RequirePrivilege("MEMBER_VIEW")(http.NotFoundHandler()).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous: got %d", response.Code)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a check with no privileges would let everyone through, so it must panic")
+		}
+	}()
+	middleware.RequirePrivilege()
+}

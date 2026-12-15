@@ -126,7 +126,8 @@ func TestAccessChangesAreAudited(t *testing.T) {
 	var unitEntries, privilegeEntries int
 	if err := tx.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM access_audit_log WHERE table_name='user_organization' AND subject_user_id=$1 AND after->>'organisation_unit_id'=($2::bigint)::text),
-		(SELECT count(*) FROM access_audit_log WHERE table_name='role_privilege' AND subject_role_id=$3 AND subject_user_id IS NULL)`,
+		(SELECT count(*) FROM access_audit_log WHERE table_name='role_privilege' AND subject_role_id=$3 AND subject_user_id IS NULL
+			AND after->>'created_by'='test')`,
 		userID, unitID, secondRole).Scan(&unitEntries, &privilegeEntries); err != nil {
 		t.Fatal(err)
 	}
@@ -274,5 +275,56 @@ func TestDataChangesAreAuditedAndScoped(t *testing.T) {
 	entries, total, err := audit.List(scoped, national2, model.AuditFilter{Actor: "audit-edit", TableName: "member", Page: 1, PageSize: 10})
 	if err != nil || total != 1 || len(entries) != 1 || entries[0].Operation != "UPDATE" || entries[0].RecordID == nil || *entries[0].RecordID != memberID {
 		t.Fatalf("actor filter: total %d entries %+v err %v", total, entries, err)
+	}
+}
+
+// A user's privileges come only from roles the app assigns, held now, through grants in effect now.
+func TestUserPrivilegesComeFromCurrentRolesAndGrants(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var userID, schemeUser int64
+	if err := tx.QueryRow(ctx, `INSERT INTO "user"(username,password_hash,email,status,created_by) VALUES('privilege-subject','x','privilege-subject@example.com','active','test') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE role_code = 'SCHEME_USER'`).Scan(&schemeUser); err != nil {
+		t.Fatal(err)
+	}
+	// Scheme User grants exactly: MEMBER_VIEW now, CLAIM_VIEW ended, GROUP_VIEW not yet started.
+	if _, err := tx.Exec(ctx, `DELETE FROM role_privilege WHERE role_id = $1`, schemeUser); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO role_privilege(role_id, privilege_id, effective_start_date, effective_end_date, created_by)
+ SELECT $1, id, CASE privilege_code WHEN 'GROUP_VIEW' THEN CURRENT_TIMESTAMP + interval '1 day' ELSE CURRENT_TIMESTAMP - interval '2 days' END,
+  CASE privilege_code WHEN 'CLAIM_VIEW' THEN CURRENT_TIMESTAMP - interval '1 day' END, 'test'
+ FROM privilege WHERE privilege_code IN ('MEMBER_VIEW', 'CLAIM_VIEW', 'GROUP_VIEW')`, schemeUser); err != nil {
+		t.Fatal(err)
+	}
+	// Held now: Scheme User and a pre-#82 role the app hides. Ended: Scheme Administrator.
+	if _, err := tx.Exec(ctx, `INSERT INTO user_role(user_id, role_id, effective_start_date, effective_end_date, is_primary, assigned_by)
+ SELECT $1, id, CURRENT_TIMESTAMP - interval '1 day', CASE role_code WHEN 'SCHEME_ADMINISTRATOR' THEN CURRENT_TIMESTAMP - interval '1 hour' END, role_code = 'SCHEME_USER', 'test'
+ FROM role WHERE role_code IN ('SCHEME_USER', 'CLERK', 'SCHEME_ADMINISTRATOR')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	codes, err := repository.NewAuthRepository(tx).ListActivePrivilegeCodes(ctx, userID)
+	if err != nil || strings.Join(codes, ",") != "MEMBER_VIEW" {
+		t.Fatalf("privileges = %v (%v), want only MEMBER_VIEW", codes, err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE privilege SET status = 'INACTIVE' WHERE privilege_code = 'MEMBER_VIEW'`); err != nil {
+		t.Fatal(err)
+	}
+	if codes, err := repository.NewAuthRepository(tx).ListActivePrivilegeCodes(ctx, userID); err != nil || len(codes) != 0 {
+		t.Fatalf("an inactive privilege must not count: %v %v", codes, err)
 	}
 }

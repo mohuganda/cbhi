@@ -24,6 +24,7 @@ func (e *SessionActiveError) Error() string {
 type AuthRepository interface {
 	FindUserByIdentifier(context.Context, string) (*model.User, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
+	ListActivePrivilegeCodes(context.Context, int64) ([]string, error)
 	CreateSession(ctx context.Context, userID int64, expiresAt time.Time, userAgent string, idle time.Duration, replace bool) (string, *model.ActiveSession, error)
 	SessionExpiry(context.Context, int64, string) (time.Time, bool, error)
 	RevokeSessions(ctx context.Context, userID int64, sessionID string, exceptSession bool, revokedBy int64, reason string) (int64, error)
@@ -60,9 +61,14 @@ func (s *AuthService) Login(ctx context.Context, request model.LoginRequest) (*m
 	if err != nil {
 		return nil, fmt.Errorf("load user roles: %w", err)
 	}
+	// Returned so the app can show what the user may do; never put in the token.
+	privileges, err := s.users.ListActivePrivilegeCodes(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load user privileges: %w", err)
+	}
 	principal := model.Principal{
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
-		Username: user.Username, Roles: roles,
+		Username: user.Username, Roles: roles, Privileges: privileges,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
 		SessionExpiresAt: s.tokens.now().Add(s.tokens.sessionMaxAge),
 	}
@@ -112,9 +118,14 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 	if err != nil {
 		return nil, fmt.Errorf("load user roles: %w", err)
 	}
+	// Returned so the app can show what the user may do; never put in the token.
+	privileges, err := s.users.ListActivePrivilegeCodes(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load user privileges: %w", err)
+	}
 	refreshed := model.Principal{
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
-		Username: user.Username, Roles: roles,
+		Username: user.Username, Roles: roles, Privileges: privileges,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
 		SessionID: principal.SessionID, SessionExpiresAt: sessionExpiresAt,
 	}

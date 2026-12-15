@@ -17,11 +17,13 @@ import (
 )
 
 type accountCheckerStub struct {
-	active    bool
-	activeErr error
-	roles     []string
-	rolesErr  error
-	ended     string
+	active        bool
+	activeErr     error
+	roles         []string
+	rolesErr      error
+	ended         string
+	privileges    []string
+	privilegesErr error
 }
 
 func (s accountCheckerStub) SessionStatus(_ context.Context, _ int64, session string) (string, error) {
@@ -39,6 +41,10 @@ func (s accountCheckerStub) SessionStatus(_ context.Context, _ int64, session st
 
 func (s accountCheckerStub) ListActiveRoleCodes(context.Context, int64) ([]string, error) {
 	return s.roles, s.rolesErr
+}
+
+func (s accountCheckerStub) ListActivePrivilegeCodes(context.Context, int64) ([]string, error) {
+	return s.privileges, s.privilegesErr
 }
 
 type rolesTokenStub struct{ roles []string }
@@ -60,6 +66,7 @@ func TestRequireCurrentUser(t *testing.T) {
 		{"deleted, disabled or non-active account", accountCheckerStub{active: false, roles: []string{"Clerk"}}, http.StatusUnauthorized, nil},
 		{"account lookup failure", accountCheckerStub{activeErr: errors.New("down")}, http.StatusInternalServerError, nil},
 		{"role lookup failure", accountCheckerStub{active: true, rolesErr: errors.New("down")}, http.StatusInternalServerError, nil},
+		{"privilege lookup failure", accountCheckerStub{active: true, roles: []string{"Clerk"}, privilegesErr: errors.New("down")}, http.StatusInternalServerError, nil},
 		{"no account store", nil, http.StatusServiceUnavailable, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,6 +89,39 @@ func TestRequireCurrentUser(t *testing.T) {
 			}
 			if tc.want != http.StatusNoContent && seen != nil {
 				t.Fatal("next handler ran for a rejected request")
+			}
+		})
+	}
+}
+
+// Privileges are reloaded on every request, so removing one from a role takes effect at once.
+func TestRemovedPrivilegeIsRejectedBeforeTokenExpires(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		held []string
+		want int
+	}{
+		{"privilege still granted", []string{"MEMBER_SEARCH", "MEMBER_VIEW"}, http.StatusNoContent},
+		{"privilege removed after sign-in", []string{"MEMBER_SEARCH"}, http.StatusForbidden},
+		{"no privileges", nil, http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := handler.NewWithAccountChecker(accountCheckerStub{active: true, roles: []string{model.RoleSchemeUser}, privileges: tc.held})
+			var seen []string
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				principal, _ := middleware.PrincipalFromContext(r.Context())
+				seen = principal.Privileges
+				w.WriteHeader(http.StatusNoContent)
+			})
+			request := httptest.NewRequest(http.MethodGet, "/", nil)
+			request.Header.Set("Authorization", "Bearer test")
+			response := httptest.NewRecorder()
+			middleware.Authenticate(rolesTokenStub{})(h.RequireCurrentUser(middleware.RequirePrivilege("MEMBER_VIEW")(next))).ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.want, response.Body.String())
+			}
+			if tc.want == http.StatusNoContent && !reflect.DeepEqual(seen, tc.held) {
+				t.Fatalf("downstream privileges = %v, want %v", seen, tc.held)
 			}
 		})
 	}

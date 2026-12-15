@@ -57,6 +57,33 @@ func RequireRoles(roles ...string) func(http.Handler) http.Handler {
 	}
 }
 
+// RequirePrivilege allows a principal holding any of codes. It runs after RequireCurrentUser,
+// which loads the current privileges for every request.
+func RequirePrivilege(codes ...string) func(http.Handler) http.Handler {
+	if len(codes) == 0 {
+		// An empty list would let everyone through.
+		panic("middleware.RequirePrivilege: at least one privilege is required")
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			principal, ok := PrincipalFromContext(r.Context())
+			if !ok {
+				writeAuthError(w, http.StatusUnauthorized, "authentication is required")
+				return
+			}
+			for _, held := range principal.Privileges {
+				for _, code := range codes {
+					if strings.EqualFold(strings.TrimSpace(held), code) {
+						next.ServeHTTP(w, r)
+						return
+					}
+				}
+			}
+			writeAuthError(w, http.StatusForbidden, "you do not have permission to access this resource")
+		})
+	}
+}
+
 // WithPrincipal returns a context carrying principal.
 func WithPrincipal(ctx context.Context, principal model.Principal) context.Context {
 	return context.WithValue(ctx, principalContextKey{}, principal)

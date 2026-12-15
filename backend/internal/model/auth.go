@@ -10,6 +10,9 @@ type Principal struct {
 	// Display names are returned with login and refresh results only; they are not part of the token.
 	FirstName string `json:"first_name,omitempty"`
 	LastName  string `json:"last_name,omitempty"`
+	// Privileges are loaded from the database on every request and returned by login, refresh
+	// and /auth/me; they are never put in the token.
+	Privileges []string `json:"privileges"`
 	// SessionID ties every token to a sign-in so it can be revoked; SessionExpiresAt caps token expiry.
 	SessionID        string    `json:"-"`
 	SessionExpiresAt time.Time `json:"-"`

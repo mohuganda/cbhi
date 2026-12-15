@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isSchemeAdministrator, canAccessSection } from '../src/utils/permissions';
+import { isSchemeAdministrator, canAccessSection, hasPrivilege } from '../src/utils/permissions';
 import { AdminUsersPage } from '../src/pages/AdminUsersPage';
 import { DashboardPage } from '../src/components/reports/DashboardPage';
 import { OperationsConsole } from '../src/components/admin/OperationsConsole';
@@ -46,4 +46,27 @@ test('operations catalog hides configuration endpoints while retaining enrollmen
   const admin = renderToStaticMarkup(h(OperationsConsole, { searchQuery: '', canAdminister: true }));
   assert.match(admin, /List schemes/);
   assert.match(admin, /List users/);
+});
+
+test('sections follow the privileges the API sends, not the role', () => {
+  // A Scheme User whose role was narrowed to member work in Roles & Privileges.
+  const memberWork = ['DASHBOARD_VIEW', 'MEMBER_SEARCH', 'MEMBER_VIEW'];
+  assert.equal(canAccessSection('Members', ['SCHEME_USER'], memberWork), true);
+  assert.equal(canAccessSection('Groups', ['SCHEME_USER'], memberWork), false);
+  assert.equal(canAccessSection('Administrative costs', ['SCHEME_USER'], memberWork), false);
+  // A role given USER_VIEW opens Users even though it is not Scheme Administrator.
+  assert.equal(canAccessSection('Users', ['SCHEME_USER'], ['USER_VIEW']), true);
+  // An administrator without AUDIT_LOG_VIEW no longer sees Audit Logs.
+  assert.equal(canAccessSection('Audit Logs', ['SCHEME_ADMINISTRATOR'], ['USER_VIEW']), false);
+  // Sections that only need a role, and no role at all.
+  assert.equal(canAccessSection('Dashboard', ['SCHEME_USER'], []), true);
+  assert.equal(canAccessSection('Members', [], ['MEMBER_SEARCH']), false);
+  assert.equal(hasPrivilege([' member_view '], 'MEMBER_VIEW'), true);
+
+  const html = renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 1, user_uuid: 'test', username: 'clerk', roles: ['SCHEME_USER'], privileges: memberWork } }));
+  assert.match(html, />Members</);
+  for (const label of ['Groups', 'Scheme Monthly Report', 'Schemes', 'Users', 'Audit Logs']) assert.ok(!html.includes(`>${label}</`), label);
+  const usersOnly = renderToStaticMarkup(h(AdminUsersPage, { currentUser: { user_id: 2, user_uuid: 'test2', username: 'helpdesk', roles: ['SCHEME_USER'], privileges: ['USER_VIEW'] }, initialSection: 'Users' }));
+  assert.match(usersOnly, />Users</);
+  assert.doesNotMatch(usersOnly, />Audit Logs</);
 });

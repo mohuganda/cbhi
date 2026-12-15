@@ -128,6 +128,7 @@ type Authenticator interface {
 type AccountChecker interface {
 	SessionStatus(ctx context.Context, userID int64, sessionID string) (string, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
+	ListActivePrivilegeCodes(context.Context, int64) ([]string, error)
 }
 
 // SessionRevoker ends another user's sessions.
