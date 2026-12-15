@@ -3,7 +3,11 @@ import { deleteRecord } from "./delete";
 import { getJSON } from "./client";
 import { listLocationPage } from "./locations";
 
-export type MemberRecord = { id: number; number: string; national_id_number?: string; first_name: string; last_name: string; gender?: string; nationality?: string; relationship_to_principal?: string; policy_member_id?: number; is_principal?: boolean; date_of_birth: string; deceased?: boolean; date_of_death?: string; primary_phone_number?: string; alternate_phone_number?: string; email?: string; occupation?: string; level_of_education?: string; photo_url?: string; biometric_id?: string; status: string; is_current?: boolean; group_name?: string; scheme_name?: string; organisation_name?: string };
+export type CurrentGroupMembership = {
+  id: number; inherited: boolean; group_id: number; group_name: string; group_number: string; member_role: string | null;
+  membership_number: string | null; join_date: string; exit_date: string | null;
+};
+export type MemberRecord = { id: number; number: string; national_id_number?: string; first_name: string; last_name: string; gender?: string; nationality?: string; relationship_to_principal?: string; policy_member_id?: number; is_principal?: boolean; date_of_birth: string; deceased?: boolean; date_of_death?: string; primary_phone_number?: string; alternate_phone_number?: string; email?: string; occupation?: string; level_of_education?: string; photo_url?: string; biometric_id?: string; status: string; is_current?: boolean; group_name?: string; group_membership?: CurrentGroupMembership; scheme_name?: string; organisation_name?: string };
 export type GroupRecord = {
   enrollment?: GroupEnrollmentInput & {
     id: number;
@@ -61,7 +65,11 @@ export function listGroupPage(params: ListParams = {}) { return getJSON<Resource
 /** The first active groups matching the text, for pickers. */
 export async function searchActiveGroups(text: string) { return (await listGroupPage({ q: text, status: "active", page_size: 20 })).items; }
 /** How a group reads in pickers. */
-export const groupLabel = (group: GroupRecord) => `${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`;
+export type GroupChoice = Pick<GroupRecord, "id" | "group_number" | "group_name"> & Partial<Pick<GroupRecord, "facility_group_number" | "facility_name">>;
+export const groupLabel = (group: GroupChoice) => `${group.group_name} (${group.facility_group_number || group.group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`;
+export function updateGroupMembership(memberID: number, membershipID: number, payload: Record<string, unknown>) {
+  return getJSON(`/api/v1/members/${memberID}/group-memberships/${membershipID}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+}
 export function assignGroupMember(payload: Record<string, unknown>) { return getJSON<Record<string, unknown>>("/api/v1/group-members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
 export function listOrganisationPage(params: ListParams = {}) { return getJSON<ResourcePage<OrganisationRecord>>(listPath("/api/v1/organisations", params)); }
 export function listOrganisationTypes() { return getJSON<OrganisationType[]>("/api/v1/organisation-types"); }

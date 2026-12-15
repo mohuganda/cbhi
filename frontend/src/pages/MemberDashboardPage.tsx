@@ -101,6 +101,16 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
   const serviceType = encounterType === "INPATIENT" ? "IPD" : "OPD";
   const groupCopayment = encounterPolicy?.group_copayments?.find((item) => item.service_type === serviceType)?.copayment_amount;
 
+  const paymentRequired = (groupCopayment ?? 0) > 0;
+
+  function openStartEncounter() {
+    const initial = policies.find((policy) => policy.group_copayments?.length) ?? activePolicy;
+    setEncounterPolicyID(String(initial.id));
+    setEncounterType("OUTPATIENT");
+    setEncounterError("");
+    setStartingEncounter(true);
+  }
+
   async function loadEncounter() {
     const [currentResult, historyResult] = await Promise.allSettled([
       getCurrentMemberEncounter(memberNumber),
@@ -127,10 +137,14 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
     setSavingEncounter(true); setEncounterError("");
     try {
       const method = String(data.get("copayment_method") || "");
+      const receipt = String(data.get("copayment_receipt_number") || "").trim();
+      if (paymentRequired && (!method || !receipt)) {
+        throw new Error("Collect the group copayment and enter the payment method and receipt number before starting the encounter.");
+      }
       const enteredAmount = String(data.get("copayment_amount") || "");
       let copaymentAmount = enteredAmount ? Number(enteredAmount) : undefined;
       if (groupCopayment !== undefined) {
-        copaymentAmount = method && groupCopayment > 0 ? groupCopayment : undefined;
+        copaymentAmount = paymentRequired ? groupCopayment : undefined;
       }
       const encounter = await startEncounter({
         member_number: memberNumber,
@@ -140,7 +154,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
         created_by: createdBy,
         copayment_amount: copaymentAmount,
         copayment_method: method || undefined,
-        copayment_receipt_number: String(data.get("copayment_receipt_number") || "").trim() || undefined,
+        copayment_receipt_number: receipt || undefined,
       });
       setStartingEncounter(false);
       setEncounterActive(true);
@@ -191,13 +205,15 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
       <section className="member-banner" aria-label={`${name} summary`}>
       <div className="member-identity-card">
         <div className="member-portal-avatar">{initials}</div>
-        <div className="member-identity-copy"><div><h1>{name}</h1><span className={`member-portal-status ${member.status.toLowerCase()}`}>{member.status}</span></div><p>Member ID · {member.number}</p><p>{member.group_name}</p><p>{member.gender ? member.gender.charAt(0).toUpperCase() + member.gender.slice(1).toLowerCase() : "Not specified"} · {yearsOld(member.date_of_birth)} years · {member.is_principal ? "Principal member" : "Dependant"}</p></div>
+        <div className="member-identity-copy"><div><h1>{name}</h1><span className={`member-portal-status ${member.status.toLowerCase()}`}>{member.status}</span>
+          {member.group_name && <span className="member-portal-status member-group-badge" aria-label={`Group: ${member.group_name}`}>{member.group_name.toUpperCase()}</span>}
+        </div><p>Member ID · {member.number}</p><p>{member.gender ? member.gender.charAt(0).toUpperCase() + member.gender.slice(1).toLowerCase() : "Not specified"} · {yearsOld(member.date_of_birth)} years · {member.is_principal ? "Principal member" : "Dependant"}</p></div>
         <div className="member-identity-actions">{SHOW_INSURANCE_CARD && policies.length > 1 && <label className="member-card-package">Card package<select aria-label="Insurance card package" value={policies.some((policy) => String(policy.id) === cardPolicyID) ? cardPolicyID : String(activePolicy?.id ?? "")} onChange={(event) => setCardPolicyID(event.target.value)}>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name}</option>)}</select></label>}{SHOW_INSURANCE_CARD && <button disabled={generatingCard || !policies.length} onClick={async () => {
           setGeneratingCard(true);
           try { await downloadInsuranceCard(member.id, member.number, policies.some((policy) => String(policy.id) === cardPolicyID) ? Number(cardPolicyID) : activePolicy?.id); }
           catch (cause) { toast.error("Could not generate the insurance card", cause instanceof Error ? cause.message : undefined); }
           finally { setGeneratingCard(false); }
-        }}>{generatingCard ? "Generating card…" : "Download insurance card"}</button>}<button className="member-portal-primary" disabled={!eligibility.eligible || !policies.length || encounterActive} title={encounterActive ? "Complete or cancel the encounter in progress before starting another" : undefined} onClick={() => { setEncounterError(""); setStartingEncounter(true); }}>{encounterActive ? "Encounter in progress" : "Start encounter"}</button></div>
+        }}>{generatingCard ? "Generating card…" : "Download insurance card"}</button>}<button className="member-portal-primary" disabled={!eligibility.eligible || !policies.length || encounterActive} title={encounterActive ? "Complete or cancel the encounter in progress before starting another" : undefined} onClick={openStartEncounter}>{encounterActive ? "Encounter in progress" : "Start encounter"}</button></div>
       </div>
       <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { toast.success(message); load(); }} />
       <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", ...(member.is_principal ? ["Dependants"] : [])] as Tab[]).map((item) => <button key={item} className={activeTab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
@@ -219,13 +235,13 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
                 {groupCopayment === undefined
                   ? <FormattedNumberInput size="sm" id="encounter-copayment" name="copayment_amount" labelText="Amount received (UGX)" minValue={0.01} maxValue={9999999999.99} />
                   : <TextInput size="sm" id="encounter-copayment" className="start-encounter-fixed-amount"
-                      labelText={<span className="start-encounter-locked-label"><Locked size={12} aria-hidden="true" /> Group copayment (UGX) · Read-only</span>}
-                      value={formatNumber(groupCopayment)} readOnly />}
-                <Select size="sm" id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue="" disabled={groupCopayment === 0}>
-                  <SelectItem value="" text="Select if paid" />
+                      labelText={<span className="start-encounter-locked-label"><Locked size={12} aria-hidden="true" /> Group copayment (UGX) · {serviceType}</span>}
+                      value={formatNumber(groupCopayment)} readOnly helperText={paymentRequired ? "Collect the full amount before starting the encounter." : "No payment required."} />}
+                <Select size="sm" id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue="" required={paymentRequired} disabled={groupCopayment === 0}>
+                  <SelectItem value="" text={paymentRequired ? "Select payment method" : "Select if paid"} />
                   {Object.entries(copaymentMethods).map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}
                 </Select>
-                <TextInput size="sm" id="encounter-receipt" name="copayment_receipt_number" labelText="Receipt number" maxLength={64} disabled={groupCopayment === 0} helperText={groupCopayment === 0 ? undefined : "Required if a copayment was received."} />
+                <TextInput size="sm" id="encounter-receipt" name="copayment_receipt_number" labelText="Receipt number" maxLength={64} required={paymentRequired} disabled={groupCopayment === 0} helperText={paymentRequired ? "Enter the receipt for this payment." : groupCopayment === 0 ? undefined : "Required if a copayment was received."} />
               </div>
             </FormSection>
           </Form>
@@ -261,7 +277,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
       </>}
       {/*{activeTab === "Overview" && <section className="member-portal-card overview-grid"><h2>Member overview</h2><dl><div><dt>Member number</dt><dd>{member.number}</dd></div><div><dt>Phone</dt><dd>{member.primary_phone_number || "—"}</dd></div><div><dt>Email</dt><dd>{member.email || "—"}</dd></div><div><dt>Date of birth</dt><dd>{new Date(member.date_of_birth).toLocaleDateString("en-UG", { dateStyle: "long" })}</dd></div><div><dt>Group</dt><dd>{member.group_name || "—"}</dd></div><div><dt>Scheme</dt><dd>{member.scheme_name || activePolicy?.name || "—"}</dd></div></dl></section>}*/}
       {activeTab === "Utilization" && <div className="utilization-workspace">{encounter ? <><section className="member-portal-card utilization-encounter-card"><div><h2>Encounter details</h2><span className={`utilization-status ${encounter.status.toLowerCase()}`}>{encounter.status.replace("_", " ")}</span><p>{new Date(encounter.encounter_date).toLocaleDateString("en-UG", { dateStyle: "medium" })} · {encounter.encounter_type.toLowerCase().replace(/^./, (value) => value.toUpperCase())} · {encounter.provider_name}</p><EncounterCopayment encounter={encounter} /></div></section><section className="member-portal-card utilization-services-card"><header><div><h2>Services provided</h2><p>Record each service delivered during this encounter.</p></div>{encounter.status === "IN_PROGRESS" && <button className="member-portal-primary" onClick={() => { setUtilizationError(""); setAddingService(true); }}>+ Add service</button>}</header><div className="utilization-table-scroll"><table><thead><tr><th>Service</th><th>Qty</th><th>Eligibility</th><th>Unit amount</th><th>Covered</th><th>Top-up</th></tr></thead><tbody>{utilizations.map((item) => <tr key={item.id}><td><strong>{item.service_name}</strong><small>{item.service_type}</small></td><td>{formatNumber(item.quantity)}</td><td><span>Eligible</span></td><td>UGX {item.unit_amount.toLocaleString("en-UG")}</td><td>UGX {item.covered_amount.toLocaleString("en-UG")}</td><td>UGX {item.member_amount.toLocaleString("en-UG")}</td></tr>)}</tbody></table>{!utilizations.length && <div className="utilization-empty">No services recorded yet.</div>}</div><footer><div><small>Services</small><strong>{utilizations.length}</strong></div><div><small>Total amount</small><strong>UGX {utilizations.reduce((sum, item) => sum + item.total_amount, 0).toLocaleString("en-UG")}</strong></div><div><small>Scheme covers</small><strong>UGX {utilizations.reduce((sum, item) => sum + item.covered_amount, 0).toLocaleString("en-UG")}</strong></div><div><small>Top-up</small><strong>UGX {utilizations.reduce((sum, item) => sum + item.member_amount, 0).toLocaleString("en-UG")}</strong></div></footer></section>{encounter.status === "IN_PROGRESS" && <section className="member-portal-card utilization-actions"><div><h2>Encounter in progress</h2><p>Add all services delivered before completing this encounter.</p></div><button onClick={() => changeEncounterStatus("CANCELLED")}>Cancel encounter</button><button className="member-portal-primary" onClick={() => changeEncounterStatus("COMPLETED")}>Complete encounter</button></section>}</> : <section className="member-portal-card member-empty-panel"><h2>No encounter today</h2><p>This member&apos;s previous encounters are still available below.</p></section>}<section className="member-portal-card encounter-history-card"><header><div><h2>Encounter history</h2><p>Services received and total cost for each visit.</p></div><span>{encounterHistory.length}</span></header>{encounterHistory.length ? <><div className="encounter-history-columns"><span>Encounter date</span><span>Services received</span><span>Total cost</span></div><div className="encounter-history-list">{encounterHistory.map(({ encounter: item, services: receivedServices }) => <article key={item.id}><strong>{new Date(item.encounter_date).toLocaleDateString("en-UG", { dateStyle: "medium" })}</strong><div>{receivedServices.length ? receivedServices.map((service) => <span key={service.id}>{service.service_name}{service.quantity !== 1 ? ` × ${formatNumber(service.quantity)}` : ""}</span>) : <span>No services recorded</span>}<EncounterCopayment encounter={item} /></div><strong>UGX {receivedServices.reduce((sum, service) => sum + service.total_amount, 0).toLocaleString("en-UG")}</strong></article>)}</div></> : <div className="utilization-empty">No encounters have been recorded for this member.</div>}</section></div>}
-      {activeTab === "Dependants" && <section className="member-portal-card"><h2>Dependants</h2>{dependants.length ? <div className="dependant-list">{dependants.map((dependant) => <div key={dependant.id}><span>{`${dependant.first_name[0]}${dependant.last_name[0]}`}</span><div><strong>{dependant.first_name} {dependant.last_name}</strong><small>{dependant.number}</small></div><b>{dependant.status}</b></div>)}</div> : <p className="member-empty-copy">No dependants are linked to this member.</p>}</section>}
+      {activeTab === "Dependants" && <section className="member-portal-card"><h2>Dependants</h2>{dependants.length ? <div className="dependant-list">{dependants.map((dependant) => <div key={dependant.id}><span>{`${dependant.first_name[0]}${dependant.last_name[0]}`}</span><div><strong>{dependant.first_name} {dependant.last_name}</strong><small>{dependant.number}</small>{dependant.group_name && <span className="member-portal-status">{dependant.group_name.toUpperCase()}</span>}</div><b>{dependant.status}</b></div>)}</div> : <p className="member-empty-copy">No dependants are linked to this member.</p>}</section>}
     </div>}
   </main>;
 }

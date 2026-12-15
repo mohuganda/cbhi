@@ -11,6 +11,20 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
+// A member assigned to a group after enrolling can have an unlinked policy_member.
+// Resolve only the copayment, without changing the member's eligibility or enrollment.
+func copaymentEnrollmentSQL(dateSQL string) string {
+	return `COALESCE(policy_member.group_enrollment_id, (
+		SELECT ge.id FROM group_member gm
+		JOIN "group" g ON g.id = gm.group_id AND g.is_current AND LOWER(g.status) = 'active'
+		JOIN group_enrollment ge ON ge.group_id = gm.group_id AND ge.policy_id = policy_member.policy_id
+		WHERE gm.member_id = ` + GroupMemberSourceSQL("policy_member.member_id", dateSQL) + ` AND gm.is_current
+			AND gm.join_date <= ` + dateSQL + ` AND (gm.exit_date IS NULL OR gm.exit_date >= ` + dateSQL + `)
+			AND group_premium_covers(ge.id, ` + dateSQL + `)
+		ORDER BY gm.join_date DESC, ge.start_date DESC, ge.id DESC LIMIT 1
+	))`
+}
+
 type EligibilityRepository struct{ db DBTX }
 
 func NewEligibilityRepository(db DBTX) *EligibilityRepository {
@@ -50,7 +64,7 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 	rows, err := r.db.Query(ctx, `SELECT DISTINCT ON (policy.effective_date, policy.id) policy.id, policy.policy_code,
 		policy.name, policy.effective_date, policy.expiry_date,
 		(SELECT json_agg(json_build_object('service_type', copayment.service_type, 'copayment_amount', copayment.copayment_amount))
-			FROM group_enrollment_copayment copayment WHERE copayment.group_enrollment_id = policy_member.group_enrollment_id)
+			FROM group_enrollment_copayment copayment WHERE copayment.group_enrollment_id = `+copaymentEnrollmentSQL("$2::date")+`)
 		FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
  JOIN scheme ON scheme.id=policy.scheme_id AND scheme.is_current=TRUE
@@ -62,7 +76,7 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active'
 			AND policy.effective_date <= $2
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= $2)
-		ORDER BY policy.effective_date DESC, policy.id DESC, policy_member.effective_date DESC, policy_member.id DESC`, result.MemberID, asOf)
+		ORDER BY policy.effective_date DESC, policy.id DESC, (policy_member.group_enrollment_id IS NOT NULL) DESC, policy_member.effective_date DESC, policy_member.id DESC`, result.MemberID, asOf)
 	if err != nil {
 		return nil, fmt.Errorf("find active policies: %w", err)
 	}

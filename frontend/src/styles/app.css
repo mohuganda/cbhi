@@ -353,7 +353,9 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .member-portal-canvas { width: min(1160px, calc(100% - 48px)); margin: 26px auto 60px; }
 .member-identity-card { min-height: 154px; padding: 28px 30px; display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 26px; background: #fff; border: 1px solid #dedede; }
 .member-portal-avatar { width: 82px; height: 82px; display: grid; place-items: center; color: #161616; background: #f8f8f8; border-radius: 50%; font-size: 26px; font-weight: 600; }
-.member-identity-copy > div { display: flex; align-items: center; gap: 16px; }
+.member-identity-copy > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.member-identity-copy { min-width: 0; overflow-wrap: anywhere; }
+.member-portal-page .member-identity-copy .member-group-badge { background: #defbe6; color: #0e6027; font-size: 12px; padding: 5px 10px; }
 .member-identity-copy h1 { color: #161616; font: 600 28px "IBM Plex Sans", sans-serif; letter-spacing: 0; }
 .member-identity-copy p { margin: 9px 0 0; color: #6f6f6f; font-size: 18px; }
 .member-portal-status { padding: 5px 10px; color: #198038; background: #defbe6; border-radius: 2px; font-size: 12px; font-weight: 600; text-transform: uppercase; }

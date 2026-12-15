@@ -23,6 +23,7 @@ type GroupMember struct {
 }
 
 type GroupMemberAssignment struct {
+	UserID       int64
 	GroupNumber  string
 	MemberID     int64
 	MemberNumber string

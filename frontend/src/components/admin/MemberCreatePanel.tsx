@@ -29,6 +29,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [address, setAddress] = useState(emptyAddress);
   const [addressType, setAddressType] = useState("RESIDENTIAL");
   const [loadedResidenceFor, setLoadedResidenceFor] = useState<number>();
+  const [principalGroupNumber, setPrincipalGroupNumber] = useState("");
   const principalID = dependentOf?.id;
   const loadingResidence = principalID !== undefined && loadedResidenceFor !== principalID;
   const [submitting, setSubmitting] = useState(false);
@@ -98,6 +99,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       if (cancelled) return;
       // A dependant joins the principal member's group.
       const number = principalGroup?.group_number;
+      setPrincipalGroupNumber(number ?? "");
       if (number) {
         setAffiliation("group");
         // A group outside the user's units is not found, but stays the principal's group: show it by number.
@@ -166,9 +168,10 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     setSubmitting(true);
     try {
       const addressPayload = { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() };
-      const groupAssignment = affiliation === "group" ? { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } : undefined;
+      const inheritsGroup = dependentOf && group?.group_number === principalGroupNumber;
+      const groupAssignment = affiliation === "group" && !inheritsGroup ? { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } : undefined;
       // Dependants live at the principal's address and join the principal's group.
-      const household = { address: addressPayload, group_assignment: groupAssignment };
+      const household = { address: addressPayload };
       await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: addressPayload, ...(groupAssignment ? { group_assignment: groupAssignment } : {}), ...(enrollNow ? { policy_enrollment: { ...(fundingID ? { group_enrollment_id: fundingID } : principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(selectedPackage), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : dependentEnrollment?.id ?? Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}), ...(capturesDependants && dependants.length ? { dependants: dependants.map((item) => dependantPayload(item, household)) } : {}) });
       onCreated();
     } catch (cause) { const message = cause instanceof Error ? cause.message : "Member registration failed."; const serverErrors = apiFieldErrors(apiErrorFields(cause)); if (Object.keys(serverErrors).length) setFieldErrors((current) => ({ ...current, ...serverErrors })); setError(message); }

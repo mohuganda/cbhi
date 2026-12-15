@@ -124,6 +124,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("GET /api/v1/relationship-types", h.ListRelationshipTypes)
 	handleProtected("GET /api/v1/policies/{id}/principal-members", h.ListPolicyPrincipals)
 	handleProtected("POST /api/v1/group-members", h.AssignGroupMember)
+	handleMember("PUT /api/v1/members/{id}/group-memberships/{membershipID}", false, h.AssignGroupMember)
 	handleProtected("GET /api/v1/auth/me", h.CurrentUser)
 	handleProtected("POST /api/v1/auth/password", h.ChangePassword)
 	handleProtected("POST /api/v1/auth/refresh", h.RefreshToken)

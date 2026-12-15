@@ -16,7 +16,7 @@ func ServiceUtilization(ctx context.Context, db repository.DBTX, userID int64, s
  'scheme',s.name,'unit_id',facility.id,'facility_name',facility.org_unit_name,
  'group_name',COALESCE((SELECT string_agg(DISTINCT g.group_name,', ' ORDER BY g.group_name)
  FROM group_member gm JOIN "group" g ON g.id=gm.group_id AND g.is_current=TRUE
- WHERE gm.member_id=m.id AND gm.is_current=TRUE AND gm.join_date<=u.service_date
+ WHERE gm.member_id=`+repository.GroupMemberSourceSQL("m.id", "u.service_date")+` AND gm.is_current=TRUE AND gm.join_date<=u.service_date
  AND (gm.exit_date IS NULL OR gm.exit_date>=u.service_date)),''),
  'date',u.service_date::date,'treatment_cost',COALESCE(u.total_amount,0),
  'diagnosis',NULLIF(to_jsonb(e)->>'diagnosis',''),

@@ -424,3 +424,20 @@ test("group assignment keeps the selected group and offers member search", () =>
  assert.match(html, /id="assignment-member"/);
  assert.doesNotMatch(html, /id="assignment-group"/);
 });
+
+import { MemberActions } from "../src/components/admin/MemberActions";
+test("member group action switches to editing the existing membership", () => {
+ const member = { id: 4, number: "M4", first_name: "Test", last_name: "Member", date_of_birth: "1999-01-01", status: "ACTIVE" };
+ const assigned = { ...member, group_name: "Community Circle", group_membership: { inherited: false, id: 17, group_id: 7, group_name: "Community Circle", group_number: "G7", member_role: "leader", membership_number: "GM123", join_date: "2026-01-03", exit_date: null } };
+ const props = { createdBy: "admin", hasEnrollment: false, onChanged: () => {} };
+ assert.match(renderToStaticMarkup(<MemberActions {...props} member={member} />), /Assign to group/);
+ const actions = renderToStaticMarkup(<MemberActions {...props} member={assigned} />);
+ assert.match(actions, /Edit Group/);
+ assert.doesNotMatch(actions, /Assign to group/);
+ const html = renderToStaticMarkup(<GroupMemberAssignPanel member={assigned} createdBy="admin" onClose={() => {}} onAssigned={() => {}} />);
+ const inherited = { ...assigned, group_membership: { ...assigned.group_membership, inherited: true, id: 0, membership_number: null, member_role: "member" } };
+ const inheritedHtml = renderToStaticMarkup(<GroupMemberAssignPanel member={inherited} createdBy="admin" onClose={() => {}} onAssigned={() => {}} />);
+ assert.match(inheritedHtml, /group comes from the principal/);
+ assert.doesNotMatch(inheritedHtml, /GM123/);
+ for (const value of ["Community Circle", "GM123", "2026-01-03", "Save changes"]) assert.ok(html.includes(value), value);
+});

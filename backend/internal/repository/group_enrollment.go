@@ -243,12 +243,17 @@ func validateGroupCoverage(ctx context.Context, tx pgx.Tx, item *model.PolicyMem
 		AND $4::date BETWEEN start_date AND end_date
 		AND $5::date BETWEEN $4::date AND end_date
 		AND EXISTS (SELECT 1 FROM group_member membership
-			WHERE membership.group_id = group_enrollment.group_id AND membership.member_id = $6
+			WHERE membership.group_id = group_enrollment.group_id AND membership.member_id = COALESCE(
+				(SELECT own.member_id FROM group_member own WHERE own.member_id=$6 AND own.is_current
+				 AND own.join_date<=$4::date AND (own.exit_date IS NULL OR own.exit_date>=$4::date) LIMIT 1),
+				(SELECT principal.member_id FROM policy_member principal
+				 WHERE principal.id=$7 AND principal.policy_id=$3 AND principal.is_current AND principal.is_principal
+				 AND principal.group_enrollment_id=$2 AND LOWER(principal.status)='active'))
 			AND membership.is_current AND membership.join_date <= $4::date
 			AND (membership.exit_date IS NULL OR membership.exit_date >= $4::date)),
 		group_premium_covers(group_enrollment.id, GREATEST(CURRENT_DATE, $4::date))`+
 		groupEnrollmentScope, item.EnrollmentUserID, item.GroupEnrollmentID, item.PolicyID, item.EffectiveDate,
-		item.ExpiryDate, item.MemberID).Scan(&valid, &paid)
+		item.ExpiryDate, item.MemberID, item.PrincipalPolicyMemberID).Scan(&valid, &paid)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !valid) {
 		return ErrInvalidGroupCoverage
 	}
