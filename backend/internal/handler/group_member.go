@@ -7,7 +7,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -48,12 +50,28 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	status := http.StatusCreated
+	if r.Method == http.MethodPut {
+		memberID, memberErr := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		membershipID, idErr := strconv.ParseInt(r.PathValue("membershipID"), 10, 64)
+		if memberErr != nil || idErr != nil || membershipID <= 0 || memberID <= 0 || memberID != assignment.MemberID {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid member or membership ID"})
+			return
+		}
+		principal, _ := middleware.PrincipalFromContext(r.Context())
+		assignment.UserID = principal.UserID
+		assignment.GroupMember.ID = membershipID
+		status = http.StatusOK
+	}
 	created, err := h.groupMembers.Assign(r.Context(), assignment)
 	if errors.Is(err, service.ErrInvalidGroupMember) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	switch {
+	case errors.Is(err, repository.ErrGroupMembershipUnavailable):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
 	case errors.Is(err, repository.ErrGroupNotFound):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "group not found"})
 		return
@@ -68,7 +86,7 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to assign member to group"})
 		return
 	}
-	writeJSON(w, http.StatusCreated, created)
+	writeJSON(w, status, created)
 }
 
 // parseGroupMemberAssignment records the assignment under createdBy, the authenticated user.

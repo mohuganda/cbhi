@@ -54,7 +54,7 @@ func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, star
  'scheme',i.scheme_name,'unit_id',i.unit_id,
  'group_name',COALESCE((SELECT string_agg(DISTINCT g.group_name,', ' ORDER BY g.group_name)
  FROM group_member gm JOIN "group" g ON g.id=gm.group_id AND g.is_current=TRUE
- WHERE gm.member_id=m.id AND gm.is_current=TRUE AND gm.join_date<=$3::date
+ WHERE gm.member_id=`+repository.GroupMemberSourceSQL("m.id", "$3::date")+` AND gm.is_current=TRUE AND gm.join_date<=$3::date
  AND (gm.exit_date IS NULL OR gm.exit_date>=$3::date)),''),
  'facility_name',CASE WHEN unit.hierarchy_level=6 THEN unit.org_unit_name ELSE '' END,
  'facility_type',COALESCE(i.level_of_care,''),

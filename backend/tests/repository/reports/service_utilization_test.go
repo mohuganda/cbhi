@@ -29,13 +29,16 @@ func TestServiceUtilizationScopeAndCosts(t *testing.T) {
  CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,org_unit_name text,status text,is_current boolean DEFAULT TRUE,hierarchy_level int DEFAULT 6);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
  CREATE TEMP TABLE member(id bigint,number text,gender text,date_of_birth date);
- CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,principal_policy_member_id bigint,
+ is_current boolean DEFAULT TRUE, effective_date date, expiry_date date,status text DEFAULT 'active',is_principal boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint);
  CREATE TEMP TABLE scheme(id bigint,name text);
  CREATE TEMP TABLE provider(id bigint,organisation_unit_id bigint);
  CREATE TEMP TABLE service(id bigint,service_type text);
  CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean);
- CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date);
+ CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date,
+ id bigserial, created_at timestamp DEFAULT '2020-01-01', updated_by text, member_role text DEFAULT 'member', membership_number text);
+ CREATE TEMP TABLE access_audit_log(table_name text,record_id bigint,operation text,occurred_at timestamptz,before jsonb,after jsonb);
  CREATE TEMP TABLE service_encounter(id bigint,policy_member_id bigint,provider_id bigint,encounter_type text,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE service_utilization(id bigint,encounter_id bigint,service_id bigint,service_date date,total_amount numeric,status text,is_current boolean DEFAULT TRUE);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,'Facility A','ACTIVE',TRUE),(2,NULL,'Facility B','ACTIVE',TRUE);

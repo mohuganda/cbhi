@@ -38,8 +38,14 @@ func TestGroupPremiumPartialPayments(t *testing.T) {
 	CREATE TABLE policy_premium (id bigint PRIMARY KEY, policy_id bigint, premium_amount numeric(14,2), effective_date date, expiry_date date, is_current boolean, status text);
 	INSERT INTO policy_premium VALUES (1, 1, 300000.01, '2020-01-01', NULL, TRUE, 'ACTIVE');
 	CREATE TABLE scheme (id bigint PRIMARY KEY, organisation_unit_id bigint, is_current boolean, status text, is_active boolean);
-	CREATE TABLE policy_member (id bigint PRIMARY KEY, policy_id bigint);
-	CREATE TABLE group_member (group_id bigint, member_id bigint, is_current boolean, join_date date, exit_date date);
+	CREATE TABLE policy_member (id bigint PRIMARY KEY, policy_id bigint, member_id bigint,
+		principal_policy_member_id bigint, is_principal boolean, status text DEFAULT 'active',
+		is_current boolean DEFAULT TRUE, effective_date date DEFAULT '2020-01-01', expiry_date date);
+	INSERT INTO policy_member(id,policy_id,member_id,principal_policy_member_id,is_principal)
+		VALUES (1,1,42,NULL,TRUE),(2,1,44,1,FALSE),(3,1,45,1,FALSE);
+	CREATE TABLE group_member (group_id bigint, member_id bigint, is_current boolean, join_date date, exit_date date,
+ id bigserial, created_at timestamp DEFAULT '2020-01-01', updated_by text, member_role text DEFAULT 'member', membership_number text);
+ CREATE TEMP TABLE access_audit_log(table_name text,record_id bigint,operation text,occurred_at timestamptz,before jsonb,after jsonb);
 	INSERT INTO group_member VALUES (1, 42, TRUE, '2020-01-01', NULL);
 	CREATE TABLE organisation_unit_hierrachy (id bigint, parent_id bigint, hierarchy_level int, is_current boolean, status text);
 	CREATE TABLE user_organization (user_id bigint, organisation_unit_id bigint, status text, effective_from date, effective_to date);
@@ -229,6 +235,73 @@ func TestGroupPremiumPartialPayments(t *testing.T) {
 	covers("2020-01-01", false)
 	covers("2020-01-02", true)
 	covers("2020-04-01", false)
+	t.Run("direct membership takes priority while current", func(t *testing.T) {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `INSERT INTO "group"(id,organisation_unit_id,is_current) VALUES(2,1,TRUE);
+			INSERT INTO group_member VALUES(2,45,TRUE,'2020-01-03','2020-01-04')`); err != nil {
+			t.Fatal(err)
+		}
+		for date, want := range map[string]int{"2020-01-02": 42, "2020-01-03": 45, "2020-01-05": 42} {
+			var owner int
+			if err := tx.QueryRow(ctx, "SELECT "+GroupMemberSourceSQL("45", "$1::text::date"), date).Scan(&owner); err != nil || owner != want {
+				t.Fatalf("membership source on %s: got %d want %d, err %v", date, owner, want, err)
+			}
+		}
+	})
+	t.Run("principal changes group after dependant registration", func(t *testing.T) {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO "group"(id,organisation_unit_id,is_current) VALUES(2,1,TRUE);
+			INSERT INTO group_member(group_id,member_id,is_current,join_date) VALUES (1,44,TRUE,'2020-01-01');
+			UPDATE group_member SET group_id=2 WHERE member_id=42;
+			INSERT INTO access_audit_log SELECT 'group_member',id,'UPDATE','2020-01-03','{"group_id":1}','{"group_id":2}'
+				FROM group_member WHERE member_id=42`); err != nil {
+			t.Fatal(err)
+		}
+		check := func(want int) {
+			t.Helper()
+			var got int
+			if err := tx.QueryRow(ctx, "SELECT group_id FROM group_member WHERE member_id="+GroupMemberSourceSQL("44", "DATE '2020-01-05'")).Scan(&got); err != nil || got != want {
+				t.Fatalf("group = %d, want %d, err %v", got, want, err)
+			}
+		}
+		check(2)
+		if _, err := tx.Exec(ctx, "UPDATE group_member SET updated_by='staff' WHERE member_id=44"); err != nil {
+			t.Fatal(err)
+		}
+		check(1)
+	})
+	t.Run("copayment for a member assigned after enrollment", func(t *testing.T) {
+		for _, tc := range []struct {
+			date, kind           string
+			member, policy, want int
+		}{
+			{"2020-01-02", "IPD", 42, 1, 10000},
+			{"2020-01-02", "IPD", 44, 1, 10000},
+			{"2020-01-02", "OPD", 44, 1, 0},
+			{"2020-01-02", "OPD", 42, 1, 0},
+			{"2020-01-02", "IPD", 42, 2, -1},
+			{"2020-01-02", "IPD", 43, 1, -1},
+			{"2020-04-01", "IPD", 42, 1, -1},
+		} {
+			var got int
+			err := db.QueryRow(ctx, `SELECT COALESCE(c.copayment_amount,-1)
+				FROM (SELECT $1::bigint member_id, $2::bigint policy_id, NULL::bigint group_enrollment_id) policy_member
+				LEFT JOIN group_enrollment_copayment c ON c.group_enrollment_id = `+copaymentEnrollmentSQL("$3::text::date")+`
+				AND c.service_type=$4`, tc.member, tc.policy, tc.date, tc.kind).Scan(&got)
+			if err != nil || got != tc.want {
+				t.Errorf("%+v: got %d, err %v", tc, got, err)
+			}
+		}
+	})
 	if err := paid("remainder", "2020-04-01", "200000.01"); !errors.Is(err, ErrGroupPremiumConflict) {
 		t.Fatalf("overpayment: %v", err)
 	}
@@ -250,6 +323,16 @@ func TestGroupPremiumPartialPayments(t *testing.T) {
 	if err := validateGroupCoverage(ctx, coverageTx, member, false); err != nil {
 		t.Fatal(err)
 	}
+	_, err = coverageTx.Exec(ctx, "UPDATE policy_member SET group_enrollment_id=$1 WHERE id=1", enrollment.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	principalID := int64(1)
+	member.MemberID, member.PrincipalPolicyMemberID = 44, &principalID
+	if err := validateGroupCoverage(ctx, coverageTx, member, false); err != nil {
+		t.Fatalf("dependant should inherit group coverage: %v", err)
+	}
+	member.PrincipalPolicyMemberID = nil
 	member.MemberID = 43
 	if err := validateGroupCoverage(ctx, coverageTx, member, false); !errors.Is(err, ErrInvalidGroupCoverage) {
 		t.Fatalf("nonmember enrollment: %v", err)

@@ -69,7 +69,12 @@ func (r *MemberRepository) List(ctx context.Context) ([]model.Member, error) {
 func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID int64) ([]model.Member, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT DISTINCT ON (dependant.id) dependant.id, dependant_enrollment.id,
-			COALESCE(NULLIF(TRIM(relationship_type.code), ''), 'Not specified')
+			COALESCE(NULLIF(TRIM(relationship_type.code), ''), 'Not specified'),
+			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id
+			 WHERE gm.member_id=`+GroupMemberSourceSQL("dependant.id", "CURRENT_DATE")+`
+			 AND gm.is_current AND g.is_current AND gm.join_date<=CURRENT_DATE
+			 AND (gm.exit_date IS NULL OR gm.exit_date>=CURRENT_DATE)
+			 ORDER BY gm.join_date DESC, gm.id DESC LIMIT 1), '')
 		FROM policy_member principal
 		JOIN policy_member dependant_enrollment ON dependant_enrollment.principal_policy_member_id = principal.id
 		JOIN member dependant ON dependant.id = dependant_enrollment.member_id
@@ -83,14 +88,16 @@ func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID
 	defer rows.Close()
 	ids := make([]int64, 0)
 	relationships := make(map[int64]string)
+	groups := make(map[int64]string)
 	enrollments := make(map[int64]int64)
 	for rows.Next() {
 		var id, enrollmentID int64
-		var relationship string
-		if err := rows.Scan(&id, &enrollmentID, &relationship); err != nil {
+		var relationship, groupName string
+		if err := rows.Scan(&id, &enrollmentID, &relationship, &groupName); err != nil {
 			return nil, fmt.Errorf("scan dependant id: %w", err)
 		}
 		ids = append(ids, id)
+		groups[id] = groupName
 		relationships[id] = relationship
 		enrollments[id] = enrollmentID
 	}
@@ -103,6 +110,7 @@ func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID
 		if err != nil {
 			return nil, err
 		}
+		member.GroupName = groups[id]
 		member.RelationshipToPrincipal = relationships[id]
 		member.PolicyMemberID = enrollments[id]
 		dependants = append(dependants, *member)
@@ -121,7 +129,15 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 	}
 	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`
 		SELECT `+memberColumns+`,
-			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE AND g.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
+			(SELECT json_build_object('id',CASE WHEN gm.member_id=member.id THEN gm.id ELSE 0 END,
+				'inherited',gm.member_id<>member.id,'group_id',g.id,'group_name',g.group_name,'group_number',g.group_number,
+				'member_role',CASE WHEN gm.member_id=member.id THEN gm.member_role ELSE 'member' END,
+				'membership_number',CASE WHEN gm.member_id=member.id THEN gm.membership_number END,
+				'join_date',gm.join_date,'exit_date',gm.exit_date)
+			 FROM group_member gm JOIN "group" g ON g.id=gm.group_id
+			 WHERE gm.member_id=`+GroupMemberSourceSQL("member.id", "CURRENT_DATE")+` AND gm.is_current AND g.is_current
+			 AND gm.join_date<=CURRENT_DATE AND (gm.exit_date IS NULL OR gm.exit_date>=CURRENT_DATE)
+			 ORDER BY gm.join_date DESC, gm.id DESC LIMIT 1),
             affiliation.scheme_name, affiliation.organisation_name,
 			EXISTS (SELECT 1 FROM policy_member pm
 				JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
@@ -535,10 +551,13 @@ func scanMemberWithRegistration(row rowScanner) (*model.Member, error) {
 		&member.AlternatePhoneNumber, &member.Email, &member.Occupation,
 		&member.LevelOfEducation, &member.PhotoURL, &member.BiometricID,
 		&member.Status, &member.IsCurrent, &member.LocationID, &member.CreatedAt,
-		&member.CreatedBy, &member.UpdatedBy, &member.UpdatedAt, &member.Nationality, &member.GroupName,
+		&member.CreatedBy, &member.UpdatedBy, &member.UpdatedAt, &member.Nationality, &member.GroupMembership,
 		&member.SchemeName, &member.OrganisationName, &member.IsPrincipal,
 	); err != nil {
 		return nil, err
+	}
+	if member.GroupMembership != nil {
+		member.GroupName = member.GroupMembership.GroupName
 	}
 	return &member, nil
 }

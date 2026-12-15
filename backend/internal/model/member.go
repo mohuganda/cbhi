@@ -6,7 +6,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type CurrentGroupMembership struct {
+	Inherited        bool    `json:"inherited"`
+	GroupID          int64   `json:"group_id"`
+	ID               int64   `json:"id"`
+	GroupName        string  `json:"group_name"`
+	GroupNumber      string  `json:"group_number"`
+	MemberRole       *string `json:"member_role"`
+	MembershipNumber *string `json:"membership_number"`
+	JoinDate         string  `json:"join_date"`
+	ExitDate         *string `json:"exit_date"`
+}
+
 type Member struct {
+	GroupMembership *CurrentGroupMembership `json:"group_membership,omitempty"`
+
 	ID                      int64       `json:"id"`
 	UUID                    pgtype.UUID `json:"uuid"`
 	Number                  string      `json:"number"`

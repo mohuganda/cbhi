@@ -20,6 +20,18 @@ type EncounterRepository struct{ db DBTX }
 
 var ErrGroupEncounterCopayment = errors.New("the amount received must match the group copayment for this encounter")
 
+// The handler validates the payment method and receipt for every submitted amount.
+// Only the enrollment lookup can tell whether omitting the payment is allowed.
+func checkGroupCopayment(due, received *float64) error {
+	if due == nil || (*due == 0 && received == nil) {
+		return nil
+	}
+	if received == nil || *received != *due {
+		return fmt.Errorf("%w (UGX %.2f)", ErrGroupEncounterCopayment, *due)
+	}
+	return nil
+}
+
 func NewEncounterRepository(db DBTX) *EncounterRepository { return &EncounterRepository{db: db} }
 
 func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncounter) (*model.ServiceEncounter, error) {
@@ -63,7 +75,7 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN scheme ON scheme.id = policy.scheme_id
 		JOIN member ON member.id = policy_member.member_id
-		LEFT JOIN group_enrollment_copayment copayment ON copayment.group_enrollment_id = policy_member.group_enrollment_id
+		LEFT JOIN group_enrollment_copayment copayment ON copayment.group_enrollment_id = `+copaymentEnrollmentSQL("CURRENT_DATE")+`
 			AND copayment.service_type = CASE $3::text WHEN 'INPATIENT' THEN 'IPD' WHEN 'OUTPATIENT' THEN 'OPD' END
 		WHERE scheme.is_current=TRUE AND policy_member.member_id = $1 AND policy.id = $2
 			AND LOWER(member.status) = 'active' AND member.is_current = TRUE AND member.deceased = FALSE
@@ -73,7 +85,7 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
  AND (policy_member.group_enrollment_id IS NULL OR group_premium_covers(policy_member.group_enrollment_id, CURRENT_DATE))
 			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active' AND policy.effective_date <= CURRENT_DATE
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= CURRENT_DATE)
-		ORDER BY policy_member.effective_date DESC, policy_member.id DESC LIMIT 1`, memberID, input.PolicyID, input.EncounterType).
+		ORDER BY (policy_member.group_enrollment_id IS NOT NULL) DESC, policy_member.effective_date DESC, policy_member.id DESC LIMIT 1`, memberID, input.PolicyID, input.EncounterType).
 		Scan(&policyMemberID, &organisationID, &copaymentDue)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoActivePolicyEnrollment
@@ -82,8 +94,8 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 		return nil, fmt.Errorf("resolve encounter enrollment: %w", err)
 	}
 
-	if copaymentDue != nil && input.CopaymentAmount != nil && *input.CopaymentAmount != *copaymentDue {
-		return nil, fmt.Errorf("%w (UGX %.2f)", ErrGroupEncounterCopayment, *copaymentDue)
+	if err := checkGroupCopayment(copaymentDue, input.CopaymentAmount); err != nil {
+		return nil, err
 	}
 
 	var providerID int64

@@ -154,7 +154,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated }: { mem
         ...(coveredChanged && principal ? { dependants_covered: coveredNumber } : {}),
       } : undefined;
       // New dependants live at the member's address and join the member's group.
-      const household = { address: { ...addressPayload, is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, group_assignment: affiliation === "group" && groupNumber ? { group_number: groupNumber, member_role: "member", join_date: today, is_current: true } : undefined };
+      const household = { address: { ...addressPayload, is_primary: true, status: "active", effective_start_date: new Date().toISOString() } };
       // One request: the member, their enrollment and dependant changes are saved together or not at all.
       await updateMember(member.id, {
         number: member.number ?? "",
@@ -169,7 +169,8 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated }: { mem
         photo_url: member.photo_url ?? null, biometric_id: member.biometric_id ?? null,
         status: value("status"), is_current: member.is_current ?? true, updated_by: updatedBy,
         address: addressPayload,
-        group_assignment: { group_number: affiliation === "group" ? groupNumber : "" },
+        ...(member.group_membership?.inherited && groupNumber === member.group_membership.group_number
+          ? {} : { group_assignment: { group_number: affiliation === "group" ? groupNumber : "" } }),
         ...(policyEnrollment ? { policy_enrollment: policyEnrollment } : {}),
         ...(capturesDependants && dependantChanges ? { dependants: { add: newDependants.map((item) => dependantPayload(item, household)), remove: removedDependants } } : {}),
       });

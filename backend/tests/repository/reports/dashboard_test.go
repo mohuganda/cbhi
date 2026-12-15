@@ -118,11 +118,13 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	// Exercise membership reporting against the same isolated access fixtures.
 	_, err = tx.Exec(ctx, `ALTER TABLE member ADD number text DEFAULT 'M', ADD first_name text DEFAULT 'Test', ADD last_name text DEFAULT 'Member';
  ALTER TABLE scheme ADD name text DEFAULT 'Scheme', ADD scheme_code text DEFAULT 'SCH', ADD affiliation text DEFAULT 'UPMB', ADD level_of_care text DEFAULT 'HCIV';
- ALTER TABLE policy_member ADD principal_policy_member_id bigint;
+ ALTER TABLE policy_member ADD principal_policy_member_id bigint, ADD is_principal boolean DEFAULT TRUE;
  CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean,organisation_unit_id bigint);
  INSERT INTO "group" VALUES (1,'First',TRUE,3),(2,'Second',TRUE,3),(3,'Deleted',FALSE,3),(4,'Unassigned',TRUE,NULL);
  INSERT INTO user_organization VALUES (10,3,'ACTIVE',CURRENT_DATE,NULL),(10,2,'ACTIVE',CURRENT_DATE-2,CURRENT_DATE-1),(13,2,'ACTIVE',CURRENT_DATE,NULL);
- CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date);
+ CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date,
+ id bigserial, created_at timestamp DEFAULT '2020-01-01', updated_by text, member_role text DEFAULT 'member', membership_number text);
+ CREATE TEMP TABLE access_audit_log(table_name text,record_id bigint,operation text,occurred_at timestamptz,before jsonb,after jsonb);
  UPDATE policy_member SET status='inactive' WHERE id=1;
  UPDATE member SET deceased=TRUE, number='UG070123-01' WHERE id=1;`)
 	if err != nil {

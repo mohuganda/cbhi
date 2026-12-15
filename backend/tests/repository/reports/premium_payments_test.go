@@ -30,12 +30,14 @@ func TestPremiumPaymentsAllocationAndScope(t *testing.T) {
  CREATE TEMP TABLE scheme(id bigint,name text,scheme_code text,organisation_unit_id bigint,is_current boolean,affiliation text,level_of_care text);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,is_current boolean);
  CREATE TEMP TABLE policy_premium(id bigint,payment_frequency text);
- CREATE TEMP TABLE policy_member(id bigint,policy_id bigint,member_id bigint,principal_policy_member_id bigint,is_current boolean,effective_date date,expiry_date date);
+ CREATE TEMP TABLE policy_member(id bigint,policy_id bigint,member_id bigint,principal_policy_member_id bigint,is_current boolean,effective_date date,expiry_date date,status text DEFAULT 'active',is_principal boolean DEFAULT TRUE);
  CREATE TEMP TABLE member(id bigint,number text,date_of_birth date,gender text,is_current boolean);
  CREATE TEMP TABLE premium_invoice(id bigint,policy_id bigint,principal_policy_member_id bigint,policy_premium_id bigint,billing_period_start date,billing_period_end date,invoice_date date,due_date date,total_amount_payable numeric,status text);
  CREATE TEMP TABLE premium_payment(id bigint,premium_invoice_id bigint,payment_amount numeric,payment_status text,payment_date timestamp,payment_method text);
  CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean);
- CREATE TEMP TABLE group_member(member_id bigint,group_id bigint,is_current boolean,join_date date,exit_date date);
+ CREATE TEMP TABLE group_member(member_id bigint,group_id bigint,is_current boolean,join_date date,exit_date date,
+ id bigserial, created_at timestamp DEFAULT '2020-01-01', updated_by text, member_role text DEFAULT 'member', membership_number text);
+ CREATE TEMP TABLE access_audit_log(table_name text,record_id bigint,operation text,occurred_at timestamptz,before jsonb,after jsonb);
  INSERT INTO organisation_unit_hierrachy VALUES(1,NULL,1,'Country','ACTIVE',TRUE,NULL,NULL,NULL),(2,1,6,'Facility','ACTIVE',TRUE,'III','PNFP','UCMB'),(3,1,6,'Other','ACTIVE',TRUE,NULL,NULL,NULL);
  INSERT INTO user_organization VALUES(10,2,'ACTIVE','2020-01-01',NULL),(10,2,'ACTIVE','2020-01-01',NULL),(11,3,'ACTIVE','2020-01-01',NULL);
  INSERT INTO scheme VALUES(1,'Scheme','SCH',2,TRUE,'UPMB','Hospital'),(2,'Other','OTHER',3,TRUE,NULL,NULL);

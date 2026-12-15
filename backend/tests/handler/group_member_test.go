@@ -17,7 +17,9 @@ type groupMemberAssignerStub struct {
 
 func (s *groupMemberAssignerStub) Assign(_ context.Context, assignment *model.GroupMemberAssignment) (*model.GroupMember, error) {
 	s.assignment = assignment
-	assignment.GroupMember.ID = 1
+	if assignment.GroupMember.ID == 0 {
+		assignment.GroupMember.ID = 1
+	}
 	return &assignment.GroupMember, nil
 }
 
@@ -48,5 +50,24 @@ func TestAssignGroupMember(t *testing.T) {
 	}
 	if assigner.assignment.GroupMember.CreatedBy != "admin" {
 		t.Fatalf("created_by = %q, want authenticated admin", assigner.assignment.GroupMember.CreatedBy)
+	}
+}
+
+func TestEditGroupMembership(t *testing.T) {
+	for _, memberID := range []string{"7", "8"} {
+		stub := &groupMemberAssignerStub{}
+		h := handler.NewWithGroupMemberAssigner(stub)
+		req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"member_id":7,"group_number":"G2","join_date":"2026-01-01"}`))
+		req.SetPathValue("id", memberID)
+		req.SetPathValue("membershipID", "41")
+		w := httptest.NewRecorder()
+		serveAs("admin", h.AssignGroupMember, w, req)
+		if memberID == "8" {
+			if w.Code != 400 || stub.assignment != nil {
+				t.Fatal("accepted a different member")
+			}
+		} else if w.Code != 200 || stub.assignment == nil || stub.assignment.GroupMember.ID != 41 || stub.assignment.GroupMember.CreatedBy != "admin" {
+			t.Fatalf("incorrect membership edit: %d %s", w.Code, w.Body.String())
+		}
 	}
 }

@@ -78,7 +78,10 @@ func (h *Handler) GetMemberRegistrationDetails(w http.ResponseWriter, r *http.Re
 	}
 	group := memberGroupDetails{}
 	err = h.db.QueryRow(r.Context(), `SELECT "group".group_number FROM group_member JOIN "group" ON "group".id = group_member.group_id
-		WHERE group_member.member_id = $1 AND group_member.is_current = TRUE AND "group".is_current=TRUE ORDER BY group_member.id DESC LIMIT 1`, id).Scan(&group.GroupNumber)
+		WHERE group_member.member_id = `+repository.GroupMemberSourceSQL("$1", "CURRENT_DATE")+`
+		AND group_member.is_current AND "group".is_current AND group_member.join_date<=CURRENT_DATE
+		AND (group_member.exit_date IS NULL OR group_member.exit_date>=CURRENT_DATE)
+		ORDER BY group_member.join_date DESC, group_member.id DESC LIMIT 1`, id).Scan(&group.GroupNumber)
 	if err == nil {
 		result.Group = &group
 	}
